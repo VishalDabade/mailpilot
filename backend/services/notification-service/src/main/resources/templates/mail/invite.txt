@@ -1,0 +1,12 @@
+Hi [(${name})],
+
+[(${inviterName})] invited you to work together in MailPilot. Choose a password to set up your account:
+
+[(${acceptUrl})]
+
+The invitation works once and expires in 7 days.
+
+Not expecting this? You can ignore this email; no account is used until you accept.
+
+-- 
+MailPilot · Email marketing

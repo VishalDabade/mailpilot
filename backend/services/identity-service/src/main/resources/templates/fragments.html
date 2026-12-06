@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<!-- Shared parts of identity-service pages; the look is in /css/auth.css (no external assets, strict CSP). -->
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title th:text="${title} + ' · MailPilot'">MailPilot</title>
+    <link rel="stylesheet" th:href="@{/css/auth.css}">
+</head>
+<body>
+<a th:fragment="brand" class="brand" th:href="${webOrigin}" aria-label="MailPilot"><span class="mark" aria-hidden="true">M</span>MailPilot</a>
+<footer th:fragment="footer">© MailPilot · Email marketing</footer>
+</body>
+</html>

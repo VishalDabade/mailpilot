@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Verify your email')}"></head>
+<body>
+<a th:replace="~{fragments :: brand}"></a>
+<main th:switch="${outcome}">
+    <th:block th:case="'VERIFIED'">
+        <h1>Your email is verified</h1>
+        <p class="muted lead">Your company account is ready. Sign in to get started.</p>
+        <a class="button" th:href="${webOrigin}">Sign in</a>
+    </th:block>
+    <th:block th:case="'ALREADY_VERIFIED'">
+        <h1>Already verified</h1>
+        <p class="muted lead">This email is already verified. You can sign in.</p>
+        <a class="button" th:href="${webOrigin}">Sign in</a>
+    </th:block>
+    <th:block th:case="'EXPIRED'">
+        <h1>This link has expired</h1>
+        <p class="muted lead">Verification links work for <span th:text="${ttlHours}">24</span> hours. Ask for a new one.</p>
+        <a class="button" th:href="@{/verify-email/resend}">Send a new link</a>
+    </th:block>
+    <th:block th:case="*">
+        <h1>This link doesn't work</h1>
+        <p class="muted lead">It may be incomplete or replaced by a newer link. Use the latest email, or ask for a new link.</p>
+        <a class="button" th:href="@{/verify-email/resend}">Send a new link</a>
+    </th:block>
+</main>
+<footer th:replace="~{fragments :: footer}"></footer>
+</body>
+</html>

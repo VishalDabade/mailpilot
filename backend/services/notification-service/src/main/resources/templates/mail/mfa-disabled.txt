@@ -1,0 +1,8 @@
+Hi [(${name})],
+
+[# th:if="${byAdmin}"]An administrator of your company reset two-step sign-in on your MailPilot account. Your authenticator app and recovery codes no longer work for MailPilot. If your company requires two-step sign-in, you will set it up again the next time you sign in.[/][# th:unless="${byAdmin}"]Two-step sign-in was turned off on your MailPilot account. Signing in now needs only your password.[/]
+
+Didn't expect this? Change your password and contact your company's administrator right away.
+
+-- 
+MailPilot · Email marketing

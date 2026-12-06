@@ -1,0 +1,21 @@
+# Local toolchain, dev signing keys, logs (reference: .tools is git-ignored)
+.tools/
+
+# Build output
+target/
+node_modules/
+dist/
+coverage/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local secrets and env files
+.env
+.env.*
+*.pem
+*.tsbuildinfo

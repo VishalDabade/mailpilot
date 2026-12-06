@@ -1,0 +1,83 @@
+/*
+ * Look of identity-service pages (sign in; later set password, reset). Mirrors the web app's antd theme
+ * (frontend/src/app/theme.ts): same font, primary colour, 6 px radius and neutral background, so the
+ * app's sign-in card and this page read as one screen. No external assets (strict CSP).
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f6f8; --surface: #ffffff; --border: #d9dde3; --divider: #eceef1;
+  --text: rgba(0, 0, 0, .88); --muted: rgba(0, 0, 0, .55); --placeholder: rgba(0, 0, 0, .35);
+  --primary: #2f54eb; --primary-hover: #597ef7; --primary-text: #fff;
+  --error-bg: #fff2f0; --error-border: #ffccc7; --error-text: #a8071a;
+  --info-bg: #f0f5ff; --info-border: #adc6ff; --info-text: #1d39c4;
+  font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 14px; line-height: 1.5715;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0d12; --surface: #141414; --border: #424242; --divider: #303030;
+    --text: rgba(255, 255, 255, .85); --muted: rgba(255, 255, 255, .55); --placeholder: rgba(255, 255, 255, .3);
+    --primary: #3c64f0; --primary-hover: #6585f5;
+    --error-bg: #2a1215; --error-border: #58181c; --error-text: #ffa39e;
+    --info-bg: #111a2c; --info-border: #15325b; --info-text: #9cbaf7;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 24px; padding: 32px 16px; background: var(--bg); color: var(--text); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600;
+  color: var(--text); text-decoration: none; }
+.brand .mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 6px;
+  background: var(--primary); color: #fff; font-weight: 700; font-size: 16px; }
+main { width: 100%; max-width: 400px; padding: 32px; background: var(--surface);
+  border: 1px solid var(--divider); border-radius: 8px; }
+h1 { font-size: 20px; font-weight: 600; line-height: 1.4; margin: 0 0 4px; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.lead { margin-bottom: 24px; }
+form { margin: 0; }
+.field { margin-bottom: 20px; }
+label { display: block; margin-bottom: 6px; }
+.input { position: relative; }
+input { width: 100%; height: 40px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit; transition: border-color .2s; }
+input::placeholder { color: var(--placeholder); }
+input:hover { border-color: var(--primary-hover); }
+input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(47, 84, 235, .15); }
+.input input { padding-right: 64px; }
+.reveal { position: absolute; top: 4px; right: 4px; height: 32px; padding: 0 10px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--primary); font: inherit; cursor: pointer; }
+.reveal:hover { background: var(--bg); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.button { display: flex; align-items: center; justify-content: center; width: 100%; height: 40px;
+  border: 0; border-radius: 6px; background: var(--primary); color: var(--primary-text); font: inherit;
+  font-weight: 500; cursor: pointer; text-decoration: none; transition: background .2s; }
+.button:hover { background: var(--primary-hover); }
+.button[disabled] { opacity: .7; cursor: progress; }
+.alert { margin-bottom: 20px; padding: 9px 12px; border: 1px solid var(--error-border); border-radius: 6px;
+  background: var(--error-bg); color: var(--error-text); }
+.alert.info { border-color: var(--info-border); background: var(--info-bg); color: var(--info-text); }
+.divider { height: 1px; background: var(--divider); margin: 24px 0 16px; }
+footer { color: var(--muted); font-size: 12px; text-align: center; }
+a:not(.button):not(.brand) { color: var(--primary); text-decoration: none; }
+a:not(.button):not(.brand):hover { color: var(--primary-hover); }
+.field-error { margin-top: 6px; color: var(--error-text); font-size: 13px; }
+.help { margin-top: 6px; }
+input[aria-invalid="true"] { border-color: var(--error-text); }
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 0; cursor: pointer; }
+.check input { width: 16px; height: 16px; margin-top: 3px; flex: none; }
+.button.secondary { background: transparent; color: var(--primary); border: 1px solid var(--border); }
+.button.secondary:hover { background: var(--bg); border-color: var(--primary-hover); }
+.inline-form { margin-top: 16px; }
+strong { font-weight: 600; }
+.forgot { margin-top: 6px; text-align: right; }
+.code-input { letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+.steps { padding-left: 20px; margin: 0 0 16px; line-height: 1.6; }
+.steps li { margin-bottom: 12px; }
+.qr { display: block; margin: 12px 0; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: #fff; }
+.secret, .codes { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.secret { margin-top: 4px; font-size: 14px; word-break: break-all; }
+.codes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; list-style: none; padding: 16px;
+    margin: 0 0 20px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; }
+button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }

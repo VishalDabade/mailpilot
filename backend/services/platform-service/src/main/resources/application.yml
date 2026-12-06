@@ -1,0 +1,48 @@
+server:
+  port: ${MP_PLATFORM_PORT:8082}
+  shutdown: graceful
+
+spring:
+  application:
+    name: platform-service
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:mysql://${MP_DB_HOST:localhost}:${MP_DB_PORT:3306}/${MP_DB_NAME:mp_platform}?createDatabaseIfNotExist=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true&allowLoadLocalInfile=false
+    username: ${MP_DB_USERNAME}
+    password: ${MP_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Phase 1: platform-service JWKS (issuer-uri / jwk-set-uri). Locally: dev key from tools/dev-token.
+          public-key-location: ${MP_JWT_PUBLIC_KEY}
+
+mailpilot:
+  tenant:
+    guard:
+      extra-tables: [organization_profile, usage_counter, usage_reservation, company_settings]
+  platform:
+    dev-seed:
+      enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-}]"

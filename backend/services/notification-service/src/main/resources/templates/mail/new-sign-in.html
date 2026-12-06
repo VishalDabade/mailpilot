@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><title>New sign-in to your account</title></head>
+<body style="margin:0;padding:32px 16px;background:#f5f6f8;font-family:Inter,'Segoe UI',Arial,sans-serif;color:#1f1f1f;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  <tr><td align="center">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #eceef1;border-radius:8px;">
+      <tr><td style="padding:32px;">
+        <p style="margin:0 0 24px;font-size:18px;font-weight:600;">
+          <span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:6px;background:#2f54eb;color:#ffffff;font-weight:700;">M</span>
+          &nbsp;MailPilot
+        </p>
+        <h1 style="margin:0 0 12px;font-size:20px;">New sign-in to your account</h1>
+        <p style="margin:0 0 16px;line-height:1.6;">Hi <span th:text="${name}">there</span>, your MailPilot account was just signed in to from a browser we haven't seen before.</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:14px;line-height:1.8;">
+          <tr><td style="color:#6b6b6b;padding-right:12px;">Device</td><td th:text="${device}">Chrome on Windows</td></tr>
+          <tr><td style="color:#6b6b6b;padding-right:12px;">Address</td><td th:text="${ip}">203.0.113.7</td></tr>
+          <tr><td style="color:#6b6b6b;padding-right:12px;">When</td><td th:text="${when}">6 Dec 2026, 10:00 UTC</td></tr>
+        </table>
+        <p style="margin:0 0 24px;line-height:1.6;">If this was you, you don't need to do anything.</p>
+        <p style="margin:0 0 24px;">
+          <a th:href="${sessionsUrl}" href="#" style="display:inline-block;padding:10px 20px;background:#2f54eb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Review where you're signed in</a>
+        </p>
+        <p style="margin:0;font-size:13px;color:#6b6b6b;line-height:1.6;">Wasn't you? Change your password right away and sign out of that session.</p>
+      </td></tr>
+    </table>
+    <p style="margin:16px 0 0;font-size:12px;color:#8c8c8c;">© MailPilot · Email marketing</p>
+  </td></tr>
+</table>
+</body>
+</html>

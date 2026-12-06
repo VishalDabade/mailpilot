@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Save your recovery codes')}"></head>
+<body>
+<a th:replace="~{fragments :: brand}"></a>
+<main>
+    <h1>Save your recovery codes</h1>
+    <p class="muted lead">Two-step sign-in is on. If you lose your phone, each of these codes signs you in once.
+        Store them somewhere safe, like a password manager. They are shown only now.</p>
+    <ul class="codes">
+        <li th:each="c : ${codes}" th:text="${c}">abcde-fghjk</li>
+    </ul>
+    <a class="button" th:href="${continueUrl}">I saved them, continue</a>
+</main>
+<footer th:replace="~{fragments :: footer}"></footer>
+</body>
+</html>

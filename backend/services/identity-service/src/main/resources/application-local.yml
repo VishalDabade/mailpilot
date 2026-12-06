@@ -1,0 +1,49 @@
+# Local development only: root/root MySQL, dev signing key from tools/dev-token, seeded demo users.
+server:
+  port: 9083
+
+spring:
+  config:
+    import: optional:file:${MP_LOCAL_SECRETS:../../../.tools/local-secrets.yml}
+  datasource:
+    username: ${MP_DB_USERNAME:root}
+    password: ${MP_DB_PASSWORD:root}
+  thymeleaf:
+    cache: false
+
+mailpilot:
+  # The local MFA encryption key comes from MP_CRYPTO_MASTER_KEY_1 or .tools/local-secrets.yml (git-ignored).
+  security:
+    public-paths: [/internal/events]
+  events:
+    http:
+      # No RabbitMQ locally: push events to the other services over signed HTTP.
+      enabled: true
+      source: identity-service
+      subscriptions:
+        - name: platform
+          url: ${MP_PLATFORM_EVENTS_URL:http://localhost:9082/internal/events}
+          event-types: [TenantSignupRequested, UsageReported]
+          secret: ${MP_EVENTS_SECRET_IDENTITY:local-dev-only-identity-events-secret-0001}
+        - name: notification
+          url: ${MP_NOTIFICATION_EVENTS_URL:http://localhost:9090/internal/events}
+          event-types: [EmailVerificationRequested, UserInvited, PasswordResetRequested, MfaDisabled, NewDeviceSignIn]
+          secret: ${MP_EVENTS_SECRET_IDENTITY:local-dev-only-identity-events-secret-0001}
+        - name: audit
+          url: ${MP_AUDIT_EVENTS_URL:http://localhost:9091/internal/events}
+          event-types: [AuditableActionPerformed]
+          secret: ${MP_EVENTS_SECRET_IDENTITY:local-dev-only-identity-events-secret-0001}
+      receiver:
+        "[platform-service]": ${MP_EVENTS_SECRET_PLATFORM:local-dev-only-platform-events-secret-0001}
+  identity:
+    issuer: ${MP_IDENTITY_ISSUER:http://localhost:9083}
+    signing:
+      private-key-location: ${MP_JWT_PRIVATE_KEY:file:../../../.tools/dev-keys/jwt-private.pem}
+      public-key-location: ${MP_JWT_PUBLIC_KEY:file:../../../.tools/dev-keys/jwt-public.pem}
+      key-id: mp-dev-1
+    web-origin: ${MP_WEB_ORIGIN:http://localhost:5174}
+    bootstrap-admin:
+      email: ${MP_BOOTSTRAP_ADMIN_EMAIL:admin@mailpilot.local}
+      password: ${MP_BOOTSTRAP_ADMIN_PASSWORD:Admin#Local2026}
+    dev-seed:
+      enabled: true

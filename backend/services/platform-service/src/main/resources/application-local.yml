@@ -1,0 +1,38 @@
+# Local development only. Credentials for the local MySQL (CR-001: root/root). Never use in shared environments.
+server:
+  port: ${MP_PLATFORM_PORT:9082}
+
+spring:
+  datasource:
+    username: ${MP_DB_USERNAME:root}
+    password: ${MP_DB_PASSWORD:root}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: ${MP_JWT_PUBLIC_KEY:file:../../../.tools/dev-keys/jwt-public.pem}
+
+mailpilot:
+  security:
+    jwt-issuer: ${MP_JWT_ISSUER:http://localhost:9083}
+    public-paths: [/internal/events]
+  events:
+    http:
+      # No RabbitMQ locally: push events to the other services over signed HTTP.
+      enabled: true
+      source: platform-service
+      subscriptions:
+        - name: identity
+          url: ${MP_IDENTITY_EVENTS_URL:http://localhost:9083/internal/events}
+          event-types: [TenantProvisioned, WorkspaceChanged, TenantStatusChanged, EntitlementsChanged]
+          secret: ${MP_EVENTS_SECRET_PLATFORM:local-dev-only-platform-events-secret-0001}
+        - name: audit
+          url: ${MP_AUDIT_EVENTS_URL:http://localhost:9091/internal/events}
+          event-types: [AuditableActionPerformed]
+          secret: ${MP_EVENTS_SECRET_PLATFORM:local-dev-only-platform-events-secret-0001}
+      receiver:
+        "[identity-service]": ${MP_EVENTS_SECRET_IDENTITY:local-dev-only-identity-events-secret-0001}
+  platform:
+    dev-seed:
+      # Demo tenant and workspace matching identity-service's local seed.
+      enabled: true

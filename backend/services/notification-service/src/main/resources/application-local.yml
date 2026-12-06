@@ -1,0 +1,33 @@
+# Local development only. Credentials for the local MySQL (CR-001: root/root). Never use in shared environments.
+server:
+  port: ${MP_NOTIFICATION_PORT:9090}
+
+spring:
+  datasource:
+    username: ${MP_DB_USERNAME:root}
+    password: ${MP_DB_PASSWORD:root}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: ${MP_JWT_PUBLIC_KEY:file:../../../.tools/dev-keys/jwt-public.pem}
+  thymeleaf:
+    cache: false
+
+mailpilot:
+  security:
+    jwt-issuer: ${MP_JWT_ISSUER:http://localhost:9083}
+    public-paths: [/internal/events]
+  events:
+    http:
+      enabled: true
+      source: notification-service
+      receiver:
+        "[identity-service]": ${MP_EVENTS_SECRET_IDENTITY:local-dev-only-identity-events-secret-0001}
+  notification:
+    mail:
+      # No SMTP server locally: each email is written as an .eml file (open it in any mail app).
+      # Set MP_MAIL_MODE=smtp and MP_SMTP_* to use Mailpit or a real relay.
+      mode: ${MP_MAIL_MODE:file}
+      file-directory: ${MP_MAIL_DIR:../../../.tools/mail}
+      from: ${MP_MAIL_FROM:MailPilot <no-reply@mailpilot.local>}

@@ -1,0 +1,67 @@
+server:
+  port: ${MP_IDENTITY_PORT:8083}
+  shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        name: MP_IDSESSION
+        http-only: true
+        same-site: lax
+      timeout: 8h
+
+spring:
+  application:
+    name: identity-service
+  profiles:
+    default: local
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:mysql://${MP_DB_HOST:localhost}:${MP_DB_PORT:3306}/${MP_DB_NAME:mp_identity}?createDatabaseIfNotExist=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true&allowLoadLocalInfile=false
+    username: ${MP_DB_USERNAME}
+    password: ${MP_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+
+mailpilot:
+  crypto:
+    # Encrypts MFA secrets. The key comes from the secret store; never from git.
+    master-keys:
+      k1: ${MP_CRYPTO_MASTER_KEY_1}
+    active-master-key: k1
+  tenant:
+    guard:
+      extra-tables: [role_assignment, workspace_ref, user_invitation, team_member, security_policy, tenant_entitlement]
+  identity:
+    issuer: ${MP_IDENTITY_ISSUER}
+    signing:
+      private-key-location: ${MP_JWT_PRIVATE_KEY:}
+      public-key-location: ${MP_JWT_PUBLIC_KEY:}
+      key-id: ${MP_JWT_KEY_ID:mp-1}
+    access-token-ttl: 10m
+    web-origin: ${MP_WEB_ORIGIN}
+    # Two-step sign-in (MFA): built and tested, switched off until the project end (product owner).
+    mfa-enabled: ${MP_MFA_ENABLED:false}
+    lockout:
+      max-attempts: 5
+      duration: 15m
+    bootstrap-admin:
+      email: ${MP_BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${MP_BOOTSTRAP_ADMIN_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-}]"

@@ -1,0 +1,25 @@
+# Local development only. Credentials for the local MySQL (CR-001: root/root). Never use in shared environments.
+server:
+  port: ${MP_AUDIT_PORT:9091}
+
+spring:
+  datasource:
+    username: ${MP_DB_USERNAME:root}
+    password: ${MP_DB_PASSWORD:root}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: ${MP_JWT_PUBLIC_KEY:file:../../../.tools/dev-keys/jwt-public.pem}
+
+mailpilot:
+  security:
+    jwt-issuer: ${MP_JWT_ISSUER:http://localhost:9083}
+    public-paths: [/internal/events]
+  events:
+    http:
+      enabled: true
+      source: audit-service
+      receiver:
+        "[identity-service]": ${MP_EVENTS_SECRET_IDENTITY:local-dev-only-identity-events-secret-0001}
+        "[platform-service]": ${MP_EVENTS_SECRET_PLATFORM:local-dev-only-platform-events-secret-0001}

@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:mysql://${MP_DB_HOST:localhost}:${MP_DB_PORT:3306}/mp_identity_test?createDatabaseIfNotExist=true&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    username: ${MP_DB_USERNAME:root}
+    password: ${MP_DB_PASSWORD:root}
+    hikari:
+      # Several test contexts stay cached side by side: keep each pool small.
+      maximum-pool-size: 4
+
+mailpilot:
+  crypto:
+    master-keys:
+      k1: BjWezYK3lYruqNrmPRAYlZyF/XwlPX/JnXtIHpUPyc0= # tests only
+  identity:
+    issuer: http://localhost/test-issuer
+    signing:
+      # No key files: an in-memory key is generated (tests only).
+      allow-ephemeral: true
+    web-origin: http://localhost:5174
+    mfa-enabled: true # tests cover the feature; MfaSwitchedOffIntegrationTest covers "off"
+    bootstrap-admin:
+      email: platform-admin@test.local
+      password: Platform#Test2026
+  events:
+    relay:
+      enabled: false

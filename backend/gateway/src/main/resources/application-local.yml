@@ -1,0 +1,35 @@
+# Local development: ports +1000 so MailPilot runs next to other local projects.
+server:
+  port: ${MP_GATEWAY_PORT:9080}
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: ${MP_JWT_PUBLIC_KEY:file:../../.tools/dev-keys/jwt-public.pem}
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: hello
+              uri: ${MP_HELLO_URL:http://localhost:9085}
+              predicates:
+                - Path=/api/v1/hello/**
+            - id: identity
+              uri: ${MP_IDENTITY_URL:http://localhost:9083}
+              predicates:
+                - Path=/api/v1/identity/**
+            - id: platform
+              uri: ${MP_PLATFORM_URL:http://localhost:9082}
+              predicates:
+                - Path=/api/v1/platform/**
+            - id: audit
+              uri: ${MP_AUDIT_URL:http://localhost:9091}
+              predicates:
+                - Path=/api/v1/audit/**
+mailpilot:
+  gateway:
+    jwt-issuer: ${MP_JWT_ISSUER:http://localhost:9083}

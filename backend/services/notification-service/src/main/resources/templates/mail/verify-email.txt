@@ -1,0 +1,12 @@
+Hi [(${name})],
+
+Confirm this is your email address to finish creating your MailPilot account:
+
+[(${verifyUrl})]
+
+The link works once and expires in 24 hours.
+
+Didn't sign up for MailPilot? Ignore this email; no account is created without verification.
+
+-- 
+MailPilot · Email marketing
