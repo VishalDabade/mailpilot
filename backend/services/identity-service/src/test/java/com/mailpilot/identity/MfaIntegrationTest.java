@@ -86,10 +86,14 @@ class MfaIntegrationTest {
     }
 
     private List<String> outcomes(UserAccount user) {
-        return jdbc.sql("SELECT outcome FROM sign_in_event WHERE user_id = ? ORDER BY occurred_at")
-                .param(UuidBytes.toBytes(user.getId()))
-                .query(String.class)
-                .list();
+        // Sign-in history spans companies (unknown emails have none), so the test reads it platform-wide.
+        try (var ignored =
+                com.mailpilot.common.tenant.guard.SqlTenantGuard.platformScope("test reads sign-in history")) {
+            return jdbc.sql("SELECT outcome FROM sign_in_event WHERE user_id = ? ORDER BY occurred_at")
+                    .param(UuidBytes.toBytes(user.getId()))
+                    .query(String.class)
+                    .list();
+        }
     }
 
     private JsonNode lastEvent(String type, UUID userId) throws Exception {

@@ -6,7 +6,7 @@
 | Source of requirements | [`mailpilot_product_scope.md`](mailpilot_product_scope.md): 40 modules, 220 submodules |
 | Architecture reference | [`project_strands_ref.md`](project_strands_ref.md) (read-only, never modified) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) (ADR 0001–0010) |
-| Version | 1.4, 2026-12-06 |
+| Version | 1.5, 2026-12-06 |
 | Status | Proposed for approval |
 
 This plan replaces the earlier `project_plan.md`. Its content was cleared on 2026-12-06. The decisions it held are still in force; section 3 restates them, and the ADRs hold the detail.
@@ -743,7 +743,7 @@ Steps run strictly in this order within a stage. The Billing track (Stage C) run
 | B-08 | **2.3, 3.3 remainder** tenant settings (defaults, sender footer address, compliance contact), active sessions list and sign-out of other sessions | B-02 | ✅ |
 | B-09 | **5.6 + 2.5** entitlements and quotas: usage counters per tenant and cycle, reservation API (reserve/confirm/release), feature checks at the gateway, user/workspace/contact/storage/email limits, usage page (tenant) and usage view (console) | B-06 | ✅ (users and workspaces enforced now; contacts, storage and emails use the same API from D-01, E-01, F-03) |
 | B-10 | **36.2 (ingestion)** audit-service: consume `AuditableActionPerformed`, store, search; audit log page for tenant admins (own company) and platform staff (all companies) | B-09 | ✅ |
-| B-11 | **Phase 1 gate:** sign-up → verify → trial → invite with custom role → switch workspace; operator manages companies and plans; quotas enforced at the gateway and through reservations; cross-tenant test suite green | B-01…B-10 | ▶ **Next** |
+| B-11 | **Phase 1 gate:** sign-up → verify → trial → invite with custom role → switch workspace; operator manages companies and plans; quotas enforced at the gateway and through reservations; cross-tenant test suite green | B-01…B-10 | ✅ |
 
 ### Stage C — Billing track (parallel after B-11)
 
@@ -759,7 +759,7 @@ Steps run strictly in this order within a stage. The Billing track (Stage C) run
 
 | Step | Builds | Depends on | Status |
 |---|---|---|---|
-| D-01 | **7.1, 7.4** audience-service; contacts CRUD, profile, status, source, owner, history; standard and custom attributes; contact limit via B-09 | B-11 | ⏳ |
+| D-01 | **7.1, 7.4** audience-service; contacts CRUD, profile, status, source, owner, history; standard and custom attributes; contact limit via B-09 | B-11 | ▶ **Next** |
 | D-02 | **9.1, 9.3 (records), 16.5 (lists), 32.1, 32.2** consent records (source, time, purpose, version, history), double opt-in flow, unsubscribe records (global/list/campaign), tenant and global suppression lists with import/export | D-01 | ⏳ |
 | D-03 | **7.7** validation: syntax, duplicates, domain/MX, disposable detection, quality score | D-01 | ⏳ |
 | D-04 | **7.2, 39.2** import: CSV/Excel upload to storage, column mapping, preview, validation, duplicate handling, consent attestation (G-04), async job, error report, history | D-02, D-03, P-08 | ⏳ |
@@ -975,7 +975,7 @@ Stage gates (B-11, D-11, E-08, F-08, G-12) additionally run the full regression 
 
 ## 14. Current status and next step
 
-**Built and running locally:** Stage A (with open infrastructure items) and Stage B steps B-01 to B-10.
+**Built and running locally:** Stage A (with open infrastructure items) and all of Stage B (B-01 to B-11). The Phase 1 gate passed: the Foundation release is complete.
 
 | Done | |
 |---|---|
@@ -989,15 +989,20 @@ Stage gates (B-11, D-11, E-08, F-08, G-12) additionally run the full regression 
 | Emails | Platform emails through notification-service |
 | Sign-in | One address for everyone; staff are sent to the console |
 | Audit log | audit-service stores every audited action once (append-only); companies search their own log (people, permissions, security, settings, subscription; by person and date), MailPilot staff appear to them only as "MailPilot staff"; staff search every company or platform-wide actions in the console |
+| Phase 1 gate | Cross-tenant suite in every service (`@Tag("cross-tenant")`, run alone with `mvn test -Dgroups=cross-tenant`): every endpoint listed with how it is isolated, every table with `tenant_id` guarded or exempted with a reason, company B tries each by-id endpoint on company A's records, company accounts refused on staff endpoints and staff on company endpoints. Exit scenario `tools/e2e/phase1_gate.py` runs the whole journey on the live stack (32 checks) |
 | Plan limits and usage | Plan announced to services (`EntitlementsChanged`); usage counters per company and billing period; reserve/confirm/release API for MailPilot services; users and workspaces limits enforced; plan features checked at the gateway (`FEATURE_NOT_IN_PLAN`); usage on the Subscription page and in the console |
 
-**Next step: B-11, the Phase 1 gate.**
+**Next step: D-01, contacts (7.1, 7.4).** Start of Stage D (Audience) towards Release 1.
 
-- Run the whole Phase 1 journey end to end: sign-up → verify → trial → invite with a custom role → switch workspace.
-- Operator manages companies and plans; quotas enforced at the gateway and through reservations.
-- Cross-tenant test suite green.
+- New audience-service: contacts create, read, update, delete; profile, status, source, owner, history; standard and custom attributes.
+- Contact limit through B-09 (the service reports its count). Needs decision G-23 first: how contacts count against the plan limit.
 
-**Then:** Stage D (Audience).
+**Open from B-11:**
+
+- The gateway's plan-feature refusal is proven by `GatewayIdentityTest` against a test service; the live run can show it once the first gated service exists (automation, Stage J).
+- Live reservations need SERVICE tokens (F-03); until then the reservation API is proven by `UsageIntegrationTest` and the cross-tenant suite.
+- Browser end-to-end tests with Playwright (ADR 0008) run after deployment; they are added with the deployment pipeline. Until then `tools/e2e/phase1_gate.py` drives the real pages and APIs over HTTP.
+- On GitHub the secret scan (gitleaks) flagged a public TOTP test vector in the first push. It is marked as allowed (`.gitleaksignore`, inline comment); the next push clears it.
 
 **Open from B-10:** compliance reports and audit retention (deleting old records) belong to M-04. User activity in the Activity Center (28.4) comes with Stage H.
 
@@ -1021,6 +1026,7 @@ Stage gates (B-11, D-11, E-08, F-08, G-12) additionally run the full regression 
 | 1.2 | 2026-12-06 | B-09 done (5.6, 2.5). platform-service publishes `EntitlementsChanged` at sign-up, plan change, trial extension and plan edit (to every company on the plan); keeps usage counters (stock metrics from `UsageReported`, per-cycle metrics through reservations held under a row lock, so concurrent callers cannot pass a HARD limit; SOFT limits warn). identity-service keeps a copy, enforces the users limit on invite and reactivation, reports the user count and adds `plan` and `features` to access tokens. The gateway refuses paths of features outside the plan with 403 `FEATURE_NOT_IN_PLAN`. Usage shown on the Subscription page and in the console. Contacts, storage and emails sent plug in at D-01, E-01 and F-03; G-23 moved to D-01; SERVICE tokens are needed at F-03. Next: B-10. | Pending: product owner |
 | 1.3 | 2026-12-06 | B-10 done (36.2 audit log). New audit-service (local port 9091, route `/api/v1/audit/**`) stores each `AuditableActionPerformed` once, keyed by event id, in an append-only table (a trigger refuses updates) and sorts it into areas: people, permissions, security, configuration, subscription, company. `AuditRecorder` now also records the actor's name at the time. Companies search their own log with `audit.view`. Decision: MailPilot staff appear in a company's log only as "MailPilot staff", without name, IP or browser. Staff search every company, one company, or platform-wide actions with the new `platform.audit.view` (super admin, operator). Pages: Administration → Audit Log, console Audit log, and an Audit log tab on each company. Live check through the gateway: a profile change by a company admin appeared in both views, and the console endpoint refused the company token (403). Retention and compliance reports stay at M-04. Next: B-08. | Pending: product owner |
 | 1.4 | 2026-12-06 | B-08 done (2.3 company settings, 3.3 remainder). platform-service: `company_settings` per company (existing companies filled from their default workspace and the platform currency; new companies at provisioning), `GET/PUT /api/v1/platform/company-settings` (`settings.view` / `settings.manage`), each field checked (time zone, language tag, ISO currency, four date formats, sender name without line breaks, emails, `#RRGGBB` colour), stale versions refused (409), changes audited (long texts noted only as "changed") and announced as `CompanySettingsChanged`. identity-service: `user_session` per sign-in; "Where you're signed in" on the Account page with sign-out of one or all other sessions; ended sessions cannot renew tokens; password reset and deactivation end all sessions; a sign-in from a browser and address never seen on the account is audited (`identity.session.new_device`) and emailed by notification-service ("New sign-in to your MailPilot account"). Session timeout: 8 hours idle. Refresh-token rotation: the web apps are public clients and get no refresh tokens; they renew silently through the identity session, which these controls end. Logo upload stays at E-01; the sender address is used for sending only after domain verification (F-01). Live check through the gateway: settings read, saved, stale save refused (409), invalid fields listed (400), sessions listed and others signed out, both visible in the audit log. Next: B-11. | Pending: product owner |
+| 1.5 | 2026-12-06 | B-11 done: Phase 1 gate passed, Stage B complete. Cross-tenant suite added to every service (shared `CrossTenantChecks` in common-test, tag `cross-tenant`): endpoint inventory with isolation per endpoint (a new endpoint fails until classified), table protection (four more tables now guarded: `tenant_state`, `sign_in_event`, `brand`, `subscription_history`; `outbox_event`, `user_account`, `role` and `platform_email` exempted with written reasons), by-id probes from another company (all 404), staff/company separation. Found and fixed: a staff token on a company endpoint failed with 500 (no tenant); company permissions now need a company in the token (403 "available to company accounts only"). Found and fixed: companies created before B-09 never had their plan announced, so their tokens carried no plan and the users limit and feature checks did not apply to them; platform-service now announces such plans at startup (`EntitlementsBackfill`). Exit scenario `tools/e2e/phase1_gate.py` passed on the live stack (32 checks): sign-up, email verification, trial, custom role, invitation and acceptance with exactly the role's permissions, trial workspace limit (422), operator creates a plan and moves the company, new features and limits reach the token, second workspace and switching (outside workspace refused), users limit (422), suspend (sign-in refused) and reactivate, audit trail. Full regression: backend 203 tests, frontend 46 tests, tsc and eslint green. Next: D-01. | Pending: product owner |
 
 ---
 

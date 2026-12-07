@@ -261,10 +261,14 @@ class IdentityFlowIntegrationTest {
     }
 
     private List<String> outcomes(String email) {
-        return jdbc.sql("SELECT outcome FROM sign_in_event WHERE email_hash = ? ORDER BY occurred_at, id")
-                .param(Hashing.emailHash(email))
-                .query(String.class)
-                .list();
+        // Sign-in history spans companies (unknown emails have none), so the test reads it platform-wide.
+        try (var ignored =
+                com.mailpilot.common.tenant.guard.SqlTenantGuard.platformScope("test reads sign-in history")) {
+            return jdbc.sql("SELECT outcome FROM sign_in_event WHERE email_hash = ? ORDER BY occurred_at, id")
+                    .param(Hashing.emailHash(email))
+                    .query(String.class)
+                    .list();
+        }
     }
 
     @Test
@@ -307,7 +311,8 @@ class IdentityFlowIntegrationTest {
         String email = email("nobody");
         assertThat(signIn(WEB, WEB_CALLBACK, email, PASSWORD).status()).isEqualTo(401);
         assertThat(outcomes(email)).containsExactly("UNKNOWN_USER");
-        Integer withUser = jdbc.sql("SELECT COUNT(*) FROM sign_in_event WHERE email_hash = ? AND user_id IS NOT NULL")
+        Integer withUser = jdbc.sql(
+                        "SELECT COUNT(*) FROM sign_in_event WHERE tenant_id IS NULL AND email_hash = ? AND user_id IS NOT NULL")
                 .param(Hashing.emailHash(email))
                 .query(Integer.class)
                 .single();

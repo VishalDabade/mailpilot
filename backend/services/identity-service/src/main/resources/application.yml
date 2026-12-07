@@ -38,7 +38,7 @@ mailpilot:
     active-master-key: k1
   tenant:
     guard:
-      extra-tables: [role_assignment, workspace_ref, user_invitation, team_member, security_policy, tenant_entitlement]
+      extra-tables: [role_assignment, workspace_ref, user_invitation, team_member, security_policy, tenant_entitlement, tenant_state, sign_in_event]
   identity:
     issuer: ${MP_IDENTITY_ISSUER}
     signing:

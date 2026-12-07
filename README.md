@@ -87,6 +87,10 @@ date format, default sender, footer, postal address, privacy contact, brand colo
 where you are signed in and can sign out other browsers. A sign-in from a browser and address never seen on
 the account sends a "New sign-in" email (in `.tools/mail/` locally).
 
+Phase 1 checks: `mvn test -Dgroups=cross-tenant` (in `backend/`) runs only the cross-tenant suite. With all
+services running, `python tools/e2e/phase1_gate.py` runs the whole Phase 1 journey against the live stack
+(sign-up to suspension; standard library only, reads verification and invitation links from `.tools/mail/`).
+
 Two-step sign-in (MFA) is built but **switched off until the project end**. To switch it on, set
 `MP_MFA_ENABLED=true` for identity-service and `VITE_FEATURE_MFA=true` for the app; platform admins then must
 use it and a company Owner can require it (Settings → Security). Outside the local profile identity-service

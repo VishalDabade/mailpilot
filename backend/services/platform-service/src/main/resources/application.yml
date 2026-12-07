@@ -32,7 +32,7 @@ spring:
 mailpilot:
   tenant:
     guard:
-      extra-tables: [organization_profile, usage_counter, usage_reservation, company_settings]
+      extra-tables: [organization_profile, usage_counter, usage_reservation, company_settings, brand, subscription_history]
   platform:
     dev-seed:
       enabled: false

@@ -7,10 +7,12 @@ import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /** Local profile: provisions the demo company with the same ids as identity-service's seed. */
 @Component
+@Order(100) // before EntitlementsBackfill
 @EnableConfigurationProperties(PlatformProperties.class)
 public class PlatformBootstrap implements ApplicationRunner {
 

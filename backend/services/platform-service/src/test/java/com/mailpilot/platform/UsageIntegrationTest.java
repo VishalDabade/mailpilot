@@ -15,6 +15,7 @@ import com.mailpilot.common.test.MailPilotIntegrationTest;
 import com.mailpilot.common.test.TestJwt;
 import com.mailpilot.common.web.UuidBytes;
 import com.mailpilot.common.web.UuidV7;
+import com.mailpilot.platform.subscription.application.EntitlementsPublisher;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,9 @@ class UsageIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    EntitlementsPublisher entitlements;
 
     private static final String OPERATOR = TestJwt.platformUser()
             .roles("PLATFORM_OPERATOR")
@@ -328,5 +332,25 @@ class UsageIntegrationTest {
         String owner = TestJwt.tenantUser(tenant).perms("usage.view").bearer();
         assertThat(metric(owner, "USERS").get("used").asLong()).isEqualTo(4);
         assertThat(metric(owner, "WORKSPACES").get("used").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void companiesWhosePlanWasNeverAnnouncedAreAnnouncedOnce() throws Exception {
+        UUID tenant = provisioned("Before Announcements Co");
+        // As if the company was created before plans were announced.
+        jdbc.sql("DELETE FROM outbox_event WHERE tenant_id = ? AND event_type = ?")
+                .params(UuidBytes.toBytes(tenant), PlatformEvents.ENTITLEMENTS_CHANGED)
+                .update();
+        assertThat(entitlements.publishUnannounced()).isGreaterThanOrEqualTo(1);
+        List<String> events = outbox(tenant, PlatformEvents.ENTITLEMENTS_CHANGED);
+        assertThat(events).hasSize(1);
+        JsonNode announced = json.readTree(events.get(0));
+        assertThat(announced.get("planCode").asText()).isEqualTo("TRIAL");
+        assertThat(announced.at("/limits/USERS/limit").asLong()).isEqualTo(3);
+
+        entitlements.publishUnannounced();
+        assertThat(outbox(tenant, PlatformEvents.ENTITLEMENTS_CHANGED))
+                .as("announced once")
+                .hasSize(1);
     }
 }

@@ -1,0 +1,2 @@
+# Public RFC 6238 TOTP test vector in TotpTest (not a secret), first commit.
+9a9c66c89a62edce56e9bb15f77bdeca3a9d4f2b:backend/services/identity-service/src/test/java/com/mailpilot/identity/TotpTest.java:generic-api-key:12

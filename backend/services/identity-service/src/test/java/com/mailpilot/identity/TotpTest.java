@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 /** RFC 6238 test vectors (SHA-1 seed "12345678901234567890"), shortened to 6 digits. */
 class TotpTest {
 
-    private static final String SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // base32 of the RFC seed
+    // Public RFC 6238 test vector (base32 of the RFC seed), not a secret.
+    private static final String SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // gitleaks:allow
 
     @Test
     void matchesTheRfcVectors() {
