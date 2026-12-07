@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User, UserManager } from 'oidc-client-ts';
-import { setAccessTokenProvider, setWorkspaceProvider } from '@/shared/api/client';
-import { AuthContext, permits, type AuthState, type AuthStatus, type SignedInUser } from './AuthContext';
+import { AuthContext, type AuthState, type AuthStatus, type SignedInUser } from './AuthContext';
 import { toSignedInUser } from './claims';
-import { areaOf, areaRoot, callbackPath, userManager } from './oidc';
+import { CALLBACK_PATH, userManager } from './oidc';
 import { clearSignedIn, markSignedIn, wasSignedIn } from './session';
-
-const WORKSPACE_KEY = 'mp.workspace';
 
 /**
  * Sign-in state for the app. After a page reload it tries a silent sign-in (tokens live only in
@@ -27,24 +24,13 @@ export function AuthProvider({ children, manager = userManager() }: { children: 
   }, []);
 
   useEffect(() => {
-    setAccessTokenProvider(async () => oidcUser.current?.access_token ?? null);
     const onLoaded = (u: User) => apply(u);
     const onGone = () => apply(null);
     manager.events.addUserLoaded(onLoaded);
     manager.events.addUserUnloaded(onGone);
     manager.events.addSilentRenewError(onGone);
 
-    const welcome = new URLSearchParams(window.location.search).has('welcome');
-    const area = areaOf();
-    const onCallback = window.location.pathname === callbackPath(area);
-    if (!onCallback && welcome) {
-      // Just accepted an invitation: identity-service already signed the person in, so the redirect
-      // comes straight back with tokens and no second login form.
-      manager
-        .getUser()
-        .then((u) => (u ? apply(u) : manager.signinRedirect({ state: { returnTo: areaRoot(area) } })))
-        .catch(() => apply(null));
-    } else if (!onCallback) {
+    if (window.location.pathname !== CALLBACK_PATH) {
       manager
         .getUser()
         // Silent sign-in only for people who were signed in in this tab (e.g. a page reload).
@@ -59,23 +45,10 @@ export function AuthProvider({ children, manager = userManager() }: { children: 
     };
   }, [manager, apply]);
 
-  const [chosenWorkspace, setChosenWorkspace] = useState<string | null>(() => sessionStorage.getItem(WORKSPACE_KEY));
-  const workspaceId =
-    chosenWorkspace && user?.workspaceIds.includes(chosenWorkspace) ? chosenWorkspace : user?.workspaceIds[0];
-  const selectWorkspace = useCallback((id: string) => {
-    sessionStorage.setItem(WORKSPACE_KEY, id);
-    setChosenWorkspace(id);
-  }, []);
-  useEffect(() => {
-    setWorkspaceProvider(() => workspaceId ?? null);
-  }, [workspaceId]);
-
   const value = useMemo<AuthState>(
     () => ({
       status,
       user,
-      workspaceId,
-      selectWorkspace,
       signIn: (returnTo = window.location.pathname + window.location.search) =>
         manager.signinRedirect({ state: { returnTo } }),
       signOut: async () => {
@@ -84,9 +57,8 @@ export function AuthProvider({ children, manager = userManager() }: { children: 
         await manager.removeUser();
         await manager.signoutRedirect({ id_token_hint: idToken });
       },
-      hasPermission: (permission: string) => permits(user, permission),
     }),
-    [status, user, workspaceId, selectWorkspace, manager],
+    [status, user, manager],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

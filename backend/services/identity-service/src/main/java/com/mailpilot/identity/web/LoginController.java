@@ -6,7 +6,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
-/** Server-rendered sign-in page (reference flow; plan 9.1). */
+/** Server-rendered sign-in page. */
 @Controller
 public class LoginController {
 

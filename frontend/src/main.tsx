@@ -2,9 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { Providers } from './app/Providers';
-import { isSilentRenewPath, userManager } from './auth/oidc';
+import { SILENT_RENEW_PATH, userManager } from './auth/oidc';
 
-if (isSilentRenewPath(window.location.pathname)) {
+if (window.location.pathname === SILENT_RENEW_PATH) {
   // Hidden iframe of a silent renewal: hand the result to the parent window, render nothing.
   void userManager().signinSilentCallback();
 } else {

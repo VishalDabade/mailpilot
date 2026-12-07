@@ -4,6 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
+/** identity-service: the sign-in process (OAuth2/OIDC authorization server and login page). */
 @SpringBootApplication
 @ConfigurationPropertiesScan
 public class IdentityApplication {

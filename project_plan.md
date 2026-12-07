@@ -6,7 +6,7 @@
 | Source of requirements | [`mailpilot_product_scope.md`](mailpilot_product_scope.md): 40 modules, 220 submodules |
 | Architecture reference | [`project_strands_ref.md`](project_strands_ref.md) (read-only, never modified) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) (ADR 0001–0010) |
-| Version | 1.5, 2026-12-06 |
+| Version | 1.6, 2026-12-07 |
 | Status | Proposed for approval |
 
 This plan replaces the earlier `project_plan.md`. Its content was cleared on 2026-12-06. The decisions it held are still in force; section 3 restates them, and the ADRs hold the detail.
@@ -164,12 +164,12 @@ These were approved earlier and are already implemented where the code exists. C
 
 | Service | Owns modules | Local port | Status |
 |---|---|---|---|
-| gateway | Routing, JWT validation, rate limits, entitlement checks, API-key exchange | 9080 | ✅ running |
-| platform-service | 1, 2 (2.4 → delivery), 5, 35, 40 | 9082 | ✅ running |
-| identity-service | 3, 4, 25.1 (API keys), 36 (policies) | 9083 | ✅ running |
-| hello-service | Phase 0 sample endpoint | 9085 | ✅ running |
-| notification-service | 28 (platform emails, in-app notifications) | 9090 | ✅ running |
-| audit-service | 36.2 audit storage and search, 28.4 activity | 9091 | ✅ running |
+| gateway | Routing, JWT validation, rate limits, entitlement checks, API-key exchange | 9080 | ⏳ |
+| platform-service | 1, 2 (2.4 → delivery), 5, 35, 40 | 9082 | ⏳ |
+| identity-service | 3, 4, 25.1 (API keys), 36 (policies) | 9083 | 🟡 running: sign-in only |
+| hello-service | Phase 0 sample endpoint | 9085 | ⏳ |
+| notification-service | 28 (platform emails, in-app notifications) | 9090 | ⏳ |
+| audit-service | 36.2 audit storage and search, 28.4 activity | 9091 | ⏳ |
 | audience-service | 7, 8, 9, 39, suppression lists, recipient eligibility | assigned at creation | ⏳ |
 | asset-service | 30 | assigned at creation | ⏳ |
 | render-service | MJML → HTML, previews | assigned at creation | ⏳ |
@@ -197,10 +197,10 @@ Service: platform, identity · Depends on: 3, 4, 5 · Integrations: none (1.6 us
 | Sub | Name | Step | Status |
 |---|---|---|---|
 | 1.1 | Super Admin Dashboard | G-11 | ⏳ |
-| 1.2 | Tenant Administration | B-07 | ✅ |
-| 1.3 | Plan and Feature Management | B-07 | ✅ |
-| 1.4 | Platform User Management | B-07 | ✅ |
-| 1.5 | Global Configuration | B-07 · M-08 (maintenance mode, feature flags) | 🟡 (core done) |
+| 1.2 | Tenant Administration | B-07 | ⏳ |
+| 1.3 | Plan and Feature Management | B-07 | ⏳ |
+| 1.4 | Platform User Management | B-07 | ⏳ |
+| 1.5 | Global Configuration | B-07 · M-08 (maintenance mode, feature flags) | ⏳ |
 | 1.6 | Revenue and Finance | C-04 | ⏳ |
 | 1.7 | Abuse and Risk Management | F-07 (basic), M-09 (advanced) | ⏳ |
 
@@ -209,11 +209,11 @@ Service: platform (2.4 → delivery) · Depends on: 3
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 2.1 | Organization Management | B-02 | ✅ |
-| 2.2 | Workspace Management | B-02 | ✅ |
-| 2.3 | Tenant Settings | B-08 (logo with the media library at E-01; sender address used once verified at F-01) | ✅ |
+| 2.1 | Organization Management | B-02 | ⏳ |
+| 2.2 | Workspace Management | B-02 | ⏳ |
+| 2.3 | Tenant Settings | B-08 (logo with the media library at E-01; sender address used once verified at F-01) | ⏳ |
 | 2.4 | Domain Management | F-01 | ⏳ |
-| 2.5 | Tenant Usage Management | B-09 | ✅ |
+| 2.5 | Tenant Usage Management | B-09 | ⏳ |
 | 2.6 | Multiple Brand Management | M-03 | ⏳ |
 
 ### Module 3 — Authentication and Security
@@ -221,9 +221,9 @@ Service: identity · Depends on: — · Integrations: CAPTCHA (sign-up), SSO IdP
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 3.1 | Authentication | B-01 | ✅ (MFA built, switched off: CL-0.13) |
-| 3.2 | Authorization | B-01 | ✅ |
-| 3.3 | Security Management | B-01 · B-08 (active sessions, new-device sign-in alerts) | ✅ (MFA policy switched off until release) |
+| 3.1 | Authentication | B-01 | 🟡 (sign-in only, kept at the 2026-12-07 reset) |
+| 3.2 | Authorization | B-01 | ⏳ |
+| 3.3 | Security Management | B-01 · B-08 (active sessions, new-device sign-in alerts) | ⏳ |
 | 3.4 | Advanced Security (SSO, IP rules) | M-04 | ⏳ |
 
 ### Module 4 — User, Team and Permission Management
@@ -231,10 +231,10 @@ Service: identity · Depends on: 3
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 4.1 | User Management | B-03 | ✅ |
-| 4.2 | Default Roles | B-03 | ✅ |
-| 4.3 | Permission Management | B-03 | ✅ |
-| 4.4 | Team Management | B-03 | ✅ |
+| 4.1 | User Management | B-03 | ⏳ |
+| 4.2 | Default Roles | B-03 | ⏳ |
+| 4.3 | Permission Management | B-03 | ⏳ |
+| 4.4 | Team Management | B-03 | ⏳ |
 | 4.5 | Advanced Access Control | M-04 | ⏳ |
 
 ### Module 5 — Subscription, Billing and Payment
@@ -242,12 +242,12 @@ Service: platform · Depends on: 1, 2 · Integrations: payment gateway (D-09), G
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 5.1 | Subscription Management | B-06 (trial, plan assignment) ✅ · C-01 (upgrade, renew, cancel, grace) | 🟡 |
+| 5.1 | Subscription Management | B-06 (trial, plan assignment) · C-01 (upgrade, renew, cancel, grace) | ⏳ |
 | 5.2 | Billing Management | C-02 | ⏳ |
 | 5.3 | Payment Management | C-03 | 🔒 D-09 |
 | 5.4 | Usage-Based Billing | I-05 | ⏳ |
 | 5.5 | Promotions | C-05 | ⏳ |
-| 5.6 | Usage and Quota Enforcement | B-09 · D-01 (contacts) · E-01 (storage) · F-03 (emails sent) | ✅ (mechanism; each owner wires its metric) |
+| 5.6 | Usage and Quota Enforcement | B-09 · D-01 (contacts) · E-01 (storage) · F-03 (emails sent) | ⏳ |
 
 ### Module 6 — Dashboard and Home
 Service: analytics · Depends on: 15, 22
@@ -523,7 +523,7 @@ Service: notification, audit · Depends on: 4
 | Sub | Name | Step | Status |
 |---|---|---|---|
 | 28.1 | In-App Notifications | G-09 | ⏳ |
-| 28.2 | Email Notifications | B-05 | ✅ (verification, invitation, password reset, MFA disabled; more per module) |
+| 28.2 | Email Notifications | B-05 | ⏳ |
 | 28.3 | Notification Settings | H-09 | ⏳ |
 | 28.4 | Activity Management | H-09 | ⏳ |
 
@@ -554,8 +554,8 @@ Service: all · Depends on: —
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 31.1 | Language Management | A-01 (framework) ✅ · H-11 (languages, G-14) | 🟡 |
-| 31.2 | Regional Settings (time zone, locale, currency) | B-02 / B-07 ✅ · H-11 (formats everywhere) | 🟡 |
+| 31.1 | Language Management | A-01 (framework) · H-11 (languages, G-14) | ⏳ |
+| 31.2 | Regional Settings (time zone, locale, currency) | B-02 / B-07 · H-11 (formats everywhere) | ⏳ |
 | 31.3 | International Campaigns | M-07 | ⏳ |
 
 ### Module 32 — Compliance and Privacy
@@ -575,13 +575,13 @@ Service: all · Depends on: —
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 33.1 | Application Monitoring | A-01 (baseline) · every step adds its metrics | 🟡 |
-| 33.2 | Logging | A-01 (baseline) · every step adds its metrics | 🟡 |
-| 33.3 | Exception Management | A-01 (baseline) · every step adds its metrics | 🟡 |
-| 33.4 | Performance Monitoring | A-01 (baseline) · every step adds its metrics | 🟡 |
+| 33.1 | Application Monitoring | A-01 (baseline) · every step adds its metrics | ⏳ |
+| 33.2 | Logging | A-01 (baseline) · every step adds its metrics | ⏳ |
+| 33.3 | Exception Management | A-01 (baseline) · every step adds its metrics | ⏳ |
+| 33.4 | Performance Monitoring | A-01 (baseline) · every step adds its metrics | ⏳ |
 | 33.5 | Backup and Recovery | G-10 | ⏳ (RPO/RTO: G-16) |
 | 33.6 | Operational Management (provider status, queue tools) | F-03 · G-10 | ⏳ |
-| 33.7 | Observability (dashboards, alerts, tracing) | A-01 (baseline) · G-10 | 🟡 |
+| 33.7 | Observability (dashboards, alerts, tracing) | A-01 (baseline) · G-10 | ⏳ |
 | 33.8 | Reliability and Capacity | G-10 (load tests before Release 1) | ⏳ |
 
 ### Module 34 — Customer Support and Help Center
@@ -599,7 +599,7 @@ Service: platform · Depends on: 2, 7, 11, 16.1
 
 | Sub | Name | Step | Status |
 |---|---|---|---|
-| 35.1 | Tenant Onboarding (sign-up → provisioning) | B-04 | ✅ |
+| 35.1 | Tenant Onboarding (sign-up → provisioning) | B-04 | ⏳ |
 | 35.2 | Setup Checklist | G-09 | ⏳ |
 | 35.3 | Interactive Guidance | M-05 | ⏳ |
 | 35.4 | Customer Success (health score, churn signals) | M-05 | ⏳ |
@@ -610,7 +610,7 @@ Service: identity, platform, audit · Depends on: 3, 4, 2
 | Sub | Name | Step | Status |
 |---|---|---|---|
 | 36.1 | Enterprise Policies | M-04 | ⏳ |
-| 36.2 | Audit and Governance | B-10 (audit ingestion and log) ✅ · M-04 (compliance reports, retention) | 🟡 (log done; compliance reports at M-04) |
+| 36.2 | Audit and Governance | B-10 (audit ingestion and log) · M-04 (compliance reports, retention) | ⏳ |
 | 36.3 | Enterprise Administration | M-04 | ⏳ |
 | 36.4 | Support and Access Governance | M-04 | ⏳ |
 
@@ -708,7 +708,7 @@ The longest external lead times on this path start early, while code work is sti
 | P-04 | Inbound mail domain + MX + processing (SES inbound or other), G-06, G-12 | G-03 | Stage E | Product owner + DevOps | ⏳ |
 | P-05 | Tracking domain + TLS (default), custom tracking domains (G-13) | G-01, H-03 | Stage F | DevOps | ⏳ |
 | P-06 | Payment gateway (D-09) account, KYC, webhooks; GST invoice rules (G-07) | C-01…C-05 | Before the Billing track | Product owner + finance | 🔒 |
-| P-07 | CAPTCHA keys (sign-up, forms) | B-04 ✅ (optional locally), I-02 | Before Release 1 | DevOps | 🟡 |
+| P-07 | CAPTCHA keys (sign-up, forms) | B-04, I-02 | Before Release 1 | DevOps | ⏳ |
 | P-08 | Object storage (S3 bucket, CDN) | D-04, E-01 | Stage D | DevOps | ⏳ |
 | P-09 | Spam-content check engine (G-18), e.g. SpamAssassin | E-06 | Stage E | Engineering | ⏳ |
 | P-10 | Email-client preview service (G-10), e.g. Litmus / Email on Acid | H-08 | Stage H | Product owner | ⏳ |
@@ -727,23 +727,23 @@ Steps run strictly in this order within a stage. The Billing track (Stage C) run
 
 | Step | Builds | Depends on | Status |
 |---|---|---|---|
-| A-01 | Maven parent and platform-libs (web, security, tenant + SQL guard, audit, events/outbox, crypto, storage, ratelimit, test), gateway, service skeletons, frontend app shell, auth module, API client, i18n framework (31.1), logging/tracing baseline (33), local stack, dev tokens | — | 🟡 Done for local development. Open: CI pipeline gates, container images/Helm, Terraform, Grafana dashboards, RabbitMQ path verified end to end (locally the HTTP transport is used) |
+| A-01 | Maven parent and platform-libs (web, security, tenant + SQL guard, audit, events/outbox, crypto, storage, ratelimit, test), gateway, service skeletons, frontend app shell, auth module, API client, i18n framework (31.1), logging/tracing baseline (33), local stack, dev tokens | — | 🟡 After the reset only the Maven parent (identity-service), the frontend sign-in, local MySQL and CI remain. To rebuild: platform-libs, gateway, service skeletons, API client, i18n, logging/tracing baseline, RabbitMQ/Redis stack, dev tokens |
 
 ### Stage B — Platform foundation (Phase 1)
 
 | Step | Builds | Depends on | Status |
 |---|---|---|---|
-| B-01 | **3.1–3.3** sign-up, email verification, login, lockout, password reset, sessions, logout, RBAC claims, TOTP MFA (switched off) | A-01 | ✅ |
-| B-02 | **2.1, 2.2** organisation profile, workspaces (plan-limited), time zone/locale | B-01 | ✅ |
-| B-03 | **4.1–4.4** people, invitations, default roles, custom roles and permission matrix, teams | B-01 | ✅ |
-| B-04 | **35.1** sign-up → tenant provisioning saga (trial tenant, default workspace, owner role) | B-02, B-03 | ✅ |
-| B-05 | **28.2** platform emails (verification, invitation, password reset, MFA disabled) | B-01 | ✅ |
-| B-06 | **5.1 (trial part)** plans, trial subscription, plan assignment | B-02 | ✅ |
-| B-07 | **1.2–1.5** platform console: companies, plans/limits/features, platform users, global settings | B-03, B-06 | ✅ |
-| B-08 | **2.3, 3.3 remainder** tenant settings (defaults, sender footer address, compliance contact), active sessions list and sign-out of other sessions | B-02 | ✅ |
-| B-09 | **5.6 + 2.5** entitlements and quotas: usage counters per tenant and cycle, reservation API (reserve/confirm/release), feature checks at the gateway, user/workspace/contact/storage/email limits, usage page (tenant) and usage view (console) | B-06 | ✅ (users and workspaces enforced now; contacts, storage and emails use the same API from D-01, E-01, F-03) |
-| B-10 | **36.2 (ingestion)** audit-service: consume `AuditableActionPerformed`, store, search; audit log page for tenant admins (own company) and platform staff (all companies) | B-09 | ✅ |
-| B-11 | **Phase 1 gate:** sign-up → verify → trial → invite with custom role → switch workspace; operator manages companies and plans; quotas enforced at the gateway and through reservations; cross-tenant test suite green | B-01…B-10 | ✅ |
+| B-01 | **3.1–3.3** sign-up, email verification, login, lockout, password reset, sessions, logout, RBAC claims, TOTP MFA (switched off) | A-01 | 🟡 Sign-in kept at the reset: login page, PKCE tokens, sign-out, lockout, seeded staff admin and demo owner. To rebuild: sign-up, verification, password reset, sessions, RBAC claims, MFA |
+| B-02 | **2.1, 2.2** organisation profile, workspaces (plan-limited), time zone/locale | B-01 | ⏳ |
+| B-03 | **4.1–4.4** people, invitations, default roles, custom roles and permission matrix, teams | B-01 | ⏳ |
+| B-04 | **35.1** sign-up → tenant provisioning saga (trial tenant, default workspace, owner role) | B-02, B-03 | ⏳ |
+| B-05 | **28.2** platform emails (verification, invitation, password reset, MFA disabled) | B-01 | ⏳ |
+| B-06 | **5.1 (trial part)** plans, trial subscription, plan assignment | B-02 | ⏳ |
+| B-07 | **1.2–1.5** platform console: companies, plans/limits/features, platform users, global settings | B-03, B-06 | ⏳ |
+| B-08 | **2.3, 3.3 remainder** tenant settings (defaults, sender footer address, compliance contact), active sessions list and sign-out of other sessions | B-02 | ⏳ |
+| B-09 | **5.6 + 2.5** entitlements and quotas: usage counters per tenant and cycle, reservation API (reserve/confirm/release), feature checks at the gateway, user/workspace/contact/storage/email limits, usage page (tenant) and usage view (console) | B-06 | ⏳ |
+| B-10 | **36.2 (ingestion)** audit-service: consume `AuditableActionPerformed`, store, search; audit log page for tenant admins (own company) and platform staff (all companies) | B-09 | ⏳ |
+| B-11 | **Phase 1 gate:** sign-up → verify → trial → invite with custom role → switch workspace; operator manages companies and plans; quotas enforced at the gateway and through reservations; cross-tenant test suite green | B-01…B-10 | ⏳ |
 
 ### Stage C — Billing track (parallel after B-11)
 
@@ -975,47 +975,20 @@ Stage gates (B-11, D-11, E-08, F-08, G-12) additionally run the full regression 
 
 ## 14. Current status and next step
 
-**Built and running locally:** Stage A (with open infrastructure items) and all of Stage B (B-01 to B-11). The Phase 1 gate passed: the Foundation release is complete.
+**Reset on 2026-12-07: the project starts again from sign-in.** At the product owner's request everything except the sign-in process was removed: code, pages and database tables. The full Phase 1 (Stage A and B-01 to B-11) is kept on the git branch `archive/phase1-full` and can be read or reused from there.
 
-| Done | |
+| Kept | |
 |---|---|
-| Authentication | Sign-up, verification, login, lockout, reset; MFA built but switched off |
-| Sessions and sign-in safety | Each person sees where they are signed in (browser, address, last active), signs out one or all other sessions; a password reset or deactivation ends every session; a sign-in from a browser and address never seen on the account is audited and emailed to the person |
-| Company settings | Time zone, language, currency, date format; default sender name, email and reply-to; email footer, postal address, privacy contact; brand colour. Field-by-field validation, edit conflicts refused, changes audited and announced (`CompanySettingsChanged`) |
-| People and access | Invitations, default and custom roles, permissions, teams |
-| Company | Organisation profile, workspaces |
-| Platform console | Companies, plans, platform users, global settings |
-| Plans | Trial subscription and plan assignment |
-| Emails | Platform emails through notification-service |
-| Sign-in | One address for everyone; staff are sent to the console |
-| Audit log | audit-service stores every audited action once (append-only); companies search their own log (people, permissions, security, settings, subscription; by person and date), MailPilot staff appear to them only as "MailPilot staff"; staff search every company or platform-wide actions in the console |
-| Phase 1 gate | Cross-tenant suite in every service (`@Tag("cross-tenant")`, run alone with `mvn test -Dgroups=cross-tenant`): every endpoint listed with how it is isolated, every table with `tenant_id` guarded or exempted with a reason, company B tries each by-id endpoint on company A's records, company accounts refused on staff endpoints and staff on company endpoints. Exit scenario `tools/e2e/phase1_gate.py` runs the whole journey on the live stack (32 checks) |
-| Plan limits and usage | Plan announced to services (`EntitlementsChanged`); usage counters per company and billing period; reserve/confirm/release API for MailPilot services; users and workspaces limits enforced; plan features checked at the gateway (`FEATURE_NOT_IN_PLAN`); usage on the Subscription page and in the console |
+| identity-service | Sign-in page, authorization code + PKCE for `mailpilot-web`, access and ID tokens (`user_type`, `tenant_id`, `name`, `email`), sign-out, lockout after 5 wrong passwords for 15 minutes, disabled accounts refused. One database, `mp_identity`, with `user_account` and the authorization server's tables (migration `V1__identity.sql`) |
+| Accounts seeded locally | MailPilot staff admin and the demo company owner (README) |
+| Frontend | Sign-in card, callback, silent renewal, and a home page that shows who is signed in with a Sign out button |
+| Tooling | Maven parent (Spotless, JaCoCo), CI workflow, local MySQL |
 
-**Next step: D-01, contacts (7.1, 7.4).** Start of Stage D (Audience) towards Release 1.
+**Removed (on the archive branch):** gateway, platform-libs, platform-, notification-, audit- and hello-services, sign-up, email verification, password reset, sessions, roles and permissions, teams, workspaces, plans and usage, audit log, platform console, MFA, and their databases.
 
-- New audience-service: contacts create, read, update, delete; profile, status, source, owner, history; standard and custom attributes.
-- Contact limit through B-09 (the service reports its count). Needs decision G-23 first: how contacts count against the plan limit.
+**Next step:** rebuild in plan order from A-01, one step at a time, each passing the section 9 gate. Step statuses in sections 5 and 8 and Appendix A were reset to ⏳ (sign-in: 🟡).
 
-**Open from B-11:**
-
-- The gateway's plan-feature refusal is proven by `GatewayIdentityTest` against a test service; the live run can show it once the first gated service exists (automation, Stage J).
-- Live reservations need SERVICE tokens (F-03); until then the reservation API is proven by `UsageIntegrationTest` and the cross-tenant suite.
-- Browser end-to-end tests with Playwright (ADR 0008) run after deployment; they are added with the deployment pipeline. Until then `tools/e2e/phase1_gate.py` drives the real pages and APIs over HTTP.
-- On GitHub the secret scan (gitleaks) flagged a public TOTP test vector in the first push. It is marked as allowed (`.gitleaksignore`, inline comment); the next push clears it.
-
-**Open from B-10:** compliance reports and audit retention (deleting old records) belong to M-04. User activity in the Activity Center (28.4) comes with Stage H.
-
-**Open from B-09:**
-
-- MailPilot services still have no way to get a SERVICE token (client credentials). The reservation API accepts only SERVICE tokens, so the first real caller arrives with F-03, which must add it.
-- Contacts, storage and emails sent are not counted yet: their owners report them from D-01, E-01 and F-03.
-
-**Decisions to start now (lead time):**
-
-- P-06: payment gateway account (Billing track).
-- P-01: SES production access (needed at F-01).
-- G-23: how contacts count against the plan limit (needed at D-01).
+**Decisions to start now (lead time):** P-06 payment gateway account, P-01 SES production access.
 
 ## 15. Change log
 
@@ -1027,6 +1000,7 @@ Stage gates (B-11, D-11, E-08, F-08, G-12) additionally run the full regression 
 | 1.3 | 2026-12-06 | B-10 done (36.2 audit log). New audit-service (local port 9091, route `/api/v1/audit/**`) stores each `AuditableActionPerformed` once, keyed by event id, in an append-only table (a trigger refuses updates) and sorts it into areas: people, permissions, security, configuration, subscription, company. `AuditRecorder` now also records the actor's name at the time. Companies search their own log with `audit.view`. Decision: MailPilot staff appear in a company's log only as "MailPilot staff", without name, IP or browser. Staff search every company, one company, or platform-wide actions with the new `platform.audit.view` (super admin, operator). Pages: Administration → Audit Log, console Audit log, and an Audit log tab on each company. Live check through the gateway: a profile change by a company admin appeared in both views, and the console endpoint refused the company token (403). Retention and compliance reports stay at M-04. Next: B-08. | Pending: product owner |
 | 1.4 | 2026-12-06 | B-08 done (2.3 company settings, 3.3 remainder). platform-service: `company_settings` per company (existing companies filled from their default workspace and the platform currency; new companies at provisioning), `GET/PUT /api/v1/platform/company-settings` (`settings.view` / `settings.manage`), each field checked (time zone, language tag, ISO currency, four date formats, sender name without line breaks, emails, `#RRGGBB` colour), stale versions refused (409), changes audited (long texts noted only as "changed") and announced as `CompanySettingsChanged`. identity-service: `user_session` per sign-in; "Where you're signed in" on the Account page with sign-out of one or all other sessions; ended sessions cannot renew tokens; password reset and deactivation end all sessions; a sign-in from a browser and address never seen on the account is audited (`identity.session.new_device`) and emailed by notification-service ("New sign-in to your MailPilot account"). Session timeout: 8 hours idle. Refresh-token rotation: the web apps are public clients and get no refresh tokens; they renew silently through the identity session, which these controls end. Logo upload stays at E-01; the sender address is used for sending only after domain verification (F-01). Live check through the gateway: settings read, saved, stale save refused (409), invalid fields listed (400), sessions listed and others signed out, both visible in the audit log. Next: B-11. | Pending: product owner |
 | 1.5 | 2026-12-06 | B-11 done: Phase 1 gate passed, Stage B complete. Cross-tenant suite added to every service (shared `CrossTenantChecks` in common-test, tag `cross-tenant`): endpoint inventory with isolation per endpoint (a new endpoint fails until classified), table protection (four more tables now guarded: `tenant_state`, `sign_in_event`, `brand`, `subscription_history`; `outbox_event`, `user_account`, `role` and `platform_email` exempted with written reasons), by-id probes from another company (all 404), staff/company separation. Found and fixed: a staff token on a company endpoint failed with 500 (no tenant); company permissions now need a company in the token (403 "available to company accounts only"). Found and fixed: companies created before B-09 never had their plan announced, so their tokens carried no plan and the users limit and feature checks did not apply to them; platform-service now announces such plans at startup (`EntitlementsBackfill`). Exit scenario `tools/e2e/phase1_gate.py` passed on the live stack (32 checks): sign-up, email verification, trial, custom role, invitation and acceptance with exactly the role's permissions, trial workspace limit (422), operator creates a plan and moves the company, new features and limits reach the token, second workspace and switching (outside workspace refused), users limit (422), suspend (sign-in refused) and reactivate, audit trail. Full regression: backend 203 tests, frontend 46 tests, tsc and eslint green. Next: D-01. | Pending: product owner |
+| 1.6 | 2026-12-07 | **Reset to sign-in only.** At the product owner's request all code, pages and database tables except the sign-in process were removed, to start again from the beginning. Kept: identity-service sign-in (login page, PKCE tokens, sign-out, lockout, seeded staff admin and demo owner), the frontend sign-in and a signed-in home page. All databases dropped; identity recreated from one migration. The full Phase 1 is preserved on branch `archive/phase1-full`. Module plan and build order unchanged; statuses reset to ⏳ (3.1/B-01 and A-01: 🟡). Backend 8 tests, frontend 7 tests green; live sign-in checked for both accounts. | Pending: product owner |
 
 ---
 
@@ -1036,33 +1010,33 @@ All 220 submodules of the scope, in the order they are built. **#** is the posit
 
 | # | Step | Submodule | Name (scope) | Completed later in | Status |
 |---|---|---|---|---|---|
-| 1 | A-01 | 31.1 | Language Management | H-11 | 🟡 |
-| 2 | A-01 | 33.1 | Application Monitoring | — | 🟡 |
-| 3 | A-01 | 33.2 | Logging | — | 🟡 |
-| 4 | A-01 | 33.3 | Exception Management | — | 🟡 |
-| 5 | A-01 | 33.4 | Performance Monitoring | — | 🟡 |
-| 6 | A-01 | 33.7 | Observability – Added | G-10 | 🟡 |
-| 7 | B-01 | 3.1 | Authentication | — | ✅ |
-| 8 | B-01 | 3.2 | Authorization | — | ✅ |
-| 9 | B-01 | 3.3 | Security Management | B-08 | ✅ |
-| 10 | B-02 | 2.1 | Organization Management | — | ✅ |
-| 11 | B-02 | 2.2 | Workspace Management | — | ✅ |
-| 12 | B-02 | 31.2 | Regional Settings | B-07, H-11 | 🟡 |
-| 13 | B-03 | 4.1 | User Management | — | ✅ |
-| 14 | B-03 | 4.2 | Default Roles | — | ✅ |
-| 15 | B-03 | 4.3 | Permission Management | — | ✅ |
-| 16 | B-03 | 4.4 | Team Management | — | ✅ |
-| 17 | B-04 | 35.1 | Tenant Onboarding | — | ✅ |
-| 18 | B-05 | 28.2 | Email Notifications | — | ✅ |
-| 19 | B-06 | 5.1 | Subscription Management | C-01 | 🟡 |
-| 20 | B-07 | 1.2 | Tenant Administration | — | ✅ |
-| 21 | B-07 | 1.3 | Plan and Feature Management | — | ✅ |
-| 22 | B-07 | 1.4 | Platform User Management | — | ✅ |
-| 23 | B-07 | 1.5 | Global Configuration | M-08 | 🟡 |
-| 24 | B-08 | 2.3 | Tenant Settings | E-01, F-01 | ✅ |
-| 25 | B-09 | 2.5 | Tenant Usage Management | — | ✅ |
-| 26 | B-09 | 5.6 | Usage and Quota Enforcement – Additional | — | ✅ |
-| 27 | B-10 | 36.2 | Audit and Governance | M-04 | 🟡 (log ✅, reports at M-04) |
+| 1 | A-01 | 31.1 | Language Management | H-11 | ⏳ |
+| 2 | A-01 | 33.1 | Application Monitoring | — | ⏳ |
+| 3 | A-01 | 33.2 | Logging | — | ⏳ |
+| 4 | A-01 | 33.3 | Exception Management | — | ⏳ |
+| 5 | A-01 | 33.4 | Performance Monitoring | — | ⏳ |
+| 6 | A-01 | 33.7 | Observability – Added | G-10 | ⏳ |
+| 7 | B-01 | 3.1 | Authentication | — | 🟡 |
+| 8 | B-01 | 3.2 | Authorization | — | ⏳ |
+| 9 | B-01 | 3.3 | Security Management | B-08 | ⏳ |
+| 10 | B-02 | 2.1 | Organization Management | — | ⏳ |
+| 11 | B-02 | 2.2 | Workspace Management | — | ⏳ |
+| 12 | B-02 | 31.2 | Regional Settings | B-07, H-11 | ⏳ |
+| 13 | B-03 | 4.1 | User Management | — | ⏳ |
+| 14 | B-03 | 4.2 | Default Roles | — | ⏳ |
+| 15 | B-03 | 4.3 | Permission Management | — | ⏳ |
+| 16 | B-03 | 4.4 | Team Management | — | ⏳ |
+| 17 | B-04 | 35.1 | Tenant Onboarding | — | ⏳ |
+| 18 | B-05 | 28.2 | Email Notifications | — | ⏳ |
+| 19 | B-06 | 5.1 | Subscription Management | C-01 | ⏳ |
+| 20 | B-07 | 1.2 | Tenant Administration | — | ⏳ |
+| 21 | B-07 | 1.3 | Plan and Feature Management | — | ⏳ |
+| 22 | B-07 | 1.4 | Platform User Management | — | ⏳ |
+| 23 | B-07 | 1.5 | Global Configuration | M-08 | ⏳ |
+| 24 | B-08 | 2.3 | Tenant Settings | E-01, F-01 | ⏳ |
+| 25 | B-09 | 2.5 | Tenant Usage Management | — | ⏳ |
+| 26 | B-09 | 5.6 | Usage and Quota Enforcement – Additional | — | ⏳ |
+| 27 | B-10 | 36.2 | Audit and Governance | M-04 | ⏳ |
 | 28 | C-02 | 5.2 | Billing Management | — | ⏳ |
 | 29 | C-03 | 5.3 | Payment Management | — | 🔒 |
 | 30 | C-04 | 1.6 | Revenue and Finance | — | ⏳ |

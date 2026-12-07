@@ -22,15 +22,3 @@
     });
   }
 })();
-
-// Sign-up: send the browser's time zone so the first workspace uses it.
-(function () {
-  var zone = document.getElementById('timeZone');
-  if (zone && !zone.value) {
-    try {
-      zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    } catch (e) {
-      // keep the server default
-    }
-  }
-})();

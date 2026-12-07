@@ -1,37 +1,9 @@
-# Local infrastructure (plan Phase 0). Start: docker compose up -d
-# MySQL is in the "mysql" profile because a local MySQL (root/root on 3306) is already used for
-# development; start it with: docker compose --profile mysql up -d
+# Optional local MySQL. A local MySQL (root/root on 3306) is normally used for development;
+# if you have none, start this one with: docker compose up -d
 name: mailpilot
 
 services:
-  rabbitmq:
-    image: rabbitmq:4.1-management
-    ports:
-      - "5672:5672"     # AMQP
-      - "15672:15672"   # management UI (guest/guest, localhost only)
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-
-  redis:
-    image: redis:7.4
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    volumes:
-      - redis-data:/data
-
   mysql:
-    profiles: ["mysql"]
     image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: root
@@ -46,6 +18,4 @@ services:
       - mysql-data:/var/lib/mysql
 
 volumes:
-  rabbitmq-data:
-  redis-data:
   mysql-data:

@@ -12,37 +12,24 @@
 
     <artifactId>identity-service</artifactId>
     <name>MailPilot identity-service</name>
-    <description>OAuth2/OIDC authorization server (D-02), login pages, users, roles, permissions, sign-in history.</description>
+    <description>Sign-in: OAuth2/OIDC authorization server, login page, accounts, lockout.</description>
 
     <dependencies>
-        <dependency>
-            <groupId>com.mailpilot</groupId>
-            <artifactId>common-crypto</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.google.zxing</groupId>
-            <artifactId>core</artifactId>
-        </dependency>
-        <dependency>
-            <!-- Local development: signed HTTP events while RabbitMQ is not available (off unless configured). -->
-            <groupId>com.mailpilot</groupId>
-            <artifactId>common-events-http</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.mailpilot</groupId>
-            <artifactId>common-security</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.mailpilot</groupId>
-            <artifactId>common-audit</artifactId>
-        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-oauth2-authorization-server</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -59,8 +46,13 @@
         </dependency>
 
         <dependency>
-            <groupId>com.mailpilot</groupId>
-            <artifactId>common-test</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

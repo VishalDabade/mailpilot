@@ -8,22 +8,16 @@ function decodePayload(jwt: string): Record<string, unknown> {
   return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
 }
 
-const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
-/**
- * Reads the display claims of the access token (plan 9.2). Used for the UI only; the gateway and
- * services validate the token's signature and claims on every call.
- */
+/** Reads the display claims of the access token. For the UI only; servers validate the token. */
 export function toSignedInUser(user: User): SignedInUser {
   const claims = decodePayload(user.access_token);
   return {
     id: String(claims.sub ?? ''),
-    name: String(claims.name ?? user.profile.name ?? ''),
-    email: typeof user.profile.email === 'string' ? user.profile.email : undefined,
-    tenantId: typeof claims.tenant_id === 'string' ? claims.tenant_id : undefined,
-    roles: list(claims.roles),
-    permissions: list(claims.perms),
-    permissionScopes: list(claims.perm_scopes),
-    workspaceIds: list(claims.ws),
+    name: text(claims.name) ?? text(user.profile.name) ?? '',
+    email: text(claims.email) ?? text(user.profile.email),
+    tenantId: text(claims.tenant_id),
+    userType: text(claims.user_type) ?? 'TENANT',
   };
 }

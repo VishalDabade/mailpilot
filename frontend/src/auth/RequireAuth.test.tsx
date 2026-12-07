@@ -1,28 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { AuthContext, permits, type AuthState, type SignedInUser } from './AuthContext';
+import { AuthContext, type AuthState, type SignedInUser } from './AuthContext';
 import { RequireAuth } from './RequireAuth';
 import { safeReturnTo } from './returnTo';
 import { toSignedInUser } from './claims';
 import type { User } from 'oidc-client-ts';
 
-const user: SignedInUser = {
-  id: 'u1',
-  name: 'Ana',
-  roles: ['CAMPAIGN_MANAGER'],
-  permissions: ['contact.view'],
-  permissionScopes: ['campaign.send@WS:w1'],
-  workspaceIds: ['w1'],
-};
+const user: SignedInUser = { id: 'u1', name: 'Ana', userType: 'TENANT' };
 
 function renderWith(state: Partial<AuthState>, url = '/') {
   const value: AuthState = {
     status: 'loading',
     signIn: vi.fn().mockResolvedValue(undefined),
     signOut: vi.fn(),
-    hasPermission: () => false,
-    selectWorkspace: vi.fn(),
     ...state,
   };
   render(
@@ -48,10 +39,7 @@ describe('RequireAuth', () => {
   it('shows the sign-in card when signed out and starts sign-in only on click', async () => {
     const auth = renderWith({ status: 'signedOut' });
     expect(screen.getByText('Sign in to MailPilot')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Create a company account' })).toHaveAttribute(
-      'href',
-      expect.stringMatching(/\/signup$/),
-    );
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(auth.signIn).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(auth.signIn).toHaveBeenCalledTimes(1);
@@ -85,18 +73,9 @@ describe('safeReturnTo', () => {
   });
 });
 
-describe('permits', () => {
-  it('matches tenant-wide and scoped permissions like the server', () => {
-    expect(permits(user, 'contact.view')).toBe(true);
-    expect(permits(user, 'campaign.send')).toBe(true);
-    expect(permits(user, 'campaign.approve')).toBe(false);
-    expect(permits(undefined, 'contact.view')).toBe(false);
-  });
-});
-
 describe('toSignedInUser', () => {
-  it('reads the claim contract from the access token', () => {
-    const payload = { sub: 'u9', name: 'Bé', tenant_id: 't1', roles: ['VIEWER'], perms: ['org.view'], perm_scopes: [], ws: ['w9'] };
+  it('reads who signed in from the access token', () => {
+    const payload = { sub: 'u9', name: 'Bé', tenant_id: 't1', user_type: 'TENANT' };
     const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(payload))))
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
@@ -107,10 +86,7 @@ describe('toSignedInUser', () => {
       name: 'Bé',
       email: 'b@x.io',
       tenantId: 't1',
-      roles: ['VIEWER'],
-      permissions: ['org.view'],
-      permissionScopes: [],
-      workspaceIds: ['w9'],
+      userType: 'TENANT',
     });
   });
 });

@@ -18,93 +18,19 @@
     <name>MailPilot backend</name>
 
     <modules>
-        <module>platform-libs/common-web</module>
-        <module>platform-libs/common-tenant</module>
-        <module>platform-libs/common-security</module>
-        <module>platform-libs/common-events</module>
-        <module>platform-libs/common-messaging</module>
-        <module>platform-libs/common-events-http</module>
-        <module>platform-libs/common-crypto</module>
-        <module>platform-libs/common-audit</module>
-        <module>platform-libs/common-test</module>
-        <module>gateway</module>
-        <module>services/hello-service</module>
         <module>services/identity-service</module>
-        <module>services/platform-service</module>
-        <module>services/notification-service</module>
-        <module>services/audit-service</module>
     </modules>
 
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-cloud.version>2025.0.0</spring-cloud.version>
         <archunit.version>1.4.1</archunit.version>
-        <zxing.version>3.5.3</zxing.version>
         <jacoco.version>0.8.13</jacoco.version>
         <spotless.version>2.44.5</spotless.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <dependency>
-                <!-- QR codes for authenticator-app setup (identity-service MFA). -->
-                <groupId>com.google.zxing</groupId>
-                <artifactId>core</artifactId>
-                <version>${zxing.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring-cloud.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-web</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-tenant</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-security</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-events</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-messaging</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-events-http</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-crypto</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-audit</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.mailpilot</groupId>
-                <artifactId>common-test</artifactId>
-                <version>${project.version}</version>
-            </dependency>
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit-junit5</artifactId>

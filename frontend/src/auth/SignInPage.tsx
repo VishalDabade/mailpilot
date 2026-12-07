@@ -1,24 +1,13 @@
-import { useState, type ReactNode } from 'react';
-import { Alert, Button, Card, Divider, Flex, Typography, theme } from 'antd';
-import { config } from '@/shared/config';
+import { useState } from 'react';
+import { Alert, Button, Card, Flex, Typography, theme } from 'antd';
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { useAuth } from './AuthContext';
-import { areaOf } from './oidc';
 
 /**
  * Entry page for signed-out people. Same layout as identity-service's sign-in page
  * (templates/login.html), where the button leads, so both read as one screen.
  */
-export function SignInPage({
-  error,
-  signedOut = false,
-  action,
-}: {
-  error?: string;
-  signedOut?: boolean;
-  /** Shown under the error, e.g. a link to the right app. */
-  action?: ReactNode;
-}) {
+export function SignInPage({ error, signedOut = false }: { error?: string; signedOut?: boolean }) {
   const { signIn } = useAuth();
   const { token } = theme.useToken();
   const [starting, setStarting] = useState(false);
@@ -34,7 +23,6 @@ export function SignInPage({
     });
   };
   const message = startError ?? error;
-  const platform = areaOf() === 'platform';
 
   return (
     <main>
@@ -48,17 +36,16 @@ export function SignInPage({
         <BrandMark />
         <Card variant="outlined" style={{ width: '100%', maxWidth: 400 }} styles={{ body: { padding: 32 } }}>
           <Typography.Title level={4} style={{ marginTop: 0, marginBottom: 4 }}>
-            {platform ? 'MailPilot platform console' : 'Sign in to MailPilot'}
+            Sign in to MailPilot
           </Typography.Title>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 24 }}>
-            {platform ? 'For MailPilot staff. Use your platform account.' : 'Use your work email and password.'}
+            Use your work email and password.
           </Typography.Paragraph>
           {message && (
             <Alert
               type="error"
               showIcon
               title={message}
-              description={startError ? undefined : action}
               role="alert"
               style={{ marginBottom: 20 }}
             />
@@ -69,16 +56,6 @@ export function SignInPage({
           <Button type="primary" size="large" block loading={starting} onClick={start}>
             {starting ? 'Redirecting…' : 'Sign in'}
           </Button>
-          {!platform && (
-            <>
-              <Divider style={{ margin: '24px 0 16px' }} />
-              <Typography.Paragraph type="secondary" style={{ fontSize: 13, marginBottom: 0 }}>
-                New to MailPilot?{' '}
-                <Typography.Link href={`${config.identityUrl}/signup`}>Create a company account</Typography.Link> with a
-                free trial, or ask your administrator for an invitation.
-              </Typography.Paragraph>
-            </>
-          )}
         </Card>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           © MailPilot · Email marketing
