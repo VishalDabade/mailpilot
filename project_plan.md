@@ -1,1232 +1,548 @@
-# MailPilot — Module-by-Module Implementation Plan
+# MailPilot — Project Plan
 
 | Item | Value |
 |---|---|
-| Product | MailPilot: multi-tenant, multi-user, subscription-based email marketing SaaS |
-| Source of requirements | [`mailpilot_product_scope.md`](mailpilot_product_scope.md): 40 modules, 220 submodules |
-| Architecture reference | [`project_strands_ref.md`](project_strands_ref.md) (read-only, never modified) |
-| Architecture decisions | [`docs/adr/`](docs/adr/) (ADR 0001–0010) |
-| Version | 1.6, 2026-12-07 |
+| Product | MailPilot: email marketing application for **one organization** (no tenants) |
+| Scope source | [`module.md`](module.md): 29 feature sections, 3 workflows, 15 functional rules |
+| Auth and access reference | HRMS project at `D:\new-hrms\HRMS-SaaS` (`docs/architecture/login-flow.md`, `permission-catalog.md`), with its tenant parts removed |
+| Engineering standards and UI library | HRMS `coding strands.md` and HRMS frontend (Ant Design 6), adapted: PostgreSQL, one database, no tenants, local file storage (section 5) |
+| Code to reuse | HRMS first; branch `archive/phase1-full` (earlier MailPilot Phase 1, MySQL + multi-tenant: patterns only) |
+| Version | 2.1, 2026-12-14 |
 | Status | Proposed for approval |
 
-This plan replaces the earlier `project_plan.md`. Its content was cleared on 2026-12-06. The decisions it held are still in force; section 3 restates them, and the ADRs hold the detail.
+Version 2.0 replaces plan v1.6 completely. The earlier plan was multi-tenant, used MySQL, Redis and RabbitMQ, and followed a 40-module scope; none of those still apply.
 
 ---
 
 ## Contents
 
 1. [How this plan works](#1-how-this-plan-works)
-2. [Scope analysis](#2-scope-analysis) (incl. 2.4 tenancy and role model)
-3. [Decisions in force](#3-decisions-in-force)
-4. [Architecture and services](#4-architecture-and-services)
-5. [Module catalogue: submodules, owners, dependencies, integrations](#5-module-catalogue)
-6. [Dependency analysis](#6-dependency-analysis)
-7. [External integrations and prerequisites](#7-external-integrations-and-prerequisites)
-8. [Implementation sequence (the build order)](#8-implementation-sequence)
-9. [Completion and validation gate for every step](#9-completion-and-validation-gate)
-10. [Releases and stage exit criteria](#10-releases-and-stage-exit-criteria)
-11. [Cross-module product rules and where they are enforced](#11-cross-module-product-rules)
-12. [Open decisions and requirement gaps](#12-open-decisions-and-requirement-gaps)
-13. [Risks](#13-risks)
-14. [Current status and next step](#14-current-status-and-next-step)
-15. [Change log](#15-change-log)
-16. [Appendix A — Build queue: every submodule in order](#appendix-a--build-queue-every-submodule-in-order)
+2. [Decisions in force](#2-decisions-in-force)
+3. [Technology stack](#3-technology-stack)
+4. [Architecture](#4-architecture)
+5. [Engineering standards](#5-engineering-standards)
+6. [Domain model decisions](#6-domain-model-decisions)
+7. [Scope map: every module.md section to a step](#7-scope-map)
+8. [Build order](#8-build-order)
+9. [Step 1 in detail: sign-in and access control](#9-step-1-in-detail-sign-in-and-access-control)
+10. [Permission catalog and default roles](#10-permission-catalog-and-default-roles)
+11. [Completion gate for every step](#11-completion-gate-for-every-step)
+12. [Functional rules and where they are enforced](#12-functional-rules-and-where-they-are-enforced)
+13. [Changed or removed scope](#13-changed-or-removed-scope)
+14. [Open decisions](#14-open-decisions)
+15. [Risks](#15-risks)
+16. [Current status and next step](#16-current-status-and-next-step)
+17. [Change log](#17-change-log)
 
 ---
 
 ## 1. How this plan works
 
-1. **One step at a time.** Section 8 lists every step in build order. A step is one module, or a group of submodules of one module that belong together.
-2. **Dependencies first.** A step starts only when every step it depends on is **Done**. Sections 5 and 6 show the dependencies, and section 8 repeats them per step.
-3. **Done means proven.** A step is Done only when it passes the gate in section 9: built, tested, validated live and documented. Partial work is marked **Partial**, with what is missing.
-4. **No skipped requirements.** Every submodule of the scope appears in section 5 and is assigned to a step in section 8. Anything deferred says where it goes.
-5. **External prerequisites are tracked.** Steps that need a provider, account or business decision list it. Section 7 says when the decision is needed so it never blocks the sequence unexpectedly.
-6. **Status legend:** ✅ Done · 🟡 Partial · ▶ Next · ⏳ Pending · 🔒 Blocked by an external prerequisite.
+1. **One step at a time.** Section 8 lists every step in build order. A step starts only when the steps it depends on are Done.
+2. **Done means proven.** A step is Done only when it passes the gate in section 11. Unfinished work is marked Partial, with what is missing.
+3. **Nothing is skipped silently.** Every section of `module.md` is mapped to a step in section 7. Anything changed or dropped is listed in section 13.
+4. **Reuse before rewrite.** Before building a step, check `archive/phase1-full` and the HRMS reference for working code and adapt it.
+5. **Status legend:** ✅ Done · 🟡 Partial · ▶ Next · ⏳ Pending · 🔒 Blocked by an outside decision.
 
-## 2. Scope analysis
-
-### 2.1 Size
-
-| Area | Modules | Submodules |
-|---|---|---|
-| Platform foundation | 1–5 | 28 |
-| Dashboard and audience | 6–10 | 30 |
-| Email marketing | 11–16 | 45 |
-| Engagement and growth | 17–21 | 29 |
-| Insights | 22–24 | 19 |
-| Platform capabilities | 25–31 | 30 |
-| Operations and governance | 32–40 | 39 |
-| **Total** | **40** | **220** |
-
-The scope's overview groups modules differently from its headings (for example, "06–10 Audience" while Module 6 is the Dashboard). This plan follows the module headings and numbers (G-22).
-
-### 2.2 What the scope asks for first
-
-- Scope §5 recommends 11 phases.
-- Scope §8 defines the first commercial release (MVP) as Phases 1–5. The core journey is: register, verify domain, import contacts, create groups and segments, build an email, test and approve, send in bulk, track opens, clicks, replies and bounces, manage replies, analyse.
-
-This plan keeps that order and makes each phase a **stage** of module steps.
-
-### 2.3 Key domain concepts kept separate (scope §3)
-
-| Concept | Meaning | Owned by |
-|---|---|---|
-| Contact | One recipient | audience |
-| Contact group (7.8) | Manually chosen contacts | audience |
-| Contact list (8.2) | Organised collection, subscription-style | audience |
-| Tag (8.3) | Label on a contact | audience |
-| Static / dynamic segment (8.4) | Fixed snapshot / rule-based set | audience |
-| Distribution group (8.7) | Combination of lists, groups and segments with includes and excludes | audience |
-| Audience (8.1) | Not a separate entity (D-07): the workspace's contact base plus saved recipient sources | audience |
-| Campaign (11) | Content and sending configuration | campaign |
-| Bulk send (11.4) | Resolve sources → dedupe → remove ineligible → queue | campaign + delivery |
-
-### 2.4 Tenancy and role model (who manages what)
-
-**One registration = one company.** In MailPilot, *tenant* and *organisation* mean the same thing: one subscribing company. It is the isolation and billing boundary.
-
-```
-MailPilot platform ── Platform staff: Platform super admin · Platform operator · Platform finance
- │                    Console /platform (separate sign-in client). Manage ALL companies:
- │                    suspend/reactivate/close, change plan, plans, platform users, global settings.
- │
- ├── Tenant = Organisation "Acme Retail"        ← created when someone registers (B-04)
- │     ├── Owner  (the person who registered)    → manages everything inside Acme only
- │     ├── Admin                                 → as Owner, except ownership transfer and closing the account
- │     ├── Marketing manager · Campaign manager · Content designer · Analyst · Viewer · custom roles
- │     ├── Teams (groups of people)
- │     └── Workspaces: "Main" (created automatically) + more within the plan limit
- │            └── contacts, lists, groups, segments, campaigns, templates, assets, reports
- │
- └── Tenant "Blue Bakery" ── its own Owner, people and workspaces; fully separate from Acme
-```
-
-| Who | Where | Can | Cannot |
-|---|---|---|---|
-| **Owner** (company) | Company app | Everything inside their own company: profile and settings, workspaces, people and invitations, roles (default and custom), teams, security, subscription and usage, and every marketing feature as it is built. The Owner role holds every company permission, so new modules are covered automatically. | See or change any other company; change plan definitions; suspend companies |
-| **Admin** (company) | Company app | Same as Owner | Transfer ownership, close the account (B-08 / Billing track); deactivate an Owner or reset an Owner's two-step sign-in |
-| Other company roles | Company app | Only their role's permissions, optionally limited to workspaces (temporary access supported) | Anything outside their permissions |
-| **Platform super admin** (MailPilot staff) | Platform console | All platform permissions: companies, plans, platform users, global settings, finance, risk | Act inside a company as one of its users (support access needs the company's consent: 34.4 / 36.4) |
-| Platform operator | Platform console | Companies, plans, sending, risk, support access | Platform users, global settings |
-| Platform finance | Platform console | Read companies; finance views and actions | Change companies or plans |
-
-Rules that always hold:
-
-- The person who registers becomes the company's **Owner**. A company always keeps at least one active Owner.
-- "Super admin" refers only to MailPilot staff. Inside a company the top role is **Owner**, to avoid confusing the two.
-- One sign-in address for everyone. Company people land in the company app, staff in the console (D-11). A staff account cannot use the company app, and a company account cannot use the console.
-- Company boundaries are enforced in the database (`@TenantId`, SQL tenant guard) and on every request (tenant bound from the token), not only in the screens.
-- MailPilot staff themselves have no company (`tenant_id` empty) and are invited from the console (1.4).
-
-## 3. Decisions in force
-
-These were approved earlier and are already implemented where the code exists. Changing one needs a new ADR and a change-log entry.
+## 2. Decisions in force
 
 | Id | Topic | Decision |
 |---|---|---|
-| D-01 | Service granularity | Coarse-grained services per capability domain, each internally modular. Reference layout. |
-| D-02 | Identity provider | Own Spring Authorization Server (OAuth2/OIDC, PKCE, JWT). |
-| D-03 | Tenant isolation | Shared schema with `tenant_id` + Hibernate `@TenantId` + SQL tenant guard (MySQL has no row-level security). |
-| D-04 | Messaging | RabbitMQ for work queues and domain events; outbox relay. Locally, a signed HTTP event transport replaces the broker. Kafka only if volume requires it. |
-| D-05 | Heavy SQL | Spring Data JPA for CRUD; `JdbcClient` for segment resolution, bulk inserts and analytics. |
-| D-06 | Email builder | GrapesJS (BSD) with the MJML plugin, wrapped in React; MJML compiled server-side by an internal render service. |
-| D-07 | "Audience" entity | No separate entity (G-02). |
-| D-08 | Personalisation | Liquid via Liqp (sandboxed, strict variables, auto-escaping). |
-| D-09 | Payment gateway | Razorpay for INR/GST; Stripe if multi-currency global billing becomes a priority. **To confirm before the Billing track.** |
-| D-10 | Analytics store | MySQL rollup tables (+ read replica) in Release 1; ClickHouse evaluated if event volume exceeds the design targets. |
-| D-11 | Super Admin UI | Same frontend codebase, separate route tree `/platform/**`, separate OAuth client `mailpilot-admin`. One sign-in address: people are sent to the app that matches their account. |
-| D-12 | Cloud provider | AWS (SES, RDS/Aurora MySQL, ElastiCache, Amazon MQ or self-managed RabbitMQ, S3, KMS). |
-| D-13 | AI provider | Decided at Phase 9 entry; provider-agnostic `AiGateway` port. |
-| D-14 | Public API keys | `Authorization: Bearer mp_live_<key>`; the gateway exchanges the key for a short-lived JWT, so services only see JWTs. |
-| D-15 | E2E browser tests | Playwright (TypeScript). |
-| CR-001 | Database | MySQL 8 (ADR 0009), `BINARY(16)` UUID v7 keys, Flyway migrations. |
-| ADR 0010 | Field encryption | Envelope encryption (common-crypto) for secrets and sensitive fields. |
-| CL-0.13 | MFA | TOTP MFA is built and tested but **switched off until the project end** (`MP_MFA_ENABLED`, `VITE_FEATURE_MFA`). It must be switched on before release: plan 9.1 requires MFA for platform operators. |
+| D-01 | Tenancy | **No tenants.** One organization per installation. No `tenant_id` columns, tenant guard, tenant header or tenant claim. One user type. |
+| D-02 | Database | **PostgreSQL 17** is the only data store. **One database `mailpilot`, one schema (`public`)** shared by all services. Each service owns its own tables (no foreign keys or joins across services; other services' records are referenced by id only) and keeps its own Flyway history table (`flyway_history_<service>`). This differs from HRMS, which has one database per service. |
+| D-03 | No Redis | Sessions in PostgreSQL (Spring Session JDBC); rate limits with Bucket4j on PostgreSQL; locks with PostgreSQL advisory locks. |
+| D-04 | No RabbitMQ | Events between services: transactional **outbox table + HTTP delivery** (HRMS pattern). Work queues (sending, imports, automation): PostgreSQL job tables read with `FOR UPDATE SKIP LOCKED`. |
+| D-05 | No S3 / cloud storage | Files on **local server disk** under `mailpilot.storage.root`, behind a `FileStorage` interface. Files are served only through the API (permission-checked) or as signed public URLs for email images. |
+| D-06 | Identity | Own **Spring Authorization Server**: authorization code + PKCE, server-rendered sign-in page, RS256 JWT access tokens (15 min) kept in memory, silent renewal. Same flow as HRMS. |
+| D-07 | Access control | Role-based plus user-level permissions. Permission codes `module.submodule.action`. Effective permissions = role grants + user GRANTs − user DENYs − INACTIVE permissions. Scope `ALL` or `OWN`. |
+| D-08 | MFA | Not built now; added and switched on before release (step X-06). |
+| D-09 | Accounts | **Assumption: invite only.** The first Super Admin is created at install; everyone else is invited. (Q-01) |
+| D-10 | Workspaces | **Assumption: none.** Contacts, lists, groups and segments organize the data. (Q-02) |
+| D-11 | Billing | **Assumption: dropped.** Replaced by admin-set usage limits. (Q-03) |
+| D-12 | Email builder | GrapesJS + MJML plugin; MJML compiled to HTML on the server. |
+| D-13 | Personalization | Liquid templates (Liqp), strict variables, fallbacks, auto-escaping. |
+| D-14 | Email provider | Provider interface. **SMTP first** (works with any provider, Mailpit locally), **Amazon SES** second. |
+| D-15 | AI | Provider-neutral `AiGateway` interface; provider chosen when step X-02 starts. |
+| D-16 | UI library | **Ant Design 6** with the HRMS frontend setup: shared theme, `Providers`, shared UI pieces (`PageHeader`, loading/empty/error states, status tags) and one API client, all copied from HRMS. No hand-made tables, dialogs, forms or pagination. |
+| D-17 | Standards | HRMS `coding strands.md` applies, adapted in [`docs/coding-standards.md`](docs/coding-standards.md): MySQL → PostgreSQL, one database, tenant rules removed, local file storage instead of object storage. UI rules in [`docs/ui-library.md`](docs/ui-library.md); how to reuse HRMS code in [`docs/reference-guide.md`](docs/reference-guide.md). Where HRMS code already does something, copy its pattern instead of inventing a new one. |
+| D-18 | Versions | Same versions as HRMS so its code can be copied unchanged: Java 21, Spring Boot 3.5, React 18, Vite 6, antd 6.7. Upgrading is a separate, later decision (risk in section 15). |
 
-## 4. Architecture and services
+## 3. Technology stack
 
-### 4.1 Stack
-
-| Layer | Technology |
+| Layer | Choice |
 |---|---|
-| Frontend | React + TypeScript (Vite), Ant Design, oidc-client-ts |
-| Backend | Java 21, Spring Boot 3.5, Spring Security, Spring Authorization Server, Thymeleaf (sign-in pages) |
-| Database | MySQL 8 (one schema per service), Flyway |
-| Cache / locks / rate limits | Redis |
-| Messaging | RabbitMQ + transactional outbox (HTTP transport locally) |
-| Email providers | Amazon SES first; SMTP; SendGrid and Mailgun as additional providers |
-| File storage | S3-compatible (common-storage) |
-| Observability | Micrometer, Prometheus, Grafana, structured JSON logs, trace ids |
-| API docs | OpenAPI |
-| Delivery | Docker, Kubernetes (Helm), Terraform; CI quality gates |
-
-### 4.2 Services
-
-| Service | Owns modules | Local port | Status |
-|---|---|---|---|
-| gateway | Routing, JWT validation, rate limits, entitlement checks, API-key exchange | 9080 | ⏳ |
-| platform-service | 1, 2 (2.4 → delivery), 5, 35, 40 | 9082 | ⏳ |
-| identity-service | 3, 4, 25.1 (API keys), 36 (policies) | 9083 | 🟡 running: sign-in only |
-| hello-service | Phase 0 sample endpoint | 9085 | ⏳ |
-| notification-service | 28 (platform emails, in-app notifications) | 9090 | ⏳ |
-| audit-service | 36.2 audit storage and search, 28.4 activity | 9091 | ⏳ |
-| audience-service | 7, 8, 9, 39, suppression lists, recipient eligibility | assigned at creation | ⏳ |
-| asset-service | 30 | assigned at creation | ⏳ |
-| render-service | MJML → HTML, previews | assigned at creation | ⏳ |
-| campaign-service | 11, 12, 13, 27, 37, 38 | assigned at creation | ⏳ |
-| delivery-service | 14, 16, 20, 2.4 domains | assigned at creation | ⏳ |
-| engagement-service | 15, 19, 9.2 pages | assigned at creation | ⏳ |
-| analytics-service | 6, 22, 23, 10 (scores) | assigned at creation | ⏳ |
-| forms-service | 18 | assigned at creation | ⏳ |
-| automation-service | 17 | assigned at creation | ⏳ |
-| integration-service | 25.2–25.4, 26 | assigned at creation | ⏳ |
-| crm-service | 24 | assigned at creation | ⏳ |
-| ai-service | 29 | assigned at creation | ⏳ |
-| channel-service | 21 | assigned at creation | ⏳ |
-| support-service | 34 | assigned at creation | ⏳ |
-
-Every service follows the same internal layout: `api → application → domain`, enforced by architecture tests. The api layer never uses repositories.
-
-## 5. Module catalogue
-
-For each module: its submodules, the owning service, the modules it **depends on** (must exist first), the external **integrations** it needs, and the **step** in section 8 that builds each submodule.
-
-### Module 1 — Platform Administration (Super Admin)
-Service: platform, identity · Depends on: 3, 4, 5 · Integrations: none (1.6 uses the payment gateway)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 1.1 | Super Admin Dashboard | G-11 | ⏳ |
-| 1.2 | Tenant Administration | B-07 | ⏳ |
-| 1.3 | Plan and Feature Management | B-07 | ⏳ |
-| 1.4 | Platform User Management | B-07 | ⏳ |
-| 1.5 | Global Configuration | B-07 · M-08 (maintenance mode, feature flags) | ⏳ |
-| 1.6 | Revenue and Finance | C-04 | ⏳ |
-| 1.7 | Abuse and Risk Management | F-07 (basic), M-09 (advanced) | ⏳ |
-
-### Module 2 — Tenant and Organization Management
-Service: platform (2.4 → delivery) · Depends on: 3
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 2.1 | Organization Management | B-02 | ⏳ |
-| 2.2 | Workspace Management | B-02 | ⏳ |
-| 2.3 | Tenant Settings | B-08 (logo with the media library at E-01; sender address used once verified at F-01) | ⏳ |
-| 2.4 | Domain Management | F-01 | ⏳ |
-| 2.5 | Tenant Usage Management | B-09 | ⏳ |
-| 2.6 | Multiple Brand Management | M-03 | ⏳ |
-
-### Module 3 — Authentication and Security
-Service: identity · Depends on: — · Integrations: CAPTCHA (sign-up), SSO IdPs (3.4)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 3.1 | Authentication | B-01 | 🟡 (sign-in only, kept at the 2026-12-07 reset) |
-| 3.2 | Authorization | B-01 | ⏳ |
-| 3.3 | Security Management | B-01 · B-08 (active sessions, new-device sign-in alerts) | ⏳ |
-| 3.4 | Advanced Security (SSO, IP rules) | M-04 | ⏳ |
-
-### Module 4 — User, Team and Permission Management
-Service: identity · Depends on: 3
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 4.1 | User Management | B-03 | ⏳ |
-| 4.2 | Default Roles | B-03 | ⏳ |
-| 4.3 | Permission Management | B-03 | ⏳ |
-| 4.4 | Team Management | B-03 | ⏳ |
-| 4.5 | Advanced Access Control | M-04 | ⏳ |
-
-### Module 5 — Subscription, Billing and Payment
-Service: platform · Depends on: 1, 2 · Integrations: payment gateway (D-09), GST invoicing rules (G-07)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 5.1 | Subscription Management | B-06 (trial, plan assignment) · C-01 (upgrade, renew, cancel, grace) | ⏳ |
-| 5.2 | Billing Management | C-02 | ⏳ |
-| 5.3 | Payment Management | C-03 | 🔒 D-09 |
-| 5.4 | Usage-Based Billing | I-05 | ⏳ |
-| 5.5 | Promotions | C-05 | ⏳ |
-| 5.6 | Usage and Quota Enforcement | B-09 · D-01 (contacts) · E-01 (storage) · F-03 (emails sent) | ⏳ |
-
-### Module 6 — Dashboard and Home
-Service: analytics · Depends on: 15, 22
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 6.1 | Marketing Dashboard | G-08 | ⏳ |
-| 6.2 | Campaign Overview | G-08 | ⏳ |
-| 6.3 | Audience Overview | G-08 | ⏳ |
-| 6.4 | Analytics Widgets | H-06 | ⏳ |
-| 6.5 | Dashboard Customization | H-06 | ⏳ |
-
-### Module 7 — Contact Management
-Service: audience · Depends on: 2, 4, 9 · Integrations: file storage; optional email-validation provider (7.7)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 7.1 | Contact Management | D-01 | ⏳ |
-| 7.2 | Contact Import | D-04 | ⏳ |
-| 7.3 | Contact Export | D-05 | ⏳ |
-| 7.4 | Contact Attributes | D-01 | ⏳ |
-| 7.5 | Contact Activity | D-09 (timeline frame), G-04 (engagement events) | ⏳ |
-| 7.6 | Contact Lifecycle | D-09 | ⏳ |
-| 7.7 | Contact Validation | D-03 | ⏳ |
-| 7.8 | Contact Groups / Email Groups | D-06 | ⏳ |
-| 7.9 | Contact Merge and Data Cleanup | H-10 | ⏳ |
-
-### Module 8 — Audience, Lists, Tags and Segmentation
-Service: audience · Depends on: 7
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 8.1 | Audience Management (D-07: workspace contact base + statistics) | D-08 | ⏳ |
-| 8.2 | Contact Lists | D-06 | ⏳ |
-| 8.3 | Tags Management | D-06 | ⏳ |
-| 8.4 | Segmentation | D-07 | ⏳ |
-| 8.5 | Segment Conditions | D-07 (attributes, tags, lists, dates) · G-06 (opens, clicks, engagement) · J-04 (purchases, website, custom events) | ⏳ |
-| 8.6 | Audience Insights | H-10 | ⏳ |
-| 8.7 | Distribution Groups | D-08 | ⏳ |
-| 8.8 | Audience Suppression and Exclusion | D-08 | ⏳ |
-
-### Module 9 — Consent and Preference Management
-Service: audience (9.2 pages: engagement) · Depends on: 7 (data model built together with D-01/D-02)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 9.1 | Consent Collection | D-02 | ⏳ |
-| 9.2 | Subscription Center | G-05 | ⏳ |
-| 9.3 | Unsubscribe Management | D-02 (records, global/list) · F-03 (one-click header and link) | ⏳ |
-| 9.4 | Consent Validation | D-10 | ⏳ |
-
-### Module 10 — Contact Intelligence and Data Enrichment
-Service: analytics, audience · Depends on: 15, 22 · Integrations: permitted enrichment sources
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 10.1 | Contact Scoring | K-04 | ⏳ |
-| 10.2 | Contact Enrichment | K-04 | ⏳ |
-| 10.3 | Behavioral Intelligence | K-04 | ⏳ |
-| 10.4 | Lifecycle Intelligence | K-04 | ⏳ |
-
-### Module 11 — Campaign Management
-Service: campaign (+ delivery for 11.4) · Depends on: 8, 12, 16.1 (for real sending)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 11.1 | Campaign Creation | E-04 | ⏳ |
-| 11.2 | Campaign Types | E-04 | ⏳ |
-| 11.3 | Campaign Recipients | E-04 | ⏳ |
-| 11.4 | Bulk Email and Group Sending | F-04 | ⏳ |
-| 11.5 | Sender Configuration | E-03 | ⏳ |
-| 11.6 | Email Configuration | E-04 | ⏳ |
-| 11.7 | Campaign Scheduling | E-07 (now, scheduled, time zone) · H-07 (local time, recurring) · K-02 (best time) | ⏳ |
-| 11.8 | Campaign Workflow | E-04 | ⏳ |
-| 11.9 | Campaign Approval | E-05 | ⏳ |
-| 11.10 | Campaign Testing | E-06 (preview, checks) · F-03 (real test send) | ⏳ |
-| 11.11 | Campaign Cloning and Reuse | E-04 | ⏳ |
-
-### Module 12 — Email Builder and Template Management
-Service: campaign, render, asset · Depends on: 30.1 · Integrations: email-client preview service (12.7, G-10)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 12.1 | Drag-and-Drop Builder | E-02 | ⏳ |
-| 12.2 | Content Blocks | E-02 | ⏳ |
-| 12.3 | Design Settings | E-02 | ⏳ |
-| 12.4 | Template Management | E-02 | ⏳ |
-| 12.5 | HTML Editor | E-02 | ⏳ |
-| 12.6 | Personalization | E-02 | ⏳ |
-| 12.7 | Responsive Testing | H-08 | 🔒 G-10 |
-| 12.8 | Reusable Content Blocks | H-08 | ⏳ |
-
-### Module 13 — Campaign Testing and Optimization
-Service: campaign · Depends on: 11, 15 · Integrations: spam-check engine (G-18)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 13.1 | A/B Testing | K-01 | ⏳ |
-| 13.2 | Campaign Preflight | E-06 | ⏳ |
-| 13.3 | Send-Time Optimization | K-02 | ⏳ |
-| 13.4 | Campaign Experimentation | K-01 | ⏳ |
-
-### Module 14 — Email Sending Engine
-Service: delivery · Depends on: 11, 16.1, 5.6, 9 · Integrations: Amazon SES, SMTP, SendGrid, Mailgun
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 14.1 | Sending Management | F-03 | ⏳ |
-| 14.2 | Queue Management | F-03 | ⏳ |
-| 14.3 | Email Worker Management | F-03 | ⏳ |
-| 14.4 | Sending Optimization | F-03 | ⏳ |
-| 14.5 | Email Provider Management | F-02 | ⏳ |
-| 14.6 | Sending Logs | F-03 | ⏳ |
-| 14.7 | Campaign Recovery | F-05 | ⏳ |
-| 14.8 | Sending Infrastructure Controls | F-03 (quotas, domain limits, backpressure) · H-03 (IP pools, warm-up, failover) | ⏳ |
-
-### Module 15 — Email Tracking and Recipient Engagement
-Service: engagement · Depends on: 14 · Integrations: inbound mail (MX, G-12), TLS for custom tracking domains (G-13)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 15.1 | Email Open Tracking | G-01 | ⏳ |
-| 15.2 | Link Click Tracking | G-01 | ⏳ |
-| 15.3 | Reply Tracking | G-03 | 🔒 G-12 |
-| 15.4 | Recipient Engagement | G-04 | ⏳ |
-| 15.5 | Engagement Timeline | G-04 | ⏳ |
-| 15.6 | Tracking Configuration | G-01 (custom tracking domain → H-03) | ⏳ |
-| 15.7 | Tracking Accuracy and Filtering | G-02 | ⏳ |
-
-### Module 16 — Email Deliverability and Sender Reputation
-Service: delivery · Depends on: 2.4, 14 · Integrations: DNS lookups, provider bounce/complaint webhooks, blocklists, inbox-placement tools
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 16.1 | Sending Domain | F-01 | ⏳ |
-| 16.2 | Sender Reputation | H-03 | ⏳ |
-| 16.3 | Bounce Management | F-06 | ⏳ |
-| 16.4 | Spam Complaint Management | F-06 | ⏳ |
-| 16.5 | Suppression Management | D-02 (lists) · F-06 (automatic from bounces and complaints) | ⏳ |
-| 16.6 | Deliverability Testing | E-06 (content) · F-01 (DNS, authentication) | ⏳ |
-| 16.7 | Advanced Deliverability | H-03 | ⏳ |
-
-### Module 17 — Marketing Automation and Customer Journeys
-Service: automation · Depends on: 14, 15, 8, 18
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 17.1 | Automation Management | J-01 | ⏳ |
-| 17.2 | Workflow Builder | J-01 | ⏳ |
-| 17.3 | Triggers | J-01 | ⏳ |
-| 17.4 | Conditions | J-01 | ⏳ |
-| 17.5 | Actions | J-01 | ⏳ |
-| 17.6 | Automation Templates | J-01 | ⏳ |
-| 17.7 | Journey Analytics | J-01 | ⏳ |
-| 17.8 | Automation Safety – Added | J-01 | ⏳ |
-
-### Module 18 — Forms and Landing Pages
-Service: forms · Depends on: 9, 30 · Integrations: CAPTCHA, custom domains (landing pages)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 18.1 | Form Builder | I-02 | ⏳ |
-| 18.2 | Form Configuration | I-02 | ⏳ |
-| 18.3 | Form Publishing | I-02 | ⏳ |
-| 18.4 | Landing Page Builder | I-02 | ⏳ |
-| 18.5 | Form Analytics | I-02 | ⏳ |
-
-### Module 19 — Inbox and Reply Management
-Service: engagement · Depends on: 15.3, 4.4
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 19.1 | Shared Inbox | H-01 | ⏳ |
-| 19.2 | Conversation Management | H-01 | ⏳ |
-| 19.3 | Reply Assignment | H-01 | ⏳ |
-| 19.4 | Reply Handling | H-01 | ⏳ |
-| 19.5 | Automatic Classification | H-01 | ⏳ |
-| 19.6 | Inbox Analytics | H-01 | ⏳ |
-
-### Module 20 — Transactional Email Management
-Service: delivery · Depends on: 14, 25.1 · Integrations: SMTP relay endpoint
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 20.1 | Transactional Email | I-04 | ⏳ |
-| 20.2 | SMTP Management | I-04 | ⏳ |
-| 20.3 | Transactional API | I-04 | ⏳ |
-| 20.4 | Transactional Templates | I-04 | ⏳ |
-| 20.5 | Transactional Logs | I-04 | ⏳ |
-| 20.6 | Transactional Webhooks – Added | I-04 | ⏳ |
-
-### Module 21 — Multi-Channel Marketing
-Service: channel · Depends on: 17, 9 · Integrations: SMS gateway + Indian DLT (G-20), WhatsApp Business API, push (FCM/APNs)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 21.1 | SMS Marketing | L-01 | 🔒 G-20 |
-| 21.2 | WhatsApp Marketing | L-02 | 🔒 G-20 |
-| 21.3 | Push Notifications | L-03 | ⏳ |
-| 21.4 | Omnichannel Automation | L-04 | ⏳ |
-
-### Module 22 — Analytics and Reporting
-Service: analytics · Depends on: 15
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 22.1 | Campaign Analytics | G-07 | ⏳ |
-| 22.2 | Engagement Analytics | G-07 | ⏳ |
-| 22.3 | Link Analytics | G-07 | ⏳ |
-| 22.4 | Reply Analytics | G-07 | ⏳ |
-| 22.5 | Geographic Analytics | G-07 | ⏳ |
-| 22.6 | Device Analytics | G-07 | ⏳ |
-| 22.7 | Revenue Analytics | M-01 | ⏳ |
-| 22.8 | Reports | G-07 | ⏳ |
-| 22.9 | Report Export | G-07 | ⏳ |
-| 22.10 | Advanced Analytics | H-06 | ⏳ |
-
-### Module 23 — Customer Journey and Attribution
-Service: analytics · Depends on: 22, 18, 26, 21
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 23.1 | Customer Journey | M-01 | ⏳ |
-| 23.2 | Conversion Tracking | M-01 | ⏳ |
-| 23.3 | Attribution | M-01 | ⏳ |
-| 23.4 | Funnel Analysis | M-01 | ⏳ |
-
-### Module 24 — CRM and Lead Management
-Service: crm · Depends on: 7, 15
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 24.1 | Customer Profiles | K-05 | ⏳ |
-| 24.2 | Company Management | K-05 | ⏳ |
-| 24.3 | Deal Management | K-05 | ⏳ |
-| 24.4 | Customer Engagement | K-05 | ⏳ |
-| 24.5 | Lead Management | K-05 | ⏳ |
-
-### Module 25 — API, Webhooks and Developer Platform
-Service: identity (keys), integration, gateway · Depends on: 3 and every public resource
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 25.1 | API Management (keys, scopes, rate limits) | I-03 | ⏳ |
-| 25.2 | Webhook Management | J-02 | ⏳ |
-| 25.3 | Developer Tools (docs, sandbox, logs) | J-02 | ⏳ |
-| 25.4 | API Reliability (idempotency keys, versioning) | J-02 | ⏳ |
-
-### Module 26 — Third-Party Integrations
-Service: integration · Depends on: 25 · Integrations: Shopify, WooCommerce, Magento, Salesforce, HubSpot, Zoho CRM, Microsoft Dynamics, WordPress, Google Sheets, Zapier, Make, Power Automate
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 26.5 | Integration Management (OAuth connect, health, sync history) | J-03 | ⏳ |
-| 26.4 | Data Synchronization (mapping, scheduled/real-time, errors) | J-03 | ⏳ |
-| 26.3 | Productivity (Zapier, Google Sheets, WordPress, Make, Power Automate) | J-03 | ⏳ |
-| 26.1 | E-commerce (Shopify, WooCommerce, Magento, custom) | J-04 | ⏳ |
-| 26.2 | CRM (HubSpot, Zoho, Salesforce, Dynamics, custom) | M-02 | ⏳ |
-
-### Module 27 — Team Collaboration and Campaign Approval
-Service: campaign · Depends on: 11, 4
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 27.1 | Collaboration (comments, mentions) | H-09 | ⏳ |
-| 27.2 | Approval Workflow | E-05 | ⏳ |
-| 27.3 | Content Versioning | E-05 | ⏳ |
-| 27.4 | Shared Resources | H-09 | ⏳ |
-
-### Module 28 — Notifications and Activity Center
-Service: notification, audit · Depends on: 4
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 28.1 | In-App Notifications | G-09 | ⏳ |
-| 28.2 | Email Notifications | B-05 | ⏳ |
-| 28.3 | Notification Settings | H-09 | ⏳ |
-| 28.4 | Activity Management | H-09 | ⏳ |
-
-### Module 29 — AI Marketing Assistant
-Service: ai · Depends on: 12, 22 · Integrations: AI provider (D-13, G-19)
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 29.1 | AI Content Generation | K-06 | 🔒 D-13 |
-| 29.2 | AI Campaign Assistant | K-06 | 🔒 D-13 |
-| 29.3 | AI Audience Intelligence | K-06 | 🔒 D-13 |
-| 29.4 | AI Design Assistant | K-06 | 🔒 D-13 |
-| 29.5 | AI Analytics Assistant | K-06 | 🔒 D-13 |
-| 29.6 | AI Safety Controls | K-06 | 🔒 D-13 |
-
-### Module 30 — Asset and Media Library
-Service: asset · Depends on: 5.6 (storage quota) · Integrations: S3-compatible storage, image processing, CDN
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 30.1 | Media Management | E-01 | ⏳ |
-| 30.2 | Asset Organization | I-01 | ⏳ |
-| 30.3 | Asset Optimization | I-01 | ⏳ |
-| 30.4 | Shared Assets | I-01 | ⏳ |
-
-### Module 31 — Localization and Internationalization
-Service: all · Depends on: —
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 31.1 | Language Management | A-01 (framework) · H-11 (languages, G-14) | ⏳ |
-| 31.2 | Regional Settings (time zone, locale, currency) | B-02 / B-07 · H-11 (formats everywhere) | ⏳ |
-| 31.3 | International Campaigns | M-07 | ⏳ |
-
-### Module 32 — Compliance and Privacy
-Service: audience, platform · Depends on: 9, 16.5
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 32.1 | Consent Management | D-02 | ⏳ |
-| 32.2 | Unsubscribe Management | D-02 · F-03 | ⏳ |
-| 32.3 | Privacy Management (access, deletion, export requests) | H-12 | ⏳ |
-| 32.4 | Compliance Records | H-12 | ⏳ |
-| 32.5 | Marketing Compliance (sender address, footer, CAN-SPAM/GDPR/DPDP rules) | F-03 | ⏳ |
-| 32.6 | Data Governance (retention, residency G-08/G-24) | M-06 | ⏳ |
-
-### Module 33 — System Monitoring, Logging and Technical Operations
-Service: all · Depends on: —
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 33.1 | Application Monitoring | A-01 (baseline) · every step adds its metrics | ⏳ |
-| 33.2 | Logging | A-01 (baseline) · every step adds its metrics | ⏳ |
-| 33.3 | Exception Management | A-01 (baseline) · every step adds its metrics | ⏳ |
-| 33.4 | Performance Monitoring | A-01 (baseline) · every step adds its metrics | ⏳ |
-| 33.5 | Backup and Recovery | G-10 | ⏳ (RPO/RTO: G-16) |
-| 33.6 | Operational Management (provider status, queue tools) | F-03 · G-10 | ⏳ |
-| 33.7 | Observability (dashboards, alerts, tracing) | A-01 (baseline) · G-10 | ⏳ |
-| 33.8 | Reliability and Capacity | G-10 (load tests before Release 1) | ⏳ |
-
-### Module 34 — Customer Support and Help Center
-Service: support, identity · Depends on: 4
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 34.1 | Help Center | M-05 | ⏳ |
-| 34.2 | Support Ticket Management | M-05 | ⏳ |
-| 34.3 | Customer Feedback | M-05 | ⏳ |
-| 34.4 | Support Diagnostics (consented support access) | H-12 | ⏳ |
-
-### Module 35 — Product Onboarding and Customer Success
-Service: platform · Depends on: 2, 7, 11, 16.1
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 35.1 | Tenant Onboarding (sign-up → provisioning) | B-04 | ⏳ |
-| 35.2 | Setup Checklist | G-09 | ⏳ |
-| 35.3 | Interactive Guidance | M-05 | ⏳ |
-| 35.4 | Customer Success (health score, churn signals) | M-05 | ⏳ |
-
-### Module 36 — Platform Governance and Enterprise Controls
-Service: identity, platform, audit · Depends on: 3, 4, 2
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 36.1 | Enterprise Policies | M-04 | ⏳ |
-| 36.2 | Audit and Governance | B-10 (audit ingestion and log) · M-04 (compliance reports, retention) | ⏳ |
-| 36.3 | Enterprise Administration | M-04 | ⏳ |
-| 36.4 | Support and Access Governance | M-04 | ⏳ |
-
-### Module 37 — Campaign Calendar and Marketing Planning
-Service: campaign · Depends on: 11, 17
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 37.1 | Marketing Calendar | H-07 | ⏳ |
-| 37.2 | Campaign Planning | H-07 | ⏳ |
-| 37.3 | Team Calendar | H-07 | ⏳ |
-
-### Module 38 — Template Marketplace and Shared Resource Center
-Service: campaign · Depends on: 12
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 38.1 | Template Marketplace (starter templates) | E-02 | ⏳ |
-| 38.2 | Template Sharing | M-07 | ⏳ |
-| 38.3 | Resource Center | M-07 | ⏳ |
-
-### Module 39 — Data Import, Export and Migration Center
-Service: audience · Depends on: 7, 12
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 39.1 | Migration Management (from other email tools) | M-07 | ⏳ |
-| 39.2 | Import Processing | D-04 | ⏳ |
-| 39.3 | Export Processing | D-05 | ⏳ |
-| 39.4 | Migration Monitoring | M-07 | ⏳ |
-
-### Module 40 — Platform Marketplace and Add-on Management
-Service: platform · Depends on: 5, 26
-
-| Sub | Name | Step | Status |
-|---|---|---|---|
-| 40.1 | Add-on Management | M-08 | ⏳ |
-| 40.2 | Feature Marketplace | M-08 | ⏳ |
-| 40.3 | Partner Ecosystem | M-08 | ⏳ |
-
-## 6. Dependency analysis
-
-### 6.1 Dependency levels
-
-A module can be built once every module in the levels above it (that it depends on) is built.
+| Frontend (as HRMS) | React 18.3, TypeScript 5.8 (strict), Vite 6, **Ant Design 6.7 + @ant-design/icons 6**, react-router-dom 6.30, dayjs; HRMS's own API client and `useApiQuery` hook; PKCE sign-in code from HRMS `shared/auth` (no extra OIDC library) |
+| Frontend quality (as HRMS) | ESLint 9, Prettier, Vitest, Testing Library, jsdom, Playwright |
+| Builders (not in HRMS; needed for MailPilot) | GrapesJS + MJML (emails), GrapesJS web preset (landing pages), React Flow (automation), dnd-kit (forms) |
+| Charts (not in HRMS) | Apache ECharts |
+| Backend (as HRMS) | Java 21, Spring Boot 3.5, Spring Cloud Gateway, Spring Security, Spring Authorization Server, Thymeleaf (sign-in pages only), Maven multi-module with wrapper |
+| Backend quality (as HRMS) | Spotless (Palantir Java Format), Checkstyle, ArchUnit |
+| Data access | Spring Data JPA / Hibernate 6 for screens (`ddl-auto: validate`); JdbcClient for imports, segment resolution, recipient resolution and reports |
+| Database | PostgreSQL 17, one database, Flyway |
+| Sessions | Spring Session JDBC |
+| Rate limits | Bucket4j (PostgreSQL backend) |
+| Background jobs | db-scheduler (PostgreSQL), job tables with `SKIP LOCKED` |
+| Files | Local disk (`FileStorage` interface) |
+| Import / export | FastExcel, Apache Commons CSV |
+| Email | Jakarta Mail (SMTP), AWS SDK (SES), dnsjava (SPF/DKIM/DMARC checks), Mailpit locally |
+| Reports | OpenPDF / OpenHTMLtoPDF |
+| API docs | springdoc-openapi |
+| Tests | JUnit 5, Testcontainers (PostgreSQL), ArchUnit, Vitest, Testing Library, Playwright, k6 (load) |
+| Observability | Micrometer, OpenTelemetry, Prometheus, Grafana, JSON logs with trace ids |
+| Delivery | Docker, docker-compose locally; CI on GitHub Actions (build, tests, gitleaks, Trivy, Dependabot) |
+
+## 4. Architecture
+
+### 4.1 Services
+
+| Service | Port | Owns (module.md sections) |
+|---|---|---|
+| gateway | 9080 | Routing, JWT validation, header hygiene, rate limits, API-key exchange (19) |
+| identity-service | 9081 | 2 Authentication, 21 Team & roles, permission catalog, sign-in and access logs |
+| platform-service | 9082 | 3 Company settings, 22 Settings, 23 Notifications, 24 Audit logs, 25 System admin, usage limits |
+| audience-service | 9083 | 4 Contacts, 5 Lists, 6 Groups, 7 Segments, 18 Suppression, 14 Forms, 28 Preference center |
+| content-service | 9084 | 9 Email builder, 10 Templates, media library, 15 Landing pages, MJML rendering |
+| campaign-service | 9085 | 8 Campaigns, 27 A/B testing, recipient resolution |
+| delivery-service | 9086 | 11 Sending, 12 Tracking and events, 17 Deliverability and domains |
+| automation-service | 9087 | 13 Marketing automation |
+| analytics-service | 9088 | 1 Dashboard, 16 Analytics & reporting, 29 Global search |
+| integration-service | 9089 | 19 Integrations, webhooks, 26 AI assistant |
+
+Services are added only when their first step starts. Step 1 needs only gateway and identity-service; platform-service comes with step F-04.
+
+### 4.2 How the pieces talk
 
 ```
-Level 0  Foundation (Phase 0), 31 framework, 33 baseline
-Level 1  3 Authentication ─► 4 Users/Teams ─► 2 Org/Workspaces ─► 1 Platform console
-         5.1 trial ─► 5.6 entitlements/usage ─► 36.2 audit
-Level 2  9 Consent + 16.5 suppression lists ─► 7 Contacts ─► 8 Lists/Tags/Groups/Segments/Distribution
-Level 3  30.1 Media ─► 12 Builder/Templates ─► 11 Campaigns ─► 27.2 Approval ─► 13.2 Preflight
-Level 4  2.4/16.1 Domains ─► 14.5 Providers ─► 14 Sending engine ─► 11.4 Bulk send ─► 16.3/16.4 Bounces/Complaints
-Level 5  15 Tracking ─► 22 Analytics ─► 6 Dashboard · 9.2 Subscription center · 15.3 Replies
-         ════ Release 1 (MVP) ════
-Level 6  19 Inbox · 16.2/16.7 Reputation · 37 Calendar · 27.1 Collaboration · 28.1/28.3/28.4
-Level 7  30.2–30.4 · 18 Forms/Landing · 25.1 API keys ─► 20 Transactional
-Level 8  17 Automation · 25.2–25.4 Webhooks/Dev · 26 Integrations
-Level 9  13.1/13.3/13.4 Optimisation · 10 Intelligence · 24 CRM · 29 AI
-Level 10 21 Multi-channel
-Level 11 23 Attribution · 22.7 Revenue · 3.4/4.5/36 Enterprise · 2.6 Brands · 34 · 35.3/35.4 · 38.2/38.3 · 39.1/39.4 · 40
-Parallel after Level 1: Billing track (5.1 full, 5.2, 5.3, 5.5, 1.6)
+Browser (React :5173)
+   │  sign-in redirect (PKCE)            ┌──────────────────────┐
+   ├────────────────────────────────────►│ identity-service     │
+   │                                     │ sign-in page, tokens │
+   │  /api/** + Bearer token             └──────────────────────┘
+   ▼
+gateway :9080 ── validates JWT, strips client X-* headers, sets X-User-Id, rate limits
+   │
+   ▼
+services ── validate JWT again, @RequiresPermission, write data + outbox row in one transaction
+   │
+   └── outbox relay ── HTTP POST (signed) ──► consuming services (idempotent, processed_event table)
+
+PostgreSQL 17: one database "mailpilot", one schema; each service owns its tables and its Flyway history table
+Local disk:   storage/ (media, imports, exports, reports)
 ```
 
-### 6.2 Critical path to Release 1
+### 4.3 Work queues without a broker
 
-`Auth → Users → Org → Entitlements → Consent/Suppression → Contacts → Lists/Groups/Segments → Media → Builder → Campaigns → Approval/Preflight → Domains → Providers → Sending engine → Bulk send → Bounces → Tracking → Analytics → Dashboard → Release gate`
+| Queue | Table | Worker |
+|---|---|---|
+| Email sending | `send_job`, `send_message` (delivery) | Pollers claim batches with `FOR UPDATE SKIP LOCKED`, respect provider rate limits |
+| Contact import / export | `import_job`, `export_job` (audience) | Single job runner, progress stored per job |
+| Scheduled campaigns, automation delays, scheduled reports | db-scheduler tables | Runs once across all instances |
+| Domain events | `outbox_event` per service | Relay with retry and back-off; `processed_event` stops duplicates |
 
-The longest external lead times on this path start early, while code work is still upstream:
+## 5. Engineering standards
 
-- SES production access and domain setup (needed at F-01/F-02): **request during Stage D**.
-- Inbound MX for replies (G-12, needed at G-03): **decide during Stage E**.
-- Payment gateway account and KYC (D-09, needed for the Billing track): **start now**.
+MailPilot follows the HRMS standards (`D:\new-hrms\HRMS-SaaS\coding strands.md`). The full rules are in [`docs/coding-standards.md`](docs/coding-standards.md), the UI guide in [`docs/ui-library.md`](docs/ui-library.md), and the HRMS reuse guide in [`docs/reference-guide.md`](docs/reference-guide.md). This section is a summary; the changes from HRMS are:
 
-### 6.3 Why this order (key reasons)
-
-| Rule | Consequence for the order |
+| HRMS standard | MailPilot version |
 |---|---|
-| Never send to unsubscribed, suppressed or ineligible recipients | Consent, unsubscribe records and suppression lists (D-02) exist before contacts can be imported, and the eligibility check (D-10) exists before any sending step. |
-| Verify sender domains before production sending | Domains (F-01) come before the sending engine goes live (F-03). |
-| Apply tenant quotas and entitlements | Entitlements and reservations (B-09) come before contacts, assets and sending, which consume them. |
-| Campaigns need content | Media (E-01) and builder (E-02) come before campaigns (E-04). |
-| Reports need events | Tracking (Stage G) comes before analytics and the dashboard. |
-| Engagement-based segments need engagement data | Segment conditions on opens and clicks are added in G-06, not D-07. |
-| Automation reacts to events and forms | Automation (J-01) comes after tracking (G), forms (I-02) and sending (F). |
-| Integrations use the public API | API keys (I-03) and webhooks (J-02) come before integrations (J-03). |
+| MySQL 8.4, one database and one user per service | PostgreSQL 17, one database, one schema, one application user |
+| `BINARY(16)` ids, `DATETIME(6)`, utf8mb4 | `uuid` (UUID v7 made in the application), `timestamptz` in UTC, UTF-8 |
+| `tenant_id` on tables, `TenantAuditedEntity`, common-tenant, §18 multi-tenant rules, cross-tenant tests | Removed (D-01). Entities extend `AuditedEntity` |
+| S3-compatible object storage | Local disk through `FileStorage` (common-storage) |
+| Kubernetes, Helm, Argo CD | One server with docker-compose until Q-06 is decided |
+| HRMS names (`com.hrms`, `hrms-web`, `@HrmsIntegrationTest`) | `com.mailpilot`, `mailpilot-web`, `@MailPilotIntegrationTest` |
 
-## 7. External integrations and prerequisites
+### 5.1 Backend (HRMS §10.1, §6)
 
-| # | Prerequisite | Needed by step | Decide / obtain by | Owner | Status |
-|---|---|---|---|---|---|
-| P-01 | Amazon SES account, production access, configuration sets | F-01, F-02 | Start of Stage D | Product owner + DevOps | ⏳ |
-| P-02 | Sending domain DNS access for tests (SPF, DKIM, DMARC) | F-01 | Stage E | DevOps | ⏳ |
-| P-03 | SMTP / SendGrid / Mailgun accounts (secondary providers) | F-02 (adapters), H-03 (failover) | Stage E | Product owner | ⏳ |
-| P-04 | Inbound mail domain + MX + processing (SES inbound or other), G-06, G-12 | G-03 | Stage E | Product owner + DevOps | ⏳ |
-| P-05 | Tracking domain + TLS (default), custom tracking domains (G-13) | G-01, H-03 | Stage F | DevOps | ⏳ |
-| P-06 | Payment gateway (D-09) account, KYC, webhooks; GST invoice rules (G-07) | C-01…C-05 | Before the Billing track | Product owner + finance | 🔒 |
-| P-07 | CAPTCHA keys (sign-up, forms) | B-04, I-02 | Before Release 1 | DevOps | ⏳ |
-| P-08 | Object storage (S3 bucket, CDN) | D-04, E-01 | Stage D | DevOps | ⏳ |
-| P-09 | Spam-content check engine (G-18), e.g. SpamAssassin | E-06 | Stage E | Engineering | ⏳ |
-| P-10 | Email-client preview service (G-10), e.g. Litmus / Email on Acid | H-08 | Stage H | Product owner | ⏳ |
-| P-11 | Email-validation provider for 7.7 (optional; syntax/MX checks built in) | D-03 | Stage D | Product owner | ⏳ |
-| P-12 | AI provider and data-processing terms (D-13, G-19) | K-06 | Stage K | Product owner + legal | ⏳ |
-| P-13 | SMS gateway with Indian DLT registration, WhatsApp Business API, push (G-20) | L-01…L-03 | Stage L | Product owner | ⏳ |
-| P-14 | Partner apps: Shopify, WooCommerce, Magento, HubSpot, Zoho, Salesforce, Dynamics, Google, Zapier, Make, Power Automate | J-03, J-04, M-02 | Stage J | Product owner | ⏳ |
-| P-15 | SSO identity providers for testing (SAML/OIDC: Okta, Azure AD) | M-04 | Stage M | Engineering | ⏳ |
-| P-16 | Non-functional targets (G-01), retention (G-08), RPO/RTO (G-16), residency (G-24) | G-10, M-06 | Before Release 1 | Product owner | ⏳ |
+- **Service shape:** `com.mailpilot.<service>.<context>/api → application → domain`, plus `infrastructure` for adapters. ArchUnit fails the build if `api` uses `domain` directly or a layer is skipped. Constructor injection only; settings through `@ConfigurationProperties` records and `${ENV:default}`.
+- **Shared libraries (`backend/platform-libs`):** common-web (responses, errors, paging), common-security (token checks, `@RequiresPermission`), common-audit (base entities, audit trail), common-events (outbox, HTTP relay), common-storage (local files), common-crypto (encrypted secrets), common-test (test kit, architecture rules). Services use them; they never re-implement them.
+- **Tables:** every table has `id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`; `deleted_at` where records are soft-deleted. Singular snake_case names. Codes are `varchar` with a `CHECK` constraint. Foreign keys only between a service's own tables.
+- **Migrations:** Flyway `V<n>__<what>.sql`, never edited after release; Hibernate `ddl-auto: validate`.
+- **Transactions:** `@Transactional` on application services only; events written to the outbox in the same transaction; emails and external calls only after commit; long work in resumable batches.
+- **Concurrency:** optimistic locking (`version`, 409 on a stale edit), `SKIP LOCKED` for job tables, unique constraints against duplicates, idempotency keys.
 
-## 8. Implementation sequence
+### 5.2 API contract (HRMS ADR 0004, §2, §4, §5)
 
-Steps run strictly in this order within a stage. The Billing track (Stage C) runs in parallel once Stage B is done. Each step must pass section 9 before the next one starts.
+- URLs `/api/v1/<area>/<plural-kebab-case>`, JSON in camelCase.
+- Success: `{ "data": …, "meta": { "page", "size", "totalElements", "totalPages" }, "traceId": … }`.
+- Error: `{ "error": { "code", "message", "details": [ { "field", "code", "message" } ] }, "traceId": … }`, from one `GlobalExceptionHandler`. Codes include `VALIDATION_FAILED`, `UNAUTHENTICATED`, `PERMISSION_DENIED`, `NOT_FOUND`, `CONFLICT`, `BUSINESS_RULE`, `INVALID_QUERY`. Errors never contain personal data.
+- Lists: `page` (0-based), `size` (default 20, max 200), `sort=field,asc|desc`, `filter=field:op:value` (ops `eq ne gt gte lt lte like in between null`), `q` for search. Each endpoint declares allowed fields with `@QuerySpec`; anything else gives `INVALID_QUERY`. Stable sort with an `id` tie-breaker. Cursor paging for events, audit, activity and notifications.
 
-### Stage A — Engineering foundation (Phase 0)
+### 5.3 Frontend (HRMS §10.2, §12, frontend UI standard)
 
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| A-01 | Maven parent and platform-libs (web, security, tenant + SQL guard, audit, events/outbox, crypto, storage, ratelimit, test), gateway, service skeletons, frontend app shell, auth module, API client, i18n framework (31.1), logging/tracing baseline (33), local stack, dev tokens | — | 🟡 After the reset only the Maven parent (identity-service), the frontend sign-in, local MySQL and CI remain. To rebuild: platform-libs, gateway, service skeletons, API client, i18n, logging/tracing baseline, RabbitMQ/Redis stack, dev tokens |
+- **Layout:** `src/app` (providers, theme, router, shell) · `src/shared` (`api/` one client, `auth/`, `ui/`, `hooks/`) · `src/features/<module>` (`api.ts`, pages, dialogs, tests) · `src/pages` · `src/test`.
+- **Ant Design 6 only**, with the shared theme (light and dark) copied from HRMS.
+- **Tables:** paging, filtering, sorting and search done on the server; numbered pagination, rows per page, jump to page, "x–y of N"; state kept in the URL; debounced search; column chooser; permission-based row actions.
+- **Screens:** loading skeletons, empty state with a next action, error state with retry and the trace reference. A loader never runs forever.
+- **Forms:** antd `Form` with `noValidate`; field-level errors, with server errors mapped to the right field; no double submit; unsaved-changes warning.
+- **Client:** handles 401, 403, 404, 409, 422, 429 and 5xx separately; tokens kept in memory only.
+- **Accessibility and devices:** WCAG 2.1 AA; works on desktop and a 390 px phone; dark mode.
 
-### Stage B — Platform foundation (Phase 1)
+### 5.4 Testing (HRMS §11)
 
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| B-01 | **3.1–3.3** sign-up, email verification, login, lockout, password reset, sessions, logout, RBAC claims, TOTP MFA (switched off) | A-01 | 🟡 Sign-in kept at the reset: login page, PKCE tokens, sign-out, lockout, seeded staff admin and demo owner. To rebuild: sign-up, verification, password reset, sessions, RBAC claims, MFA |
-| B-02 | **2.1, 2.2** organisation profile, workspaces (plan-limited), time zone/locale | B-01 | ⏳ |
-| B-03 | **4.1–4.4** people, invitations, default roles, custom roles and permission matrix, teams | B-01 | ⏳ |
-| B-04 | **35.1** sign-up → tenant provisioning saga (trial tenant, default workspace, owner role) | B-02, B-03 | ⏳ |
-| B-05 | **28.2** platform emails (verification, invitation, password reset, MFA disabled) | B-01 | ⏳ |
-| B-06 | **5.1 (trial part)** plans, trial subscription, plan assignment | B-02 | ⏳ |
-| B-07 | **1.2–1.5** platform console: companies, plans/limits/features, platform users, global settings | B-03, B-06 | ⏳ |
-| B-08 | **2.3, 3.3 remainder** tenant settings (defaults, sender footer address, compliance contact), active sessions list and sign-out of other sessions | B-02 | ⏳ |
-| B-09 | **5.6 + 2.5** entitlements and quotas: usage counters per tenant and cycle, reservation API (reserve/confirm/release), feature checks at the gateway, user/workspace/contact/storage/email limits, usage page (tenant) and usage view (console) | B-06 | ⏳ |
-| B-10 | **36.2 (ingestion)** audit-service: consume `AuditableActionPerformed`, store, search; audit log page for tenant admins (own company) and platform staff (all companies) | B-09 | ⏳ |
-| B-11 | **Phase 1 gate:** sign-up → verify → trial → invite with custom role → switch workspace; operator manages companies and plans; quotas enforced at the gateway and through reservations; cross-tenant test suite green | B-01…B-10 | ⏳ |
+Every API is tested for: valid request, invalid request, missing fields, wrong types and formats, 401, 403, duplicate (409), not found, database failure, concurrent update (409), large data and paging limits, empty results, boundary values, and unexpected errors mapped to 500 without internal detail. (HRMS's cross-tenant case is dropped.)
 
-### Stage C — Billing track (parallel after B-11)
+Coverage targets: critical business logic 90%+, backend overall 80%+, 100% of critical API workflows and of authorization paths.
 
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| C-01 | **5.1 (full)** upgrade, downgrade, proration rules, renew, cancel, auto-renew, PAST_DUE → GRACE → restricted | B-11, P-06 | 🔒 |
-| C-02 | **5.2** billing profile, GST invoices, invoice numbering, PDF, history | C-01 | 🔒 |
-| C-03 | **5.3** payment methods, checkout, gateway webhooks (idempotent), refunds | C-01, P-06 | 🔒 |
-| C-04 | **1.6** platform finance: revenue, invoices, refunds, tax, reconciliation reports | C-02, C-03 | 🔒 |
-| C-05 | **5.5** coupons and promotions (basic) | C-03 | 🔒 |
+Every function is also tested in a real browser with Playwright, on desktop, phone and dark mode, before the step is reported Done.
 
-### Stage D — Audience (Phase 2)
+### 5.5 Other HRMS sections that apply unchanged
 
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| D-01 | **7.1, 7.4** audience-service; contacts CRUD, profile, status, source, owner, history; standard and custom attributes; contact limit via B-09 | B-11 | ▶ **Next** |
-| D-02 | **9.1, 9.3 (records), 16.5 (lists), 32.1, 32.2** consent records (source, time, purpose, version, history), double opt-in flow, unsubscribe records (global/list/campaign), tenant and global suppression lists with import/export | D-01 | ⏳ |
-| D-03 | **7.7** validation: syntax, duplicates, domain/MX, disposable detection, quality score | D-01 | ⏳ |
-| D-04 | **7.2, 39.2** import: CSV/Excel upload to storage, column mapping, preview, validation, duplicate handling, consent attestation (G-04), async job, error report, history | D-02, D-03, P-08 | ⏳ |
-| D-05 | **7.3, 39.3** export: selected/filtered/all, async job, permissions, history | D-01 | ⏳ |
-| D-06 | **8.3, 8.2, 7.8** tags (categories, bulk tagging), lists (move, duplicate, stats), contact groups (members, bulk add/remove, CSV group import, permissions, history) | D-04 | ⏳ |
-| D-07 | **8.4, 8.5 (attribute conditions)** static and dynamic segments; conditions on attributes, location, sign-up date, tags, lists; preview, count, export | D-06 | ⏳ |
-| D-08 | **8.7, 8.8, 8.1** distribution groups (include/exclude lists, groups, segments; preview count), exclusions, audience statistics | D-07 | ⏳ |
-| D-09 | **7.6, 7.5 (frame)** lifecycle stages and transitions; contact timeline framework (fed by later events) | D-01 | ⏳ |
-| D-10 | **9.4** recipient eligibility service: consent valid, not unsubscribed, not suppressed, not bounced/complained, region rules (G-03); used by every send | D-02, D-08 | ⏳ |
-| D-11 | **Phase 2 gate:** 100k-contact import within targets; dedupe across sources; ineligible contacts never resolved as recipients; cross-tenant suite extended | D-01…D-10 | ⏳ |
+Logging (§3: structured, trace ids, no secrets or personal data), monitoring (§7), performance (§8), security and privacy (§9 without tenant parts), files (§13: type and size checks, served only through permission-checked APIs), background jobs and events (§14: retries, idempotency, monitoring), audit and data integrity (§15), backup (§17), the pull-request checklist (§20) and the definition of done (§21).
 
-### Stage E — Content, campaigns, approval (Phase 3)
+## 6. Domain model decisions
 
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| E-01 | **30.1** asset-service: upload, folders, image metadata, storage quota (B-09), public CDN URLs | D-11, P-08 | ⏳ |
-| E-02 | **12.1–12.6, 38.1** render-service (MJML); GrapesJS builder with blocks, design settings, autosave, undo/redo, version history; template library with categories and starter templates; HTML editor with CSS inlining and validation; Liquid personalisation with fallbacks and conditional content | E-01 | ⏳ |
-| E-03 | **11.5** sender profiles (name, email, reply-to, domain reference; sending blocked until the domain is verified in F-01) | E-02 | ⏳ |
-| E-04 | **11.1, 11.2, 11.3, 11.6, 11.8, 11.11** campaign-service: create, types, recipients from D-08 sources with live count, subject/preview text, unsubscribe link and footer, workflow states, clone and reuse | E-02, E-03, D-10 | ⏳ |
-| E-05 | **11.9, 27.2, 27.3** approval: submit, reviewer, approve/reject with comments, locking, approval history; content versioning | E-04 | ⏳ |
-| E-06 | **13.2, 11.10 (checks), 16.6 (content)** preflight: links, images, unsubscribe link, personalisation, HTML, spam score (P-09), sender domain status; desktop/mobile preview | E-05, P-09 | ⏳ |
-| E-07 | **11.7 (basic)** send now / schedule / time-zone scheduling (execution in F-04) | E-04 | ⏳ |
-| E-08 | **Phase 3 gate:** design → approve → preflight → schedule a campaign; versions preserved; personalisation sandboxed | E-01…E-07 | ⏳ |
-
-### Stage F — Sending engine and deliverability foundation (Phase 4)
-
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| F-01 | **2.4, 16.1, 16.6 (DNS)** delivery-service; add domain, DNS record generation, SPF/DKIM/DMARC verification, domain health/status, periodic re-checks | E-08, P-01, P-02 | ⏳ |
-| F-02 | **14.5** provider adapters: SES first, then SMTP, SendGrid, Mailgun; encrypted credentials; provider health | F-01 | ⏳ |
-| F-03 | **14.1–14.4, 14.6, 14.8 (quotas), 9.3 (headers), 32.5, 11.10 (test send)** job creation, queues with priority and DLQ, workers, rate limiting and throttling, batching, idempotent send (no duplicates), backoff, sending windows, tenant/domain quotas via reservations (first SERVICE token: client-credentials issuance in identity-service), `List-Unsubscribe` one-click, compliant footer, sending logs with search/export, real test emails | F-02, B-09 | ⏳ |
-| F-04 | **11.4** bulk/group send: resolve sources → dedupe → eligibility (D-10) → exclusions → final count → queue; progress; per-group results; executes schedules from E-07 | F-03 | ⏳ |
-| F-05 | **14.7** pause, resume, cancel, retry failed recipients, recover interrupted jobs, reconcile provider events | F-04 | ⏳ |
-| F-06 | **16.3, 16.4, 16.5 (automatic)** provider webhooks (authenticated, idempotent): bounce classification, complaints, automatic suppression, reports | F-03 | ⏳ |
-| F-07 | **1.7 (basic)** probation limits for new tenants, bounce/complaint thresholds, automatic pause, operator review (G-05) | F-06 | ⏳ |
-| F-08 | **Phase 4 gate:** 100k-recipient campaign sent without duplicates; kill a worker mid-send → resumes cleanly; suppressed and unverified-domain sends refused; quotas enforced | F-01…F-07 | ⏳ |
-
-### Stage G — Tracking, replies, reports, dashboard (Phase 5) → Release 1
-
-| Step | Builds | Depends on | Status |
-|---|---|---|---|
-| G-01 | **15.1, 15.2, 15.6** engagement-service: open pixel, signed click redirects, tracking on/off per campaign, tracking parameters, retention setting | F-08, P-05 | ⏳ |
-| G-02 | **15.7** bot/scanner filtering, automated-open detection, event dedupe, provider reconciliation | G-01 | ⏳ |
-| G-03 | **15.3** unique reply-to addresses, inbound processing, threading, auto-reply detection, attachments | G-01, P-04 | 🔒 |
-| G-04 | **15.4, 15.5, 7.5** recipient status (sent … failed), engagement timeline, contact activity fed from events | G-02 | ⏳ |
-| G-05 | **9.2** subscription center (preferences by category, confirmation) | G-04 | ⏳ |
-| G-06 | **8.5 (engagement conditions)** segments on opens, clicks and campaign engagement | G-04 | ⏳ |
-| G-07 | **22.1–22.6, 22.8, 22.9** analytics-service: rollups (D-10), campaign/engagement/link/reply/geo/device analytics, reports, export | G-04 | ⏳ |
-| G-08 | **6.1–6.3** marketing dashboard, campaign and audience overviews | G-07 | ⏳ |
-| G-09 | **28.1, 35.2** in-app notifications; onboarding setup checklist | G-08 | ⏳ |
-| G-10 | **33.5, 33.6, 33.7, 33.8** backups and restore drill, operations tools, dashboards and alerts, load tests against targets (G-01, G-16) | G-09, P-16 | ⏳ |
-| G-11 | **1.1** super admin dashboard (tenants, sending volume, health, risk) | G-07 | ⏳ |
-| G-12 | **Release 1 gate:** the full scope §8 journey on staging; security review; **MFA switched on** (CL-0.13); E2E suite (Playwright) green | G-01…G-11 | ⏳ |
-
-### Stage H — Engagement and insight expansion (Phase 6)
-
-| Step | Builds | Depends on |
-|---|---|---|
-| H-01 | **19.1–19.6** shared inbox, conversations, assignment, handling, auto-classification, inbox analytics | G-12 |
-| H-02 | **9.2 extended, 15.6** per-category preferences in campaigns | G-12 |
-| H-03 | **16.2, 16.7, 14.8 (advanced), 15.6 (custom tracking domains)** reputation, warm-up, IP pools, dedicated IPs, failover, FBL, blocklists, incidents | G-12, P-03, P-05 |
-| H-04 | Social sign-in (3.1 extension) | G-12 |
-| H-05 | **11.7 extended** recipient-local-time and recurring campaigns (G-17) | G-12 |
-| H-06 | **22.10, 6.4, 6.5** advanced analytics, widgets, dashboard customisation | G-12 |
-| H-07 | **37.1–37.3** marketing calendar, planning, team calendar | H-05 |
-| H-08 | **12.7, 12.8** client previews (P-10), reusable and brand blocks | G-12, P-10 |
-| H-09 | **27.1, 27.4, 28.3, 28.4** collaboration, shared resources, notification settings, activity center | G-12 |
-| H-10 | **7.9, 8.6** merge and cleanup, audience insights | G-12 |
-| H-11 | **31.1, 31.2** additional languages (G-14) and regional formats | G-12 |
-| H-12 | **32.3, 32.4, 34.4** privacy requests (access, deletion, export), compliance records, consented support access | G-12 |
-
-### Stage I — Growth tools and transactional email (Phase 7)
-
-| Step | Builds | Depends on |
-|---|---|---|
-| I-01 | **30.2–30.4** asset organisation, optimisation, shared assets | Stage H |
-| I-02 | **18.1–18.5** forms and landing pages (consent capture, double opt-in, CAPTCHA) | I-01 |
-| I-03 | **25.1** API keys, scopes, rate limits, key exchange at the gateway (D-14) | Stage H |
-| I-04 | **20.1–20.6** transactional email: API, SMTP relay, templates, logs, webhooks; separate policy from marketing | I-03 |
-| I-05 | **5.4** usage-based billing (credits, overage) | C-05, I-04 |
-
-### Stage J — Automation, developer platform, integrations (Phase 8)
-
-| Step | Builds | Depends on |
-|---|---|---|
-| J-01 | **17.1–17.8** automation: builder, triggers, conditions, actions, templates, journey analytics, safety limits | I-02 |
-| J-02 | **25.2–25.4** webhooks (signed, retried), developer docs and logs, idempotency keys, versioning | I-03 |
-| J-03 | **26.5, 26.4, 26.3** integration management, data sync, productivity connectors (Zapier, Google Sheets, WordPress, Make, Power Automate) | J-02, P-14 |
-| J-04 | **26.1, 8.5 (purchase/web/custom events)** e-commerce connectors; segments on purchases and events | J-03 |
-
-### Stage K — Optimisation, intelligence, AI, CRM (Phase 9)
-
-| Step | Builds | Depends on |
-|---|---|---|
-| K-01 | **13.1, 13.4** A/B testing with automatic winner; experimentation | Stage J |
-| K-02 | **13.3, 11.7 (best time)** send-time optimisation | K-01 |
-| K-03 | **8.4 advanced** predictive and advanced segmentation | K-01 |
-| K-04 | **10.1–10.4** scoring, enrichment (permitted sources), behavioural and lifecycle intelligence | K-03 |
-| K-05 | **24.1–24.5** CRM: profiles, companies, deals, leads | K-04 |
-| K-06 | **29.1–29.6** AI assistant with safety controls (D-13, P-12) | K-04, P-12 |
-
-### Stage L — Multi-channel (Phase 10)
-
-| Step | Builds | Depends on |
-|---|---|---|
-| L-01 | **21.1** SMS with DLT compliance | Stage K, P-13 |
-| L-02 | **21.2** WhatsApp | L-01, P-13 |
-| L-03 | **21.3** push notifications | L-01 |
-| L-04 | **21.4** omnichannel automation | L-02, L-03, J-01 |
-
-### Stage M — Enterprise, attribution, marketplaces, customer success (Phase 11)
-
-| Step | Builds | Depends on |
-|---|---|---|
-| M-01 | **23.1–23.4, 22.7** journeys, conversions, attribution, funnels, revenue analytics | Stage L |
-| M-02 | **26.2** CRM connectors (HubSpot, Zoho, Salesforce, Dynamics) | M-01 |
-| M-03 | **2.6** multiple brands | Stage L |
-| M-04 | **3.4, 4.5, 36.1, 36.2 (reports), 36.3, 36.4** SSO, IP rules, advanced access, enterprise policies and administration, access governance | Stage L, P-15 |
-| M-05 | **34.1–34.3, 35.3, 35.4** help center, tickets, feedback, guidance, customer success | Stage L |
-| M-06 | **32.6** data governance: retention jobs, residency (G-08, G-24) | Stage L |
-| M-07 | **31.3, 38.2, 38.3, 39.1, 39.4** international campaigns, template sharing, resource center, migration from other tools | Stage L |
-| M-08 | **40.1–40.3, 1.5 (maintenance mode, feature flags)** add-ons, feature marketplace, partner ecosystem | M-07 |
-| M-09 | **1.7 (advanced)** abuse detection and risk scoring | Stage L |
-
-## 9. Completion and validation gate
-
-A step is **Done** only when every line below is true. The step's status and this plan's change log are updated in the same change.
-
-| # | Check |
+| Concept | Meaning |
 |---|---|
-| 1 | Every submodule feature listed for the step in the scope is implemented, or explicitly moved to a named later step in this plan. |
-| 2 | Backend: database migration, domain, application, API; `api → application → domain` layering holds (architecture test). |
-| 3 | Tenant isolation: every tenant table is `@TenantId` or guard-listed; a cross-tenant test proves another company cannot read or change the data. |
-| 4 | Permissions: each endpoint requires a catalogue permission; tests cover allowed and denied roles. |
-| 5 | Validation and errors follow the standard envelope (code, message, field details, trace id). |
-| 6 | Events: state changes publish through the outbox; consumers are idempotent (dedupe tested). Audit records for important actions. |
-| 7 | Entitlements: anything that consumes a plan limit or feature checks it (B-09 onwards). |
-| 8 | Frontend: pages, permission-aware actions, empty/loading/error states, accessibility basics; component tests. |
-| 9 | Tests: unit + integration on real MySQL; frontend tests; `mvn verify`, `tsc`, `eslint` and `vitest` all green. |
-| 10 | Live validation: services restarted, the step's main flow exercised through the gateway, and the result recorded in the change log. |
-| 11 | Security: no secrets in code or logs; personal data minimised in logs; inputs validated; new external callbacks authenticated. |
-| 12 | Observability: logs with trace ids; metrics for queues/jobs/providers where relevant. |
-| 13 | Documentation: README run notes, API changes and events listed; ADR for any new decision. |
+| Contact | One recipient, unique by email. Has a **status**: `SUBSCRIBED`, `UNSUBSCRIBED`, `PENDING` (double opt-in not confirmed), `BOUNCED`, `COMPLAINED`, `SUPPRESSED`. Only `SUBSCRIBED` contacts receive marketing email. |
+| Custom field | Admin-defined attribute (text, number, date, boolean, choice). |
+| Tag | Free label on a contact; used by automation (add/remove tag) and segments. |
+| List | Subscription-style audience. Contacts join through import, forms or opt-in; consent is recorded per list. |
+| Group | Internal label set chosen by the team (name, category, colour, status). No consent meaning of its own. |
+| Segment | Rule-based set of contacts. **Dynamic**: evaluated when used. **Static**: snapshot saved at a point in time. |
+| Suppression | Email address that must never receive marketing email (global), with reason and date. Checked at send time, regardless of lists or groups. |
+| Campaign recipients | Lists + groups + segments included, minus lists/groups/segments/contacts excluded → duplicates removed → non-`SUBSCRIBED` and suppressed contacts removed → frozen as the campaign's recipient set at send time. |
 
-Stage gates (B-11, D-11, E-08, F-08, G-12) additionally run the full regression and cross-tenant suites, plus the stage's exit scenario end to end.
+## 7. Scope map
 
-## 10. Releases and stage exit criteria
+Every `module.md` section and the steps that build it (step ids in section 8).
 
-| Release | Stages | Customer outcome |
+| § | Section | Steps |
 |---|---|---|
-| Foundation | A, B | Companies sign up, manage people, roles, workspaces; staff run the platform console; plans and quotas enforced |
-| Billing | C (parallel) | Companies pay, upgrade, downgrade, cancel; GST invoices |
-| **Release 1 (MVP)** | D, E, F, G | Scope §8 journey: import contacts, build groups and segments, design, approve, send in bulk from a verified domain, track delivery, opens, clicks, replies, bounces; reports and dashboard |
-| Release 2 | H, I | Shared inbox, reputation tools, calendar, forms and landing pages, transactional email, public API |
-| Release 3 | J, K | Automation, webhooks, integrations, A/B tests, intelligence, CRM, AI |
-| Release 4 | L, M | SMS, WhatsApp, push; attribution; enterprise controls; marketplaces; customer success |
+| 1 | Dashboard | T-04 |
+| 2 | Authentication & account management | F-02 (core), X-05 (Google/Microsoft login, device management, suspicious login detection, account deletion and recovery), X-06 (two-factor) |
+| 3 | Organization / workspace | F-04 (becomes company settings, D-10) |
+| 4 | Contact management | A-01 (contacts, attributes, fields, tags, status), A-03 (import/export), A-07 (activity) |
+| 5 | Lists | A-04 |
+| 6 | Groups | A-05 (management), D-03 (group-based sending), T-03 (group analytics) |
+| 7 | Segmentation | A-06 (attribute, date, location, custom field), T-04 (engagement and activity conditions) |
+| 8 | Campaign management | D-03, D-05, D-06 |
+| 9 | Email builder | C-02 |
+| 10 | Template management | C-03 |
+| 11 | Sending infrastructure | D-02 (providers), D-04 (queue, batching, throttling, retries, logs), S-03 (reputation, dedicated IP, warm-up) |
+| 12 | Tracking & events | T-01 (delivery, bounce, complaint, deferred, blocked, failed), T-02 (opens, clicks, device, browser, location), I-02 (event webhooks) |
+| 13 | Marketing automation | AU-01, AU-02, AU-03 |
+| 14 | Signup forms | G-01 |
+| 15 | Landing pages | G-03 |
+| 16 | Analytics & reporting | T-03 (campaign, contact, group), AU-03 (automation), X-04 (scheduled reports, PDF, comparison) |
+| 17 | Deliverability & domains | D-01 (domains, SPF/DKIM/DMARC, senders), S-03 (monitoring, blacklist, alerts, health report) |
+| 18 | Suppression & unsubscribe | A-02 (lists, manual, bulk), D-04 (unsubscribe link, one-click header), T-01 (automatic from bounces/complaints), G-02 (confirmation page, resubscribe) |
+| 19 | Integrations & API | I-01 … I-05 |
+| 20 | Billing & subscription | Replaced by S-02 usage limits (D-11) |
+| 21 | Team & role management | F-03 |
+| 22 | Settings & preferences | F-04 (profile, company, language, time zone, date format), D-01 (sender defaults), T-02 (tracking preferences), S-01 (data retention) |
+| 23 | Notifications | F-06 (framework, in-app, email), events added by each later step |
+| 24 | Audit logs | F-05 (store, search, export), entries added by each step |
+| 25 | Super admin | S-01 (becomes System admin, D-01) |
+| 26 | AI assistant | X-02 |
+| 27 | A/B testing | X-01 |
+| 28 | Preference center | G-02 |
+| 29 | Global search | X-03 |
+| 30 | First-time setup workflow | Gate of T-05 (steps 2–3 become company settings) |
+| 31 | Campaign sending workflow | Gate of T-05 |
+| 32 | Contact acquisition workflow | Gate of G-04 (1–7), AU-04 (8) |
+| 33 | Global functional rules | Section 12 |
 
-## 11. Cross-module product rules
+## 8. Build order
 
-| Rule (scope §7) | Enforced where | Step |
-|---|---|---|
-| Never send promotional email to unsubscribed, suppressed or ineligible recipients | Eligibility service at recipient resolution, re-checked at dispatch | D-10, F-04 |
-| Deduplicate recipients across groups, lists and segments | Recipient resolution | F-04 |
-| Keep marketing and transactional policies separate | Separate streams, quotas and suppression handling | I-04 |
-| Track open, click, reply, delivery and bounce independently | Separate event types and counters | G-01…G-04 |
-| Sending resumable and safe against duplicates | Idempotency key per recipient-message; job checkpoints | F-03, F-05 |
-| Verify sender domains before production sending | Delivery refuses unverified domains | F-01, F-03 |
-| Apply tenant quotas and entitlements | Gateway + reservation API | B-09, F-03 |
-| Keep consent and unsubscribe history | Append-only consent and unsubscribe records | D-02 |
-| Prevent cross-tenant access | `@TenantId`, SQL guard, token tenant binding, cross-tenant tests | every step |
-| Preserve campaign and template versions | Version tables | E-02, E-05 |
-| Filter automated opens and clicks | Engagement filtering | G-02 |
-| Handle replies, auto-replies, bounces and unsubscribe requests correctly | Inbound classification | G-03, F-06 |
-| Provider callbacks authenticated, idempotent, retryable | Signed/verified webhooks, processed-event table | F-06, J-02 |
+### Phase 1 — Foundation and access
 
-## 12. Open decisions and requirement gaps
-
-| Id | Gap | Needed by |
-|---|---|---|
-| G-01 | Non-functional targets (contacts per tenant, sends per hour, tracking RPS, API latency, availability) | G-10 |
-| G-03 | Consent basis per region (opt-in, soft opt-in, mandatory double opt-in) | D-02 |
-| G-04 | Import consent attestation wording and storage | D-04 |
-| G-05 | New-tenant abuse vetting (probation limits, manual review) | F-07 |
-| G-06 | Do replies also reach the tenant's own mailbox? | G-03 |
-| G-07 | Payment gateway, currencies, GST invoicing rules | C-01 |
-| G-08 | Retention periods (events, logs, inbound mail, IPs) | G-01, M-06 |
-| G-10 | Email-client rendering previews provider | H-08 |
-| G-11 | IP and geolocation storage policy for opens/clicks | G-01 |
-| G-12 | Inbound email infrastructure (MX for replies) | G-03 |
-| G-13 | TLS for custom tracking domains | H-03 |
-| G-14 | Languages to support | H-11 |
-| G-16 | RPO/RTO for backup and recovery | G-10 |
-| G-17 | Contact time zones for local-time sending | H-05 |
-| G-18 | Spam-content check engine | E-06 |
-| G-19 | AI provider and data-processing terms | K-06 |
-| G-20 | SMS/WhatsApp providers and DLT | L-01 |
-| G-21 | Browser support and accessibility level | G-12 |
-| G-22 | Scope overview numbering differs from module headings (this plan follows the headings) | — |
-| G-23 | Contact limit counting (per tenant or workspace; are unsubscribed contacts counted?) | D-01 |
-| G-24 | Data residency (India/EU) | M-06 |
-
-## 13. Risks
-
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Provider access delays (SES production, inbound MX, payment KYC) | Blocks Stage F, G or C | Start requests early (section 6.2); build against sandboxes and local fakes |
-| Deliverability damage from abusive tenants | Platform-wide sending reputation | Probation limits, automatic pause on bounce/complaint thresholds (F-07), domain verification |
-| Large imports and sends stress MySQL | Slow pages, timeouts | Batch writes with `JdbcClient`, async jobs, indexes, load tests at stage gates |
-| Duplicate or lost sends on failures | Customer trust | Idempotency per recipient-message, checkpoints, reconciliation (F-03, F-05) |
-| Open/click inflation by scanners and privacy proxies | Misleading reports | Filtering (G-02); metrics presented as signals (scope 15 note) |
-| Scope size (220 submodules) | Delays | Strict step order, gates, MVP focus on Stages D–G |
-| MFA switched off during development | Release with weaker staff security | Release gate G-12 requires MFA on (CL-0.13) |
-
-## 14. Current status and next step
-
-**Reset on 2026-12-07: the project starts again from sign-in.** At the product owner's request everything except the sign-in process was removed: code, pages and database tables. The full Phase 1 (Stage A and B-01 to B-11) is kept on the git branch `archive/phase1-full` and can be read or reused from there.
-
-| Kept | |
-|---|---|
-| identity-service | Sign-in page, authorization code + PKCE for `mailpilot-web`, access and ID tokens (`user_type`, `tenant_id`, `name`, `email`), sign-out, lockout after 5 wrong passwords for 15 minutes, disabled accounts refused. One database, `mp_identity`, with `user_account` and the authorization server's tables (migration `V1__identity.sql`) |
-| Accounts seeded locally | MailPilot staff admin and the demo company owner (README) |
-| Frontend | Sign-in card, callback, silent renewal, and a home page that shows who is signed in with a Sign out button |
-| Tooling | Maven parent (Spotless, JaCoCo), CI workflow, local MySQL |
-
-**Removed (on the archive branch):** gateway, platform-libs, platform-, notification-, audit- and hello-services, sign-up, email verification, password reset, sessions, roles and permissions, teams, workspaces, plans and usage, audit log, platform console, MFA, and their databases.
-
-**Next step:** rebuild in plan order from A-01, one step at a time, each passing the section 9 gate. Step statuses in sections 5 and 8 and Appendix A were reset to ⏳ (sign-in: 🟡).
-
-**Decisions to start now (lead time):** P-06 payment gateway account, P-01 SES production access.
-
-## 15. Change log
-
-| Version | Date | Change | Approved by |
+| Step | What | Depends on | Status |
 |---|---|---|---|
-| 1.0 | 2026-12-06 | New module-by-module plan from `mailpilot_product_scope.md`. It replaces the earlier plan, whose content was cleared. Covers all 40 modules and 220 submodules, with owners, dependencies, integrations, prerequisites, build order in stages A–M, a completion gate per step, and current status. Earlier decisions (D-01…D-15, CR-001 MySQL, ADR 0010, CL-0.13 MFA switched off) carried over in section 3; work built under the earlier plan is recorded as Done. | Pending: product owner |
-| 1.1 | 2026-12-06 | Added 2.4 tenancy and role model: one registration creates one company (tenant = organisation); the registering person is its **Owner** and manages everything inside that company only; "super admin" is reserved for MailPilot staff in the platform console. Every one of the 220 scope submodules now has its own catalogue row (ranges expanded), checked by script against `mailpilot_product_scope.md`. Added Appendix A: the build queue listing all 220 submodules in build order. Step order fixed so no step depends on a later one (checked by script): B-06 is now trial plans and B-07 the platform console; I-03 is now API keys and I-04 transactional email. | Pending: product owner |
-| 1.2 | 2026-12-06 | B-09 done (5.6, 2.5). platform-service publishes `EntitlementsChanged` at sign-up, plan change, trial extension and plan edit (to every company on the plan); keeps usage counters (stock metrics from `UsageReported`, per-cycle metrics through reservations held under a row lock, so concurrent callers cannot pass a HARD limit; SOFT limits warn). identity-service keeps a copy, enforces the users limit on invite and reactivation, reports the user count and adds `plan` and `features` to access tokens. The gateway refuses paths of features outside the plan with 403 `FEATURE_NOT_IN_PLAN`. Usage shown on the Subscription page and in the console. Contacts, storage and emails sent plug in at D-01, E-01 and F-03; G-23 moved to D-01; SERVICE tokens are needed at F-03. Next: B-10. | Pending: product owner |
-| 1.3 | 2026-12-06 | B-10 done (36.2 audit log). New audit-service (local port 9091, route `/api/v1/audit/**`) stores each `AuditableActionPerformed` once, keyed by event id, in an append-only table (a trigger refuses updates) and sorts it into areas: people, permissions, security, configuration, subscription, company. `AuditRecorder` now also records the actor's name at the time. Companies search their own log with `audit.view`. Decision: MailPilot staff appear in a company's log only as "MailPilot staff", without name, IP or browser. Staff search every company, one company, or platform-wide actions with the new `platform.audit.view` (super admin, operator). Pages: Administration → Audit Log, console Audit log, and an Audit log tab on each company. Live check through the gateway: a profile change by a company admin appeared in both views, and the console endpoint refused the company token (403). Retention and compliance reports stay at M-04. Next: B-08. | Pending: product owner |
-| 1.4 | 2026-12-06 | B-08 done (2.3 company settings, 3.3 remainder). platform-service: `company_settings` per company (existing companies filled from their default workspace and the platform currency; new companies at provisioning), `GET/PUT /api/v1/platform/company-settings` (`settings.view` / `settings.manage`), each field checked (time zone, language tag, ISO currency, four date formats, sender name without line breaks, emails, `#RRGGBB` colour), stale versions refused (409), changes audited (long texts noted only as "changed") and announced as `CompanySettingsChanged`. identity-service: `user_session` per sign-in; "Where you're signed in" on the Account page with sign-out of one or all other sessions; ended sessions cannot renew tokens; password reset and deactivation end all sessions; a sign-in from a browser and address never seen on the account is audited (`identity.session.new_device`) and emailed by notification-service ("New sign-in to your MailPilot account"). Session timeout: 8 hours idle. Refresh-token rotation: the web apps are public clients and get no refresh tokens; they renew silently through the identity session, which these controls end. Logo upload stays at E-01; the sender address is used for sending only after domain verification (F-01). Live check through the gateway: settings read, saved, stale save refused (409), invalid fields listed (400), sessions listed and others signed out, both visible in the audit log. Next: B-11. | Pending: product owner |
-| 1.5 | 2026-12-06 | B-11 done: Phase 1 gate passed, Stage B complete. Cross-tenant suite added to every service (shared `CrossTenantChecks` in common-test, tag `cross-tenant`): endpoint inventory with isolation per endpoint (a new endpoint fails until classified), table protection (four more tables now guarded: `tenant_state`, `sign_in_event`, `brand`, `subscription_history`; `outbox_event`, `user_account`, `role` and `platform_email` exempted with written reasons), by-id probes from another company (all 404), staff/company separation. Found and fixed: a staff token on a company endpoint failed with 500 (no tenant); company permissions now need a company in the token (403 "available to company accounts only"). Found and fixed: companies created before B-09 never had their plan announced, so their tokens carried no plan and the users limit and feature checks did not apply to them; platform-service now announces such plans at startup (`EntitlementsBackfill`). Exit scenario `tools/e2e/phase1_gate.py` passed on the live stack (32 checks): sign-up, email verification, trial, custom role, invitation and acceptance with exactly the role's permissions, trial workspace limit (422), operator creates a plan and moves the company, new features and limits reach the token, second workspace and switching (outside workspace refused), users limit (422), suspend (sign-in refused) and reactivate, audit trail. Full regression: backend 203 tests, frontend 46 tests, tsc and eslint green. Next: D-01. | Pending: product owner |
-| 1.6 | 2026-12-07 | **Reset to sign-in only.** At the product owner's request all code, pages and database tables except the sign-in process were removed, to start again from the beginning. Kept: identity-service sign-in (login page, PKCE tokens, sign-out, lockout, seeded staff admin and demo owner), the frontend sign-in and a signed-in home page. All databases dropped; identity recreated from one migration. The full Phase 1 is preserved on branch `archive/phase1-full`. Module plan and build order unchanged; statuses reset to ⏳ (3.1/B-01 and A-01: 🟡). Backend 8 tests, frontend 7 tests green; live sign-in checked for both accounts. | Pending: product owner |
+| F-01 | Project skeleton, copied from HRMS and adapted (section 5): Maven parent with wrapper, Spotless and Checkstyle; platform-libs (common-web, common-security, common-audit, common-events with outbox + HTTP relay, common-storage on local disk, common-crypto, common-test); gateway; docker-compose with PostgreSQL 17 (one database `mailpilot`) and Mailpit; frontend shell from HRMS (Ant Design 6 theme, providers, shared UI, API client) with the module.md sidebar; CI. Follow `docs/reference-guide.md` section 2 | — | ▶ |
+| F-02 | Accounts and sign-in: seeded Super Admin, invitation, sign-in/sign-out, lockout, forgot/reset/change password, sessions (list, revoke), sign-in history | F-01 | ⏳ |
+| F-03 | Access control: permission catalog (with status), roles, role-permission matrix, user GRANT/DENY overrides, `ALL`/`OWN` scopes, enforcement in gateway, services and frontend, 401/403 handling, access log, Team & Roles screens | F-02 | ⏳ |
+| F-04 | Company settings and preferences: company profile and logo, address, website, industry, time zone, language, date format; user profile | F-03 | ⏳ |
+| F-05 | Audit log: services publish `AuditableAction` events; stored, searchable, filterable, exportable | F-03 | ⏳ |
+| F-06 | Notifications framework: in-app (read/unread) and email notifications, per-user preferences | F-04 | ⏳ |
 
----
+### Phase 2 — Audience
 
-## Appendix A — Build queue: every submodule in order
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| A-01 | Contacts: create/view/edit/delete, standard attributes, custom fields, tags, status, search/filter/sort, bulk select/update/delete | F-03 | ⏳ |
+| A-02 | Suppression: global list, manual and bulk import, reasons, history; contact status kept in step | A-01 | ⏳ |
+| A-03 | Import (CSV/Excel, field mapping, duplicate and invalid detection, preview, history, failed-row report) and export (CSV/Excel, filtered, selected, custom fields) | A-01, A-02 | ⏳ |
+| A-04 | Lists: create/edit/delete, members, bulk add/remove, move, counts, activity, import into list, export | A-03 | ⏳ |
+| A-05 | Groups: create/edit/delete/duplicate, category, colour, status, members, add from lists, move, bulk assign, counts, activity, export | A-03 | ⏳ |
+| A-06 | Segments: static and dynamic, AND/OR/nested conditions on attributes, custom fields, dates, location, list/group/tag membership; preview and count | A-04, A-05 | ⏳ |
+| A-07 | Contact activity timeline (created, updated, list/group changes; email events added in T-01/T-02) | A-01 | ⏳ |
 
-All 220 submodules of the scope, in the order they are built. **#** is the position in the queue. **Step** is the step that first builds the submodule. **Completed later in** lists the later steps that finish it, where the scope's features for one submodule are split by dependency (for example, engagement-based segment conditions need tracking data first). This list is generated from sections 5 and 8; when those change, regenerate it.
+### Phase 3 — Content
 
-| # | Step | Submodule | Name (scope) | Completed later in | Status |
-|---|---|---|---|---|---|
-| 1 | A-01 | 31.1 | Language Management | H-11 | ⏳ |
-| 2 | A-01 | 33.1 | Application Monitoring | — | ⏳ |
-| 3 | A-01 | 33.2 | Logging | — | ⏳ |
-| 4 | A-01 | 33.3 | Exception Management | — | ⏳ |
-| 5 | A-01 | 33.4 | Performance Monitoring | — | ⏳ |
-| 6 | A-01 | 33.7 | Observability – Added | G-10 | ⏳ |
-| 7 | B-01 | 3.1 | Authentication | — | 🟡 |
-| 8 | B-01 | 3.2 | Authorization | — | ⏳ |
-| 9 | B-01 | 3.3 | Security Management | B-08 | ⏳ |
-| 10 | B-02 | 2.1 | Organization Management | — | ⏳ |
-| 11 | B-02 | 2.2 | Workspace Management | — | ⏳ |
-| 12 | B-02 | 31.2 | Regional Settings | B-07, H-11 | ⏳ |
-| 13 | B-03 | 4.1 | User Management | — | ⏳ |
-| 14 | B-03 | 4.2 | Default Roles | — | ⏳ |
-| 15 | B-03 | 4.3 | Permission Management | — | ⏳ |
-| 16 | B-03 | 4.4 | Team Management | — | ⏳ |
-| 17 | B-04 | 35.1 | Tenant Onboarding | — | ⏳ |
-| 18 | B-05 | 28.2 | Email Notifications | — | ⏳ |
-| 19 | B-06 | 5.1 | Subscription Management | C-01 | ⏳ |
-| 20 | B-07 | 1.2 | Tenant Administration | — | ⏳ |
-| 21 | B-07 | 1.3 | Plan and Feature Management | — | ⏳ |
-| 22 | B-07 | 1.4 | Platform User Management | — | ⏳ |
-| 23 | B-07 | 1.5 | Global Configuration | M-08 | ⏳ |
-| 24 | B-08 | 2.3 | Tenant Settings | E-01, F-01 | ⏳ |
-| 25 | B-09 | 2.5 | Tenant Usage Management | — | ⏳ |
-| 26 | B-09 | 5.6 | Usage and Quota Enforcement – Additional | — | ⏳ |
-| 27 | B-10 | 36.2 | Audit and Governance | M-04 | ⏳ |
-| 28 | C-02 | 5.2 | Billing Management | — | ⏳ |
-| 29 | C-03 | 5.3 | Payment Management | — | 🔒 |
-| 30 | C-04 | 1.6 | Revenue and Finance | — | ⏳ |
-| 31 | C-05 | 5.5 | Promotions | — | ⏳ |
-| 32 | D-01 | 7.1 | Contact Management | — | ⏳ |
-| 33 | D-01 | 7.4 | Contact Attributes | — | ⏳ |
-| 34 | D-02 | 9.1 | Consent Collection | — | ⏳ |
-| 35 | D-02 | 9.3 | Unsubscribe Management | F-03 | ⏳ |
-| 36 | D-02 | 16.5 | Suppression Management | F-06 | ⏳ |
-| 37 | D-02 | 32.1 | Consent Management | — | ⏳ |
-| 38 | D-02 | 32.2 | Unsubscribe Management | F-03 | ⏳ |
-| 39 | D-03 | 7.7 | Contact Validation | — | ⏳ |
-| 40 | D-04 | 7.2 | Contact Import | — | ⏳ |
-| 41 | D-04 | 39.2 | Import Processing | — | ⏳ |
-| 42 | D-05 | 7.3 | Contact Export | — | ⏳ |
-| 43 | D-05 | 39.3 | Export Processing | — | ⏳ |
-| 44 | D-06 | 7.8 | Contact Groups / Email Groups – Added | — | ⏳ |
-| 45 | D-06 | 8.2 | Contact Lists | — | ⏳ |
-| 46 | D-06 | 8.3 | Tags Management | — | ⏳ |
-| 47 | D-07 | 8.4 | Segmentation | — | ⏳ |
-| 48 | D-07 | 8.5 | Segment Conditions | G-06, J-04 | ⏳ |
-| 49 | D-08 | 8.1 | Audience Management | — | ⏳ |
-| 50 | D-08 | 8.7 | Distribution Groups – Added | — | ⏳ |
-| 51 | D-08 | 8.8 | Audience Suppression and Exclusion | — | ⏳ |
-| 52 | D-09 | 7.5 | Contact Activity | G-04 | ⏳ |
-| 53 | D-09 | 7.6 | Contact Lifecycle | — | ⏳ |
-| 54 | D-10 | 9.4 | Consent Validation | — | ⏳ |
-| 55 | E-01 | 30.1 | Media Management | — | ⏳ |
-| 56 | E-02 | 12.1 | Drag-and-Drop Builder | — | ⏳ |
-| 57 | E-02 | 12.2 | Content Blocks | — | ⏳ |
-| 58 | E-02 | 12.3 | Design Settings | — | ⏳ |
-| 59 | E-02 | 12.4 | Template Management | — | ⏳ |
-| 60 | E-02 | 12.5 | HTML Editor | — | ⏳ |
-| 61 | E-02 | 12.6 | Personalization | — | ⏳ |
-| 62 | E-02 | 38.1 | Template Marketplace | — | ⏳ |
-| 63 | E-03 | 11.5 | Sender Configuration | — | ⏳ |
-| 64 | E-04 | 11.1 | Campaign Creation | — | ⏳ |
-| 65 | E-04 | 11.2 | Campaign Types | — | ⏳ |
-| 66 | E-04 | 11.3 | Campaign Recipients | — | ⏳ |
-| 67 | E-04 | 11.6 | Email Configuration | — | ⏳ |
-| 68 | E-04 | 11.8 | Campaign Workflow | — | ⏳ |
-| 69 | E-04 | 11.11 | Campaign Cloning and Reuse | — | ⏳ |
-| 70 | E-05 | 11.9 | Campaign Approval | — | ⏳ |
-| 71 | E-05 | 27.2 | Approval Workflow | — | ⏳ |
-| 72 | E-05 | 27.3 | Content Versioning | — | ⏳ |
-| 73 | E-06 | 11.10 | Campaign Testing | F-03 | ⏳ |
-| 74 | E-06 | 13.2 | Campaign Preflight | — | ⏳ |
-| 75 | E-06 | 16.6 | Deliverability Testing | F-01 | ⏳ |
-| 76 | E-07 | 11.7 | Campaign Scheduling | H-07, K-02 | ⏳ |
-| 77 | F-01 | 2.4 | Domain Management | — | ⏳ |
-| 78 | F-01 | 16.1 | Sending Domain | — | ⏳ |
-| 79 | F-02 | 14.5 | Email Provider Management | — | ⏳ |
-| 80 | F-03 | 14.1 | Sending Management | — | ⏳ |
-| 81 | F-03 | 14.2 | Queue Management | — | ⏳ |
-| 82 | F-03 | 14.3 | Email Worker Management | — | ⏳ |
-| 83 | F-03 | 14.4 | Sending Optimization | — | ⏳ |
-| 84 | F-03 | 14.6 | Sending Logs | — | ⏳ |
-| 85 | F-03 | 14.8 | Sending Infrastructure Controls – Added | H-03 | ⏳ |
-| 86 | F-03 | 32.5 | Marketing Compliance | — | ⏳ |
-| 87 | F-03 | 33.6 | Operational Management | G-10 | ⏳ |
-| 88 | F-04 | 11.4 | Bulk Email and Group Sending – Added | — | ⏳ |
-| 89 | F-05 | 14.7 | Campaign Recovery | — | ⏳ |
-| 90 | F-06 | 16.3 | Bounce Management | — | ⏳ |
-| 91 | F-06 | 16.4 | Spam Complaint Management | — | ⏳ |
-| 92 | F-07 | 1.7 | Abuse and Risk Management | M-09 | ⏳ |
-| 93 | G-01 | 15.1 | Email Open Tracking | — | ⏳ |
-| 94 | G-01 | 15.2 | Link Click Tracking | — | ⏳ |
-| 95 | G-01 | 15.6 | Tracking Configuration | H-03 | ⏳ |
-| 96 | G-02 | 15.7 | Tracking Accuracy and Filtering – Added | — | ⏳ |
-| 97 | G-03 | 15.3 | Reply Tracking | — | 🔒 |
-| 98 | G-04 | 15.4 | Recipient Engagement | — | ⏳ |
-| 99 | G-04 | 15.5 | Engagement Timeline | — | ⏳ |
-| 100 | G-05 | 9.2 | Subscription Center | — | ⏳ |
-| 101 | G-07 | 22.1 | Campaign Analytics | — | ⏳ |
-| 102 | G-07 | 22.2 | Engagement Analytics | — | ⏳ |
-| 103 | G-07 | 22.3 | Link Analytics | — | ⏳ |
-| 104 | G-07 | 22.4 | Reply Analytics | — | ⏳ |
-| 105 | G-07 | 22.5 | Geographic Analytics | — | ⏳ |
-| 106 | G-07 | 22.6 | Device Analytics | — | ⏳ |
-| 107 | G-07 | 22.8 | Reports | — | ⏳ |
-| 108 | G-07 | 22.9 | Report Export | — | ⏳ |
-| 109 | G-08 | 6.1 | Marketing Dashboard | — | ⏳ |
-| 110 | G-08 | 6.2 | Campaign Overview | — | ⏳ |
-| 111 | G-08 | 6.3 | Audience Overview | — | ⏳ |
-| 112 | G-09 | 28.1 | In-App Notifications | — | ⏳ |
-| 113 | G-09 | 35.2 | Setup Checklist | — | ⏳ |
-| 114 | G-10 | 33.5 | Backup and Recovery | — | ⏳ |
-| 115 | G-10 | 33.8 | Reliability and Capacity – Added | — | ⏳ |
-| 116 | G-11 | 1.1 | Super Admin Dashboard | — | ⏳ |
-| 117 | H-01 | 19.1 | Shared Inbox | — | ⏳ |
-| 118 | H-01 | 19.2 | Conversation Management | — | ⏳ |
-| 119 | H-01 | 19.3 | Reply Assignment | — | ⏳ |
-| 120 | H-01 | 19.4 | Reply Handling | — | ⏳ |
-| 121 | H-01 | 19.5 | Automatic Classification | — | ⏳ |
-| 122 | H-01 | 19.6 | Inbox Analytics | — | ⏳ |
-| 123 | H-03 | 16.2 | Sender Reputation | — | ⏳ |
-| 124 | H-03 | 16.7 | Advanced Deliverability – Added | — | ⏳ |
-| 125 | H-06 | 6.4 | Analytics Widgets | — | ⏳ |
-| 126 | H-06 | 6.5 | Dashboard Customization | — | ⏳ |
-| 127 | H-06 | 22.10 | Advanced Analytics – Added | — | ⏳ |
-| 128 | H-07 | 37.1 | Marketing Calendar | — | ⏳ |
-| 129 | H-07 | 37.2 | Campaign Planning | — | ⏳ |
-| 130 | H-07 | 37.3 | Team Calendar | — | ⏳ |
-| 131 | H-08 | 12.7 | Responsive Testing | — | 🔒 |
-| 132 | H-08 | 12.8 | Reusable Content Blocks – Added | — | ⏳ |
-| 133 | H-09 | 27.1 | Collaboration | — | ⏳ |
-| 134 | H-09 | 27.4 | Shared Resources | — | ⏳ |
-| 135 | H-09 | 28.3 | Notification Settings | — | ⏳ |
-| 136 | H-09 | 28.4 | Activity Management | — | ⏳ |
-| 137 | H-10 | 7.9 | Contact Merge and Data Cleanup – Added | — | ⏳ |
-| 138 | H-10 | 8.6 | Audience Insights | — | ⏳ |
-| 139 | H-12 | 32.3 | Privacy Management | — | ⏳ |
-| 140 | H-12 | 32.4 | Compliance Records | — | ⏳ |
-| 141 | H-12 | 34.4 | Support Diagnostics | — | ⏳ |
-| 142 | I-01 | 30.2 | Asset Organization | — | ⏳ |
-| 143 | I-01 | 30.3 | Asset Optimization | — | ⏳ |
-| 144 | I-01 | 30.4 | Shared Assets | — | ⏳ |
-| 145 | I-02 | 18.1 | Form Builder | — | ⏳ |
-| 146 | I-02 | 18.2 | Form Configuration | — | ⏳ |
-| 147 | I-02 | 18.3 | Form Publishing | — | ⏳ |
-| 148 | I-02 | 18.4 | Landing Page Builder | — | ⏳ |
-| 149 | I-02 | 18.5 | Form Analytics | — | ⏳ |
-| 150 | I-03 | 25.1 | API Management | — | ⏳ |
-| 151 | I-04 | 20.1 | Transactional Email | — | ⏳ |
-| 152 | I-04 | 20.2 | SMTP Management | — | ⏳ |
-| 153 | I-04 | 20.3 | Transactional API | — | ⏳ |
-| 154 | I-04 | 20.4 | Transactional Templates | — | ⏳ |
-| 155 | I-04 | 20.5 | Transactional Logs | — | ⏳ |
-| 156 | I-04 | 20.6 | Transactional Webhooks – Added | — | ⏳ |
-| 157 | I-05 | 5.4 | Usage-Based Billing | — | ⏳ |
-| 158 | J-01 | 17.1 | Automation Management | — | ⏳ |
-| 159 | J-01 | 17.2 | Workflow Builder | — | ⏳ |
-| 160 | J-01 | 17.3 | Triggers | — | ⏳ |
-| 161 | J-01 | 17.4 | Conditions | — | ⏳ |
-| 162 | J-01 | 17.5 | Actions | — | ⏳ |
-| 163 | J-01 | 17.6 | Automation Templates | — | ⏳ |
-| 164 | J-01 | 17.7 | Journey Analytics | — | ⏳ |
-| 165 | J-01 | 17.8 | Automation Safety – Added | — | ⏳ |
-| 166 | J-02 | 25.2 | Webhook Management | — | ⏳ |
-| 167 | J-02 | 25.3 | Developer Tools | — | ⏳ |
-| 168 | J-02 | 25.4 | API Reliability – Added | — | ⏳ |
-| 169 | J-03 | 26.3 | Productivity | — | ⏳ |
-| 170 | J-03 | 26.4 | Data Synchronization | — | ⏳ |
-| 171 | J-03 | 26.5 | Integration Management – Added | — | ⏳ |
-| 172 | J-04 | 26.1 | E-commerce | — | ⏳ |
-| 173 | K-01 | 13.1 | A/B Testing | — | ⏳ |
-| 174 | K-01 | 13.4 | Campaign Experimentation | — | ⏳ |
-| 175 | K-02 | 13.3 | Send-Time Optimization | — | ⏳ |
-| 176 | K-04 | 10.1 | Contact Scoring | — | ⏳ |
-| 177 | K-04 | 10.2 | Contact Enrichment | — | ⏳ |
-| 178 | K-04 | 10.3 | Behavioral Intelligence | — | ⏳ |
-| 179 | K-04 | 10.4 | Lifecycle Intelligence | — | ⏳ |
-| 180 | K-05 | 24.1 | Customer Profiles | — | ⏳ |
-| 181 | K-05 | 24.2 | Company Management | — | ⏳ |
-| 182 | K-05 | 24.3 | Deal Management | — | ⏳ |
-| 183 | K-05 | 24.4 | Customer Engagement | — | ⏳ |
-| 184 | K-05 | 24.5 | Lead Management | — | ⏳ |
-| 185 | K-06 | 29.1 | AI Content Generation | — | 🔒 |
-| 186 | K-06 | 29.2 | AI Campaign Assistant | — | 🔒 |
-| 187 | K-06 | 29.3 | AI Audience Intelligence | — | 🔒 |
-| 188 | K-06 | 29.4 | AI Design Assistant | — | 🔒 |
-| 189 | K-06 | 29.5 | AI Analytics Assistant | — | 🔒 |
-| 190 | K-06 | 29.6 | AI Safety Controls | — | 🔒 |
-| 191 | L-01 | 21.1 | SMS Marketing | — | 🔒 |
-| 192 | L-02 | 21.2 | WhatsApp Marketing | — | 🔒 |
-| 193 | L-03 | 21.3 | Push Notifications | — | ⏳ |
-| 194 | L-04 | 21.4 | Omnichannel Automation | — | ⏳ |
-| 195 | M-01 | 22.7 | Revenue Analytics | — | ⏳ |
-| 196 | M-01 | 23.1 | Customer Journey | — | ⏳ |
-| 197 | M-01 | 23.2 | Conversion Tracking | — | ⏳ |
-| 198 | M-01 | 23.3 | Attribution | — | ⏳ |
-| 199 | M-01 | 23.4 | Funnel Analysis | — | ⏳ |
-| 200 | M-02 | 26.2 | CRM | — | ⏳ |
-| 201 | M-03 | 2.6 | Multiple Brand Management – Additional | — | ⏳ |
-| 202 | M-04 | 3.4 | Advanced Security | — | ⏳ |
-| 203 | M-04 | 4.5 | Advanced Access Control | — | ⏳ |
-| 204 | M-04 | 36.1 | Enterprise Policies | — | ⏳ |
-| 205 | M-04 | 36.3 | Enterprise Administration | — | ⏳ |
-| 206 | M-04 | 36.4 | Support and Access Governance | — | ⏳ |
-| 207 | M-05 | 34.1 | Help Center | — | ⏳ |
-| 208 | M-05 | 34.2 | Support Ticket Management | — | ⏳ |
-| 209 | M-05 | 34.3 | Customer Feedback | — | ⏳ |
-| 210 | M-05 | 35.3 | Interactive Guidance | — | ⏳ |
-| 211 | M-05 | 35.4 | Customer Success | — | ⏳ |
-| 212 | M-06 | 32.6 | Data Governance – Added | — | ⏳ |
-| 213 | M-07 | 31.3 | International Campaigns | — | ⏳ |
-| 214 | M-07 | 38.2 | Template Sharing | — | ⏳ |
-| 215 | M-07 | 38.3 | Resource Center | — | ⏳ |
-| 216 | M-07 | 39.1 | Migration Management | — | ⏳ |
-| 217 | M-07 | 39.4 | Migration Monitoring | — | ⏳ |
-| 218 | M-08 | 40.1 | Add-on Management | — | ⏳ |
-| 219 | M-08 | 40.2 | Feature Marketplace | — | ⏳ |
-| 220 | M-08 | 40.3 | Partner Ecosystem | — | ⏳ |
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| C-01 | Media library on local disk: upload, list, resize, alt text, public signed URLs for email images | F-03 | ⏳ |
+| C-02 | Email builder: GrapesJS + MJML, all blocks, styling, columns, responsive preview, personalization variables with fallbacks, conditional content, custom HTML, undo/redo, reusable sections, auto-save, validation | C-01 | ⏳ |
+| C-03 | Templates: create/edit/delete/duplicate, categories, search, preview, starter templates (blank, promotional, newsletter, welcome, transactional), shared and favorite | C-02 | ⏳ |
+
+### Phase 4 — Sending
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| D-01 | Sending domains (SPF, DKIM, DMARC checks, setup instructions, status) and sender identities (verification); default sender and reply-to | F-04 | ⏳ |
+| D-02 | Email providers: SMTP and Amazon SES adapters, encrypted credentials, connection test | D-01 | ⏳ |
+| D-03 | Campaigns: create/duplicate/delete/archive, sender, subject, preview text, recipients from lists, groups and segments with exclusions, recipient count and preview, duplicate and suppression removal | A-06, C-03, D-01 | ⏳ |
+| D-04 | Sending engine: job tables, batching, throttling, rate limits, priorities, retries, failure handling, sending logs, sending limits; unsubscribe link and `List-Unsubscribe` one-click headers | D-02, D-03 | ⏳ |
+| D-05 | Testing: test email, desktop/mobile preview, subject and sender checks, link validation, missing images, spam-content checks | D-04 | ⏳ |
+| D-06 | Scheduling and control: send now, schedule with time zone, reschedule, cancel, pause, all eight statuses | D-04 | ⏳ |
+
+### Phase 5 — Tracking and analytics (MVP complete)
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| T-01 | Delivery events from providers (SES notifications, SMTP bounces): delivered, hard/soft bounce, complaint, deferred, blocked, failed; automatic suppression | D-04 | ⏳ |
+| T-02 | Open pixel and click redirect on a tracking host; device, browser and location where available; tracking preferences | D-04 | ⏳ |
+| T-03 | Analytics: campaign, contact and group reports with summary tables; date and campaign filters; CSV export | T-01, T-02 | ⏳ |
+| T-04 | Dashboard (section 1) and engagement conditions in segments | T-03 | ⏳ |
+| T-05 | **MVP gate:** first-time setup (section 30) and campaign sending (section 31) work end to end on a real provider | T-04, D-05, D-06 | ⏳ |
+
+### Phase 6 — Growth
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| G-01 | Signup forms: builder, fields, validation, bot protection, consent, single/double opt-in, success message or redirect, embed code, hosted URL, submissions, analytics, connect to lists and groups | T-05 | ⏳ |
+| G-02 | Preference center and unsubscribe pages: categories, frequency, update details, unsubscribe from all, confirmation, history, resubscribe with consent | G-01 | ⏳ |
+| G-03 | Landing pages: builder, sections, form integration, custom URL and domain, SEO, publish/unpublish, analytics, conversions | G-01 | ⏳ |
+| G-04 | Gate: contact acquisition workflow (section 32, steps 1–7) | G-02, G-03 | ⏳ |
+
+### Phase 7 — Automation
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| AU-01 | Workflow engine and visual builder: triggers, actions, conditions, delays; save, activate, pause, stop, duplicate | T-05 | ⏳ |
+| AU-02 | All triggers (contact, list, group, attribute, form, open, click, date, custom event, purchase via integration) and actions (send email, list/group/tag changes, update contact, wait, webhook, notify team) | AU-01, G-01 | ⏳ |
+| AU-03 | Monitoring and analytics: active/paused workflows, execution history, contact journey, failed steps, errors, performance | AU-02 | ⏳ |
+| AU-04 | Gate: welcome automation runs from a form submission (section 32, step 8) | AU-03 | ⏳ |
+
+### Phase 8 — Integrations and API
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| I-01 | API keys (create, revoke), public REST API for contacts, lists, groups, campaigns, templates, automations and events; API docs; rate limits; usage and error logs | AU-04 | ⏳ |
+| I-02 | Outgoing webhooks: configuration, signed delivery, retries, delivery history | I-01 | ⏳ |
+| I-03 | Zapier and Make apps | I-02 | ⏳ |
+| I-04 | WordPress, Shopify, WooCommerce | I-02 | ⏳ |
+| I-05 | Salesforce, HubSpot, Google Analytics (UTM tagging) | I-02 | ⏳ |
+
+### Phase 9 — System administration and operations
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| S-01 | System admin: provider and sending-server management, global sending limits, queue and job monitoring, system and error logs, announcements, feature flags, maintenance mode, data retention | D-04 | ⏳ |
+| S-02 | Usage limits and alerts (contacts, emails per day/month, automations), checked before restricted operations | S-01 | ⏳ |
+| S-03 | Deliverability monitoring: domain/IP reputation, spam and bounce rates, blacklist checks, alerts, health report; dedicated IP and warm-up where the provider supports them | T-01 | ⏳ |
+
+### Phase 10 — Advanced features and release
+
+| Step | What | Depends on | Status |
+|---|---|---|---|
+| X-01 | A/B testing: subject, sender, content, CTA, design; split, duration, winner metric, automatic/manual winner, reports | T-05 | ⏳ |
+| X-02 | AI assistant: subject lines, content, rewrite, grammar, CTA, preview text, tone, translation, ideas, insights, send-time and segment suggestions | T-05 | 🔒 Q-04 |
+| X-03 | Global search across all records, filters, history, recent records | T-05 | ⏳ |
+| X-04 | Reporting extras: campaign comparison, PDF export, scheduled reports | T-03 | ⏳ |
+| X-05 | Account extras: Google and Microsoft sign-in, device management, suspicious sign-in detection, account deletion and recovery | F-03 | ⏳ |
+| X-06 | Two-factor authentication (TOTP), switched on | F-03 | ⏳ |
+| X-07 | Release hardening: load tests (k6), backup and restore runbook, security review, production deployment guide | all | ⏳ |
+
+## 9. Step 1 in detail: sign-in and access control
+
+Step 1 means F-01 + F-02 + F-03. It follows the HRMS approach (`login-flow.md`) without the tenant parts.
+
+### 9.1 Sign-in flow
+
+1. The React app shows a "Sign in" page with one button and starts the authorization code + PKCE flow.
+2. identity-service shows the Thymeleaf sign-in page (email + password, CSRF-protected).
+3. Checks in order: account exists → not disabled → not locked → BCrypt password match. Unknown email and wrong password give the same message.
+4. 5 wrong passwords lock the account for 15 minutes. Every attempt is written to `sign_in_event`.
+5. The app exchanges the code for a 15-minute RS256 access token and an ID token, kept in memory only. Renewal is silent (`prompt=none`).
+6. Token claims: `sub` (user id), `name`, `email`, `roles`, `perms`, `perm_scopes`. They are rebuilt on every renewal, so a disabled user or a changed role takes effect within 15 minutes.
+7. Sign-out ends the server session (OIDC logout) and clears the app's memory.
+
+### 9.2 Account flows
+
+| Flow | Rule |
+|---|---|
+| First Super Admin | Created at first start from configuration; must change password on first sign-in |
+| Invitation | Admin invites by email and chooses roles; link valid 72 hours; token stored as SHA-256 hash; the invited person sets their password |
+| Forgot / reset password | Link valid 1 hour, single use, hashed token; all sessions ended after reset |
+| Change password | Current password required; other sessions ended |
+| Password policy | At least 12 characters, at most 72 (BCrypt limit), not equal to email, checked against a common-password list |
+| Sessions | Stored in PostgreSQL (Spring Session JDBC); 8 hours idle, 30 days maximum; users see and end their own; admins with `access.session.revoke` end anyone's |
+
+### 9.3 Database (identity-service tables in the `mailpilot` database)
+
+```sql
+user_account      (id uuid PK, email, name, password_hash, status INVITED|ACTIVE|DISABLED,
+                   must_change_password, failed_attempts, locked_until, last_login_at,
+                   created_at, created_by, updated_at, updated_by, version, deleted_at)
+                   UNIQUE (lower(email))
+role              (id, code UNIQUE, name, description, system_role, audit columns)
+permission        (code PK, module, submodule, action, name, description,
+                   status ACTIVE|INACTIVE, sort_order)       -- synced from the code catalog at startup
+role_permission   (role_id, permission_code, scope ALL|OWN)
+user_role         (user_id, role_id)
+user_permission   (user_id, permission_code, effect GRANT|DENY, scope, granted_by, granted_at)
+user_invitation   (id, user_id, token_hash, expires_at, accepted_at, revoked_at)
+password_reset    (id, user_id, token_hash, expires_at, used_at)
+sign_in_event     (id, user_id, occurred_at, outcome SUCCESS|WRONG_PASSWORD|LOCKED|DISABLED|SIGN_OUT, ip, user_agent)
+access_event      (id, user_id, occurred_at, method, path, permission, outcome DENIED|UNAUTHENTICATED, ip)
+permission_change (id, actor_id, occurred_at, target_type ROLE|USER, target_id, permission_code, change ADDED|REMOVED, detail)
+spring_session, spring_session_attributes, oauth2_authorization   -- framework tables
+outbox_event, processed_event
+```
+
+### 9.4 Enforcement
+
+| Layer | What it does |
+|---|---|
+| Gateway | Validates the JWT, removes any `X-User-Id` sent by the browser, sets it from the token, rate-limits |
+| Every service | Validates the JWT again, checks `X-User-Id` = `sub`, `@RequiresPermission("audience.contact.delete")` on each endpoint; `OWN` scope filters by `created_by` |
+| Errors | 401 `UNAUTHENTICATED`, 403 `PERMISSION_DENIED` in the standard error format; each one written to `access_event` |
+| Frontend | `RequireAuth` on every route, `RequirePermission` on pages and buttons, sidebar shows only permitted modules, a "No access" page. Only hides UI; the backend always decides |
+
+### 9.5 APIs
+
+| Method and path | Permission |
+|---|---|
+| `GET /api/v1/identity/me` | signed in |
+| `GET/PUT /api/v1/identity/me/password`, `GET/DELETE /api/v1/identity/me/sessions/{id}` | signed in (own data) |
+| `GET/POST/PUT /api/v1/identity/users`, `POST …/users/{id}/deactivate` | `access.user.view/create/update/deactivate` |
+| `POST /api/v1/identity/invitations`, `POST …/{id}/resend`, `DELETE …/{id}` | `access.user.invite` |
+| `GET/POST/PUT/DELETE /api/v1/identity/roles` | `access.role.view/create/update/delete` |
+| `PUT /api/v1/identity/users/{id}/roles` | `access.role.assign` |
+| `GET/PUT /api/v1/identity/users/{id}/permissions` | `access.user_permission.view/assign` |
+| `GET /api/v1/identity/permissions`, `PUT …/{code}/status` | `access.permission.view` / `access.permission.update` |
+| `GET /api/v1/identity/sessions`, `DELETE …/{id}` | `access.session.view/revoke` |
+| `GET /api/v1/identity/sign-ins`, `GET …/access-events`, `GET …/permission-changes` | `audit.sign_in.view`, `audit.access.view` |
+
+### 9.6 Screens
+
+- Sign-in, forgot password, reset password, accept invitation (identity-service pages).
+- My profile: change password, my sessions, my sign-in history.
+- Team & Roles: users (invite, resend, deactivate, assign roles), user permission overrides, roles with a module × action matrix, permission catalog with status.
+- Security: sign-in log, access log, permission change history.
+
+### 9.7 Done when
+
+- Testcontainers integration tests pass for every flow, including: lockout and unlock; disabled user refused at sign-in and at token renewal; DENY beats a role grant; INACTIVE permission absent from the token; `OWN` scope hides other users' records; forged `X-User-Id` refused.
+- Playwright: Super Admin signs in → invites a Viewer → Viewer accepts and signs in → Viewer sees only view pages → Viewer's delete call gets 403 and appears in the access log.
+- `docs/permission-catalog.md` published and matching the code catalog (a test fails if they differ).
+
+## 10. Permission catalog and default roles
+
+Format `module.submodule.action`. Standard actions: `view`, `create`, `update`, `delete`; extra actions where listed. Scopes: `ALL` (every record) or `OWN` (records the user created), on permissions where `OWN` makes sense. Each permission is added to the catalog in the step that builds its feature; the full list is kept in `docs/permission-catalog.md`.
+
+| Module | Submodule → actions | Step |
+|---|---|---|
+| `dashboard` | overview: view | T-04 |
+| `audience` | contact: CRUD, import, export, bulk_update · field: CRUD · tag: CRUD · list: CRUD, manage_members, import, export · group: CRUD, manage_members, import, export · segment: CRUD | A-01…A-06 |
+| `campaign` | campaign: CRUD, test_send, send, schedule, pause, cancel, archive · abtest: CRUD, select_winner | D-03…D-06, X-01 |
+| `design` | template: CRUD, share · media: CRUD | C-01…C-03 |
+| `automation` | workflow: CRUD, activate, pause · execution: view | AU-01…AU-03 |
+| `growth` | form: CRUD, publish · landing_page: CRUD, publish · preference_center: view, update | G-01…G-03 |
+| `analytics` | report: view, export, schedule | T-03, X-04 |
+| `deliverability` | domain: CRUD, verify · sender: CRUD, verify · suppression: CRUD, import, export | A-02, D-01 |
+| `integration` | app: view, configure · api_key: view, create, revoke · webhook: CRUD | I-01…I-05 |
+| `access` | user: CRUD, invite, deactivate · role: CRUD, assign · user_permission: view, assign · permission: view, update · session: view, revoke | F-02, F-03 |
+| `settings` | company: view, update | F-04 |
+| `audit` | log: view, export · sign_in: view · access: view | F-03, F-05 |
+| `ai` | assistant: use | X-02 |
+| `system` | provider: configure · sending_limit: configure · usage_limit: configure · monitoring: view · log: view · announcement: create · feature_flag: configure · maintenance: configure · config: configure | S-01, S-02 |
+
+Signed-in users need no permission for their own profile, password, sessions and notifications. Global search returns only records the user may view.
+
+| Role | Grants |
+|---|---|
+| Super Admin | Every permission. System role; at least one active Super Admin must always exist |
+| Admin | Everything except `system.*` |
+| Manager | All of `dashboard`, `audience`, `campaign`, `design`, `automation`, `growth`, `analytics`, `deliverability`; `audit.log.view` |
+| Campaign manager | `dashboard`, `campaign.*`, `design.*`, `analytics.report.view/export`; `audience.*.view/create/update` (no delete, no export) |
+| Viewer | Every `*.view` outside `access`, `audit` and `system` |
+
+Admins can create custom roles (or clone the defaults) and give single users extra GRANTs or DENYs.
+
+## 11. Completion gate for every step
+
+A step is Done only when all of these hold (HRMS definition of done, §21.2, adapted):
+
+1. Backend: `mvnw verify` is green: tests, ArchUnit, Checkstyle, Spotless. Flyway migrations included.
+2. Frontend: tests, type check, lint, format and build are green, with no console warnings.
+3. Every API has the section 5.4 test scenarios on real PostgreSQL (Testcontainers), including 401 and 403.
+4. Every new endpoint has `@RequiresPermission`; new permissions are in the catalog code and `docs/permission-catalog.md`.
+5. Critical actions write audit history (from F-05 on).
+6. Screens follow section 5.3 (Ant Design, server-side tables, loading/empty/error states, field errors).
+7. Every new function checked end to end in a real browser with Playwright: desktop, phone and dark mode, with screenshots reviewed.
+8. The HRMS pull-request checklist (§20, without tenant items) is complete.
+9. OpenAPI docs, this plan's status and the change log updated.
+
+## 12. Functional rules and where they are enforced
+
+| # | Rule (module.md §33) | Enforced by | Step |
+|---|---|---|---|
+| 1 | Organization data isolated | Not applicable: single organization (D-01) | — |
+| 2 | Users access only permitted modules | Gateway + `@RequiresPermission` + frontend guards | F-03 |
+| 3 | Contacts have a valid subscription status | `contact.status` NOT NULL with a check constraint | A-01 |
+| 4 | Suppressed contacts get no marketing email | Recipient resolution + a second check in the sending worker | D-03, D-04 |
+| 5 | Sender details validated before sending | Verified domain and sender required to move out of Draft | D-01, D-03 |
+| 6 | Recipient eligibility validated | Recipient resolution rules (section 6) | D-03 |
+| 7 | All campaign actions logged | Audit events from campaign-service | D-03…D-06 |
+| 8 | Sending retries and handles failures | Job tables, retry with back-off, dead-letter state | D-04 |
+| 9 | Schedules respect time zone | Schedules stored as `timestamptz` + zone id | D-06 |
+| 10 | Imports validate and detect duplicates | Import preview and validation | A-03 |
+| 11 | Critical operations audited | common audit events, audit-log step | F-05 |
+| 12 | API respects authentication and rate limits | Gateway API-key exchange and Bucket4j limits | I-01 |
+| 13 | Limits checked before restricted operations | Usage-limit check in the owning service | S-02 (sending limits from D-04) |
+| 14 | Consent and unsubscribe respected | Contact status, suppression, one-click unsubscribe, preference center | A-02, D-04, G-02 |
+| 15 | Reports separate sent, delivered, bounced, opened, clicked | Separate event types and counters | T-01…T-03 |
+
+## 13. Changed or removed scope
+
+| module.md item | Change | Reason |
+|---|---|---|
+| §3 Create/delete/switch workspace, workspace usage | Removed; company settings only | D-01, D-10 |
+| §20 Billing & subscription | Removed; usage limits kept (S-02) | D-11 |
+| §25 Total organizations, active subscriptions, revenue, subscription/plan/payment management, support tickets | Removed | Single organization, no billing |
+| §25 remaining items | Become System admin (S-01) | D-01 |
+| §2 User registration | Invitation only | D-09 |
+| §33 rule 1 | Not applicable | D-01 |
+| Tags | Added under Contacts (A-01) | Needed by automation and segments |
+| Group triggers and actions in automation | Added (AU-02) | module.md says groups are included in workflows |
+
+## 14. Open decisions
+
+| Id | Question | Assumed now | Needed by |
+|---|---|---|---|
+| Q-01 | Invite only, or open self-registration with a default role? | Invite only | F-02 |
+| Q-02 | Workspaces inside the company? | None | F-04 |
+| Q-03 | Drop billing, or keep it for a later phase? | Dropped | S-02 |
+| Q-04 | AI provider | Not chosen | X-02 |
+| Q-05 | Production email provider: SES, another API provider, or own SMTP server? | SMTP first, SES second | D-02 |
+| Q-06 | Deployment target: one server with docker-compose, or a cloud VM setup? Local file storage means a shared disk or a single node for content-service and audience-service | One server | X-07 |
+| Q-07 | Design targets (assumed): 1 million contacts, 1 million emails per day, 50 concurrent users | As stated | D-04, T-03 |
+
+## 15. Risks
+
+| Risk | Effect | Response |
+|---|---|---|
+| Scope size (~600 features) | Long schedule | Hold to the MVP gate (T-05) before Phases 6–10 |
+| Deliverability (Gmail/Yahoo bulk-sender rules) | Mail lands in spam or is rejected | SPF/DKIM/DMARC required before sending; one-click unsubscribe; keep complaints under 0.3% |
+| PostgreSQL as queue and event store | Load on one database | `SKIP LOCKED` batches, summary tables for analytics, table partitioning for events, load tests in X-07 |
+| Local disk storage | Files lost with the server; hard to run several instances | Backups in the runbook; `FileStorage` interface allows a shared disk later |
+| Open-rate accuracy (Apple Mail Privacy Protection) | Inflated open rates | Mark machine opens where detectable; recommend clicks as the main metric |
+| Reusing multi-tenant code | Hidden tenant logic left behind | Remove tenant code on purpose when copying; review each copied class |
+| Copying HRMS code written for MySQL | MySQL-only SQL or types break on PostgreSQL | Testcontainers PostgreSQL tests from the first step; replace `BINARY(16)`, generated columns and MySQL functions when copying |
+| One shared database for all services | Services start reading each other's tables, which makes them hard to change | Each service owns named tables; an ArchUnit rule and code review block cross-service queries |
+| Spring Boot 3.5 open-source support has ended | No free security fixes for the framework | Kept for now to match HRMS (D-18); plan an upgrade to Spring Boot 4 before release (X-07) |
+
+## 16. Current status and next step
+
+- The working tree had every earlier file deleted (not yet committed). Only `module.md` and this plan are present. Earlier code is on `HEAD` and `archive/phase1-full`.
+- **Next: F-01 project skeleton**, then F-02 and F-03 (step 1).
+
+## 17. Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 2.1 | 2026-12-14 | One database (one schema) for all services; UI library and engineering standards taken from HRMS (Ant Design 6, `coding strands.md`); versions aligned with HRMS (Java 21, Spring Boot 3.5, React 18) |
+| 2.0 | 2026-12-14 | New plan from `module.md`: single organization, PostgreSQL, no Redis/RabbitMQ/S3, auth and RBAC per HRMS, user-level permissions, permission status, 10 phases |
