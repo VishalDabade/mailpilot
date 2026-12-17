@@ -1,0 +1,105 @@
+spring:
+  application:
+    name: audience-service
+  threads:
+    virtual:
+      enabled: true
+
+  # One database for all of MailPilot; this service owns only its own tables (docs/database.md).
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mailpilot}
+    username: ${DB_USER:mailpilot}
+    password: ${DB_PASSWORD:mailpilot_local}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # schema is owned by Flyway, never by Hibernate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 100       # bulk list and group changes insert many rows at once
+        order_inserts: true
+  servlet:
+    multipart:
+      max-file-size: 50MB          # contact imports (checked again by the service, with a clear message)
+      max-request-size: 51MB
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/audience
+    table: flyway_history_audience   # each service keeps its own history in the shared schema
+    baseline-on-migrate: true        # the schema is not empty when other services migrated first
+    baseline-version: 0
+
+server:
+  port: ${SERVER_PORT:9083}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+mailpilot:
+  service-prefix: audience          # audience_outbox_event, audience_processed_event
+  events:
+    http:
+      # Audit events go to the audit log and notification requests to the notification centre, both in
+      # platform-service, signed with a shared secret.
+      subscriptions:
+        - name: platform-audit
+          url: ${PLATFORM_EVENTS_URL:http://localhost:9082/internal/events}
+          event-types: [ "audit.*", "notification.*" ]
+          secret: ${EVENTS_SECRET_AUDIENCE:local-dev-audience-events-secret}
+        # D-04: the recipients of a campaign being sent
+        - name: delivery-recipients
+          url: ${DELIVERY_EVENTS_URL:http://localhost:9086/internal/events}
+          event-types: [ "audience.campaign-recipients.resolved.v1" ]
+          secret: ${EVENTS_SECRET_AUDIENCE:local-dev-audience-events-secret}
+      # POST /internal/events: campaign-service asks for a campaign's recipients when it is sent (D-04)
+      receiver:
+        enabled: true
+        secrets:
+          campaign-service: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+  security:
+    # The unsubscribe page of campaign emails needs no sign-in; events are signed by their sender.
+    public-paths: [ "/unsubscribe/**", "/internal/events" ]
+    jwt:
+      issuer: ${JWT_ISSUER:http://localhost:9081}
+      # Local: key made by "java tools/dev-token/DevToken.java --init". Shared envs: set JWT_JWKS_URI.
+      jwks-uri: ${JWT_JWKS_URI:}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../../../.tools/dev-keys/jwt-public.pem}
+  storage:
+    root: ${STORAGE_ROOT:../../../storage}/audience
+    max-file-size: 1GB                # exports can be large; uploads are limited to 50 MB above
+  # Signs the unsubscribe links of campaign emails; delivery-service needs the same value. Set
+  # UNSUBSCRIBE_LINK_SECRET (at least 16 characters) everywhere else; changing it breaks links already sent.
+  unsubscribe:
+    secret: ${UNSUBSCRIBE_LINK_SECRET:local-dev-unsubscribe-link-secret}
+  audience:
+    deleted-kept-for: 30d             # deleted contacts can be restored this long, then are removed for good
+    max-custom-fields: 100
+    import-rows: 1000000              # the most data rows one import may have
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      service: ${spring.application.name}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    com.mailpilot: DEBUG

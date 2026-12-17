@@ -1,0 +1,615 @@
+import {
+  CopyOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EyeOutlined,
+  InboxOutlined,
+  MoreOutlined,
+  RollbackOutlined,
+  SaveOutlined,
+  SendOutlined,
+  SwapOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Dropdown,
+  Flex,
+  Input,
+  Modal,
+  Row,
+  Skeleton,
+  Space,
+  Tooltip,
+  Typography,
+  theme,
+  type MenuProps,
+} from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ApiError } from '@/shared/api/client';
+import { useApiQuery } from '@/shared/api/useApiQuery';
+import { useAuth } from '@/shared/auth/useAuth';
+import { PageHeader } from '@/shared/ui/PageHeader';
+import { ErrorState } from '@/shared/ui/states';
+import { StatusBadge } from '@/shared/ui/StatusBadge';
+import { useToast } from '@/shared/ui/toast';
+import { STARTER_MJML } from '@/features/content/builderBlocks';
+import { renderForContact, testContact } from '@/features/content/personalize';
+import { compileMjml } from '@/features/content/starterDesigns';
+import { PreviewModal, TemplateNameDialog } from '@/features/content/TemplateDialogs';
+import { editorPath, templatesApi } from '@/features/content/templateApi';
+import { SendTestDialog } from '@/features/delivery/SendTestDialog';
+import { TEST_EMAIL_PERM } from '@/features/delivery/providerApi';
+import { CAMPAIGN_PERMS, campaignsApi, type Campaign, type Changes } from './campaignApi';
+import { ChooseDesignDialog, ContentChecks, NoContent, type DesignChoice } from './CampaignContent';
+import {
+  FromForm,
+  FromSummary,
+  Section,
+  SendTimeForm,
+  SendTimeSummary,
+  SubjectForm,
+  SubjectSummary,
+  ToForm,
+  ToSummary,
+  type SectionKey,
+} from './CampaignSections';
+import { checkContent } from './contentChecks';
+import { ScheduledPanel } from './ScheduledPanel';
+import { describeInZone } from './sendTime';
+import { SendingPanel } from './SendingPanel';
+
+/** "2/5 items complete" with one bar per section. */
+function Progress({ done }: { done: number }) {
+  const { token } = theme.useToken();
+  return (
+    <div style={{ padding: '14px 20px' }}>
+      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+        {done}/5 items complete
+      </Typography.Text>
+      <Flex gap={6} style={{ marginTop: 6 }} aria-hidden>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            style={{
+              flex: 1,
+              height: 4,
+              borderRadius: 2,
+              background: i < done ? token.colorSuccess : token.colorFillSecondary,
+            }}
+          />
+        ))}
+      </Flex>
+    </div>
+  );
+}
+
+/** Emails are laid out for about 600 px: shown at that width, scaled down to fit a narrower panel. */
+const EMAIL_WIDTH = 640;
+
+function FittedEmail({ html, title, height }: { html: string; title: string; height: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setScale(Math.min(1, el.clientWidth / EMAIL_WIDTH)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} style={{ width: '100%', height, overflow: 'hidden' }}>
+      <iframe
+        title={title}
+        sandbox=""
+        srcDoc={html}
+        style={{
+          width: EMAIL_WIDTH,
+          height: height / scale,
+          border: 0,
+          background: '#fff',
+          transform: `scale(${scale})`,
+          transformOrigin: '0 0',
+        }}
+      />
+    </div>
+  );
+}
+
+/** How the email looks in an inbox and opened, filled in as for the person looking. */
+function PreviewPanel({
+  c,
+  html,
+  onPreview,
+  onTest,
+  canTest,
+}: {
+  c: Campaign;
+  html: string | null;
+  onPreview: () => void;
+  onTest: () => void;
+  canTest: boolean;
+}) {
+  const { token } = theme.useToken();
+  return (
+    <Card styles={{ body: { padding: 0 } }} style={{ position: 'sticky', top: 16 }}>
+      <Flex justify="center" gap={8} style={{ padding: 12 }}>
+        <Button icon={<EyeOutlined />} disabled={!html} onClick={onPreview}>
+          Preview
+        </Button>
+        {canTest && (
+          <Button icon={<SendOutlined />} disabled={!html} onClick={onTest}>
+            Send a test email
+          </Button>
+        )}
+      </Flex>
+      <div
+        aria-label="In the inbox"
+        style={{
+          margin: '0 16px 12px',
+          padding: '10px 12px',
+          border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadius,
+        }}
+      >
+        <Typography.Text strong ellipsis style={{ display: 'block' }}>
+          {c.fromName ?? 'From name'}
+        </Typography.Text>
+        <Typography.Text ellipsis style={{ display: 'block' }}>
+          {c.subject ?? <Typography.Text type="secondary">No subject yet</Typography.Text>}
+        </Typography.Text>
+        <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 13 }}>
+          {c.previewText ?? ''}
+        </Typography.Text>
+      </div>
+      <div
+        style={{
+          height: 620,
+          background: '#f4f5f7',
+          borderTop: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
+        {html ? (
+          <FittedEmail html={html} title={`Email of ${c.name}`} height={620} />
+        ) : (
+          <Flex align="center" justify="center" style={{ height: '100%', color: '#8c8c8c' }}>
+            The email shows here once you choose a design.
+          </Flex>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** A campaign draft (D-03): To, From, Subject, Send time and Content, with the email beside them. */
+export function CampaignEditorPage() {
+  const { id = '' } = useParams();
+  const { token } = theme.useToken();
+  const { hasPermission, user } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [modal, modalHolder] = Modal.useModal();
+  const loaded = useApiQuery(`campaign:${id}`, (s) => campaignsApi.get(id, s));
+  const [c, setC] = useState<Campaign | null>(null);
+  useEffect(() => {
+    if (loaded.data) setC(loaded.data);
+  }, [loaded.data]);
+  const content = useApiQuery(c?.contentId ? `campaign:content:${c.contentId}` : null, (s) =>
+    templatesApi.get(c!.contentId!, s),
+  );
+  const [open, setOpen] = useState<SectionKey | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [description, setDescription] = useState('');
+  const [previewing, setPreviewing] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [sending, setSending] = useState(false);
+  // a stable callback, so the sending panel's timer is not restarted on every render
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
+  const refresh = useCallback(() => loadedRef.current.reload(), []);
+
+  const html = content.data?.html ?? null;
+  const shown = useMemo(
+    () => (html ? renderForContact(html, testContact(user?.name, user?.email)) : null),
+    [html, user?.name, user?.email],
+  );
+  const checks = useMemo(() => (html !== null ? checkContent(html) : []), [html]);
+
+  if (loaded.error && !loaded.data)
+    return <ErrorState error={loaded.error} onRetry={loaded.reload} />;
+  if (!c) return <Skeleton active />;
+
+  const editable = c.status === 'DRAFT' && !c.archived && hasPermission(CAMPAIGN_PERMS.update);
+  const contentProblem = checks.some((x) => x.level === 'error');
+  const sendBlocked: string | null = !editable
+    ? 'Only drafts you may change can be sent.'
+    : c.done < 5
+      ? `Finish the ${5 - c.done} remaining ${c.done === 4 ? 'section' : 'sections'} first.`
+      : contentProblem
+        ? 'Fix the email first (see Content).'
+        : null;
+  const scheduling = c.sendMode === 'SCHEDULED';
+
+  const confirmSend = () => {
+    const count = c.recipientsEstimate;
+    const when =
+      scheduling && c.scheduledAt && c.timeZone ? describeInZone(c.scheduledAt, c.timeZone) : null;
+    void modal.confirm({
+      title: when ? `Schedule ${c.name}?` : `Send ${c.name} now?`,
+      icon: <SendOutlined />,
+      content: (
+        <Flex vertical gap={4} style={{ marginTop: 8 }}>
+          <Typography.Text>
+            To: {c.recipientsSummary ?? 'your recipients'}
+            {count !== null ? ` (about ${count.toLocaleString()})` : ''}
+          </Typography.Text>
+          <Typography.Text>
+            From: {c.fromName} &lt;{c.fromEmail}&gt;
+          </Typography.Text>
+          <Typography.Text>Subject: {c.subject}</Typography.Text>
+          {when && <Typography.Text strong>When: {when}</Typography.Text>}
+          <Typography.Text type="secondary" style={{ marginTop: 8 }}>
+            {when
+              ? 'It goes out by itself then. Until then you can reschedule it, or unschedule it to change it. Who receives it is worked out when it goes.'
+              : 'Sending cannot be undone. Who receives it is worked out again now: contacts who unsubscribed or are suppressed are left out.'}
+          </Typography.Text>
+        </Flex>
+      ),
+      okText: when ? 'Schedule' : 'Send now',
+      onOk: async () => {
+        setSending(true);
+        try {
+          const r = when
+            ? await campaignsApi.schedule(c.id, c.version)
+            : await campaignsApi.send(c.id, c.version);
+          setC(r.data);
+          toast.success(when ? `${c.name} is scheduled for ${when}.` : `${c.name} is being sent.`);
+        } catch (err) {
+          toast.error(err instanceof ApiError ? err.message : 'The campaign could not be sent.');
+          if (err instanceof ApiError && err.status === 409) loaded.reload();
+        } finally {
+          setSending(false);
+        }
+      },
+    });
+  };
+
+  const save = async (changes: Changes) => {
+    try {
+      const r = await campaignsApi.update(c.id, c.version, changes);
+      setC(r.data);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error('Someone else changed this campaign; showing their version.');
+        loaded.reload();
+      }
+      throw err;
+    }
+  };
+
+  const applyDesign = async (choice: DesignChoice) => {
+    let email;
+    if (choice.kind === 'template') {
+      email = await templatesApi.copyTo(choice.template.id, c.id, c.name);
+    } else {
+      const mjml = choice.kind === 'starter' ? choice.mjml : STARTER_MJML;
+      const html = choice.kind === 'starter' ? choice.html : await compileMjml(STARTER_MJML);
+      email = await templatesApi.createFrom({
+        editor: 'BUILDER',
+        name: c.name,
+        mjml,
+        html,
+        campaignId: c.id,
+      });
+    }
+    const old = c.contentId;
+    await save({ content: { contentId: email.data.template.id } });
+    if (old) await templatesApi.remove(old).catch(() => undefined);
+    setChoosing(false);
+    navigate(editorPath(email.data.template));
+  };
+
+  const act = async (work: () => Promise<unknown>, done: string) => {
+    try {
+      await work();
+      toast.success(done);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'That did not work. Try again.');
+    }
+  };
+
+  const menu: MenuProps['items'] = [
+    ...(hasPermission(CAMPAIGN_PERMS.create)
+      ? [
+          {
+            key: 'duplicate',
+            icon: <CopyOutlined />,
+            label: 'Duplicate',
+            onClick: () =>
+              void act(async () => {
+                const r = await campaignsApi.duplicate(c);
+                navigate(`/campaigns/${r.data.id}`);
+              }, `Copy of ${c.name} created.`),
+          },
+        ]
+      : []),
+    ...(hasPermission(CAMPAIGN_PERMS.update)
+      ? [
+          c.archived
+            ? {
+                key: 'restore',
+                icon: <RollbackOutlined />,
+                label: 'Restore',
+                onClick: () =>
+                  void act(
+                    async () => setC((await campaignsApi.archive(c.id, false)).data),
+                    `${c.name} restored.`,
+                  ),
+              }
+            : {
+                key: 'archive',
+                icon: <InboxOutlined />,
+                label: 'Archive',
+                onClick: () =>
+                  void act(
+                    async () => setC((await campaignsApi.archive(c.id, true)).data),
+                    `${c.name} archived.`,
+                  ),
+              },
+        ]
+      : []),
+    ...(hasPermission(CAMPAIGN_PERMS.delete) && c.status === 'DRAFT'
+      ? [
+          { type: 'divider' as const },
+          {
+            key: 'delete',
+            icon: <DeleteOutlined />,
+            danger: true,
+            label: 'Delete',
+            onClick: () =>
+              void modal.confirm({
+                title: `Delete ${c.name}?`,
+                content: 'The draft and its email are deleted for good.',
+                okText: 'Delete',
+                okButtonProps: { danger: true },
+                onOk: () =>
+                  act(async () => {
+                    await campaignsApi.removeWithEmail(c);
+                    navigate('/campaigns');
+                  }, `${c.name} deleted.`),
+              }),
+          },
+        ]
+      : []),
+  ];
+
+  const section = (
+    key: SectionKey,
+    title: string,
+    question: string,
+    summary: React.ReactNode,
+    form: React.ReactNode,
+  ) => (
+    <Section
+      key={key}
+      title={title}
+      question={question}
+      summary={summary}
+      done={c.checklist[key]}
+      open={open === key}
+      editable={editable}
+      onToggle={() => setOpen(open === key ? null : key)}
+    >
+      {form}
+    </Section>
+  );
+  const close = () => setOpen(null);
+
+  return (
+    <>
+      {modalHolder}
+      <PageHeader
+        breadcrumb={[{ label: 'Campaigns', to: '/campaigns' }, { label: c.name }]}
+        title={c.name}
+        tags={<StatusBadge status={c.archived ? 'ARCHIVED' : c.status} />}
+        subtitle={c.description ?? `Regular email · owned by ${c.ownerName}`}
+        extra={
+          <Space wrap>
+            {editable && (
+              <Button
+                icon={<EditOutlined />}
+                onClick={() => {
+                  setDescription(c.description ?? '');
+                  setRenaming(true);
+                }}
+              >
+                Rename
+              </Button>
+            )}
+            {menu.length > 0 && (
+              <Dropdown trigger={['click']} menu={{ items: menu }}>
+                <Button icon={<MoreOutlined />} aria-label="More actions" />
+              </Dropdown>
+            )}
+            {c.status === 'DRAFT' && (
+              <Tooltip title={sendBlocked}>
+                <Button
+                  type="primary"
+                  icon={<SendOutlined />}
+                  disabled={sendBlocked !== null}
+                  loading={sending}
+                  onClick={confirmSend}
+                >
+                  {c.sendMode === 'SCHEDULED' ? 'Schedule' : 'Send'}
+                </Button>
+              </Tooltip>
+            )}
+          </Space>
+        }
+      />
+      {c.archived && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="This campaign is archived."
+          description="Restore it (More actions) to change it."
+        />
+      )}
+      {c.status === 'SCHEDULED' && (
+        <ScheduledPanel c={c} canChange={hasPermission(CAMPAIGN_PERMS.update)} onChanged={setC} />
+      )}
+      {c.status !== 'DRAFT' && c.status !== 'SCHEDULED' && (
+        <SendingPanel
+          c={c}
+          onTick={refresh}
+          canControl={hasPermission(CAMPAIGN_PERMS.update)}
+          onChanged={setC}
+        />
+      )}
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={14}>
+          <Card styles={{ body: { padding: 0 } }}>
+            <Progress done={c.done} />
+            {section(
+              'to',
+              'To',
+              'Who are you sending this email to?',
+              <ToSummary c={c} />,
+              <ToForm c={c} save={save} close={close} />,
+            )}
+            {section(
+              'from',
+              'From',
+              'Who is sending this email?',
+              <FromSummary c={c} />,
+              <FromForm c={c} save={save} close={close} />,
+            )}
+            {section(
+              'subject',
+              'Subject',
+              "What's the subject line for this email?",
+              <SubjectSummary c={c} />,
+              <SubjectForm c={c} save={save} close={close} />,
+            )}
+            {section(
+              'sendTime',
+              'Send time',
+              'When should this email go out?',
+              <SendTimeSummary c={c} />,
+              <SendTimeForm c={c} save={save} close={close} />,
+            )}
+            <Section
+              title="Content"
+              question="Design the email."
+              summary={null}
+              done={c.checklist.content && !contentProblem}
+              problem={c.checklist.content && contentProblem}
+              open
+              editable={false}
+              onToggle={() => undefined}
+            >
+              {c.contentId ? (
+                <Flex vertical gap={12}>
+                  {content.isLoading ? (
+                    <Skeleton active paragraph={{ rows: 2 }} />
+                  ) : (
+                    <ContentChecks checks={checks} />
+                  )}
+                  {editable && content.data && (
+                    <Space wrap>
+                      <Button
+                        type="primary"
+                        icon={<EditOutlined />}
+                        onClick={() => navigate(editorPath(content.data!.template))}
+                      >
+                        Edit design
+                      </Button>
+                      <Button icon={<SwapOutlined />} onClick={() => setChoosing(true)}>
+                        Replace design
+                      </Button>
+                      {hasPermission('design.template.create') && (
+                        <Button
+                          icon={<SaveOutlined />}
+                          onClick={() =>
+                            void act(
+                              () => templatesApi.copyTo(c.contentId!, null, c.name),
+                              `Saved to Templates as ${c.name}.`,
+                            )
+                          }
+                        >
+                          Save as template
+                        </Button>
+                      )}
+                    </Space>
+                  )}
+                </Flex>
+              ) : (
+                <NoContent editable={editable} onChoose={() => setChoosing(true)} />
+              )}
+            </Section>
+          </Card>
+          <Typography.Paragraph
+            type="secondary"
+            style={{ marginTop: 12, fontSize: 13, color: token.colorTextTertiary }}
+          >
+            Changes are saved per section. Sending and scheduling come with the next steps.
+          </Typography.Paragraph>
+        </Col>
+        <Col xs={24} lg={10}>
+          <PreviewPanel
+            c={c}
+            html={shown}
+            canTest={hasPermission(TEST_EMAIL_PERM)}
+            onPreview={() => setPreviewing(true)}
+            onTest={() => setTesting(true)}
+          />
+        </Col>
+      </Row>
+      {choosing && <ChooseDesignDialog onChoose={applyDesign} onClose={() => setChoosing(false)} />}
+      {renaming && (
+        <TemplateNameDialog
+          title="Rename campaign"
+          okText="Save"
+          label="Campaign name"
+          initial={c.name}
+          onClose={() => setRenaming(false)}
+          onSubmit={async (name) => {
+            await save({ setup: { name, description: description.trim() || null } });
+            setRenaming(false);
+          }}
+        >
+          <label
+            htmlFor="campaign-description"
+            style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}
+          >
+            Internal description
+          </label>
+          <Input.TextArea
+            id="campaign-description"
+            rows={3}
+            maxLength={1000}
+            value={description}
+            placeholder="Only your team sees this."
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </TemplateNameDialog>
+      )}
+      {previewing && html && (
+        <PreviewModal html={html} name={c.name} personalize onClose={() => setPreviewing(false)} />
+      )}
+      {testing && shown && (
+        <SendTestDialog
+          subject={c.subject ?? c.name}
+          senderId={c.senderId}
+          html={() => shown}
+          onClose={() => setTesting(false)}
+        />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,537 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setSession } from '@/shared/auth/session';
+import { mockApi, ok, renderRoutes } from '@/test/render';
+import { desktopScreen } from '@/test/screen';
+import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
+import type { TemplateSummary } from '@/features/content/templateApi';
+import { EMPTY_SELECTION } from '@/features/audience/recipientApi';
+import type { Campaign } from './campaignApi';
+
+vi.mock('mjml-browser', () => ({
+  default: (mjml: string) => ({ html: `<p>Compiled ${mjml.length}</p>`, errors: [] }),
+}));
+
+const { CampaignsPage } = await import('./CampaignsPage');
+const { CampaignEditorPage } = await import('./CampaignEditorPage');
+
+const BASE = '/api/v1/campaigns';
+const TEMPLATES = '/api/v1/content/templates';
+const ALL = {
+  ...ADMIN_CLAIMS,
+  perms: [
+    'campaign.campaign.view',
+    'campaign.campaign.create',
+    'campaign.campaign.update',
+    'campaign.campaign.delete',
+    'design.template.view',
+    'design.template.create',
+    'design.template.update',
+    'design.template.delete',
+  ],
+};
+const DRAFT: Campaign = {
+  id: 'c1',
+  name: 'Winter sale',
+  description: null,
+  type: 'REGULAR',
+  status: 'DRAFT',
+  archived: false,
+  recipients: { ...EMPTY_SELECTION, lists: ['l1'] },
+  recipientsEstimate: 120,
+  recipientsSummary: '1 list',
+  senderId: null,
+  fromName: null,
+  fromEmail: null,
+  replyTo: null,
+  subject: null,
+  previewText: null,
+  sendMode: 'NOW',
+  scheduledAt: null,
+  timeZone: null,
+  contentId: null,
+  ownerId: 'u1',
+  ownerName: 'Mia Manager',
+  updatedByName: 'Mia Manager',
+  createdAt: '2026-12-16T09:00:00Z',
+  updatedAt: '2026-12-16T10:00:00Z',
+  checklist: { to: true, from: false, subject: false, sendTime: true, content: false },
+  done: 2,
+  version: 3,
+  sending: null,
+};
+const EMAIL: TemplateSummary = {
+  id: 'e1',
+  name: 'Winter sale',
+  editor: 'BUILDER',
+  htmlBytes: 100,
+  ownerId: 'u1',
+  ownerName: 'Mia Manager',
+  updatedByName: 'Mia Manager',
+  createdAt: '2026-12-16T09:00:00Z',
+  updatedAt: '2026-12-16T10:00:00Z',
+  version: 0,
+  categoryId: null,
+  categoryName: null,
+  shared: true,
+  favorite: false,
+  campaignId: 'c1',
+};
+
+beforeEach(() => {
+  desktopScreen();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  setSession(null);
+});
+
+async function dialogTitled(title: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const d = screen.getAllByRole('dialog').find((el) => within(el).queryAllByText(title).length);
+    if (!d) throw new Error(`No dialog titled ${title}`);
+    return d;
+  });
+}
+
+describe('campaigns list', () => {
+  it('lists campaigns, shows the draft to finish and creates a campaign', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${BASE}`]: () =>
+        ok(
+          [
+            DRAFT,
+            {
+              ...DRAFT,
+              id: 'c2',
+              name: 'Autumn news',
+              archived: true,
+              done: 5,
+              subject: 'Fresh news',
+              recipientsSummary: null,
+              recipientsEstimate: null,
+            },
+          ],
+          { page: 0, size: 25, totalElements: 2, totalPages: 1 },
+        ),
+      [`POST ${BASE}`]: () => ({ status: 201, body: { data: { ...DRAFT, id: 'c9' } } }),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/campaigns', element: <CampaignsPage /> },
+        { path: '/campaigns/:id', element: <p>Editor</p> },
+      ],
+      '/campaigns',
+    );
+
+    expect(await screen.findByRole('link', { name: 'Winter sale' })).toHaveAttribute(
+      'href',
+      '/campaigns/c1',
+    );
+    expect(screen.getByText('Finish your draft email')).toBeInTheDocument();
+    expect(screen.getByText(/3 steps left for “Winter sale”/)).toBeInTheDocument();
+    expect(screen.getByText('1 list')).toBeInTheDocument();
+    expect(screen.getByText('120 recipients')).toBeInTheDocument();
+    expect(screen.getByText('Subject: Fresh news')).toBeInTheDocument();
+    expect(screen.getByText('Archived')).toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Filter by status' }));
+    const option = await waitFor(() => {
+      const el = [...document.querySelectorAll('.ant-select-item-option[title="Sent"]')].at(-1);
+      if (!el) throw new Error('no option');
+      return el as HTMLElement;
+    });
+    fireEvent.click(option);
+    await waitFor(() =>
+      expect(requests.some((r) => r.url.searchParams.get('filter') === 'status:eq:SENT')).toBe(
+        true,
+      ),
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Create campaign/ })[0]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/campaigns/c9'));
+    expect((requests.find((r) => r.method === 'POST')?.body as { name: string }).name).toMatch(
+      /^Email campaign · /,
+    );
+  });
+
+  it('duplicates a campaign with its own copy of the email', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${BASE}`]: () =>
+        ok([{ ...DRAFT, contentId: 'e1' }], { page: 0, size: 25, totalElements: 1, totalPages: 1 }),
+      [`GET ${TEMPLATES}/e1/html`]: () => ok({ html: '<p>Hi</p>' }),
+      [`POST ${BASE}/c1/copy`]: () => ({
+        status: 201,
+        body: { data: { ...DRAFT, id: 'c2', name: 'Copy of Winter sale', version: 0 } },
+      }),
+      [`POST ${TEMPLATES}/e1/copy`]: () => ({
+        status: 201,
+        body: {
+          data: {
+            template: { ...EMAIL, id: 'e2', campaignId: 'c2' },
+            project: null,
+            mjml: null,
+            html: '',
+          },
+        },
+      }),
+      [`PUT ${BASE}/c2`]: () => ok({ ...DRAFT, id: 'c2', contentId: 'e2' }),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/campaigns', element: <CampaignsPage /> },
+        { path: '/campaigns/:id', element: <p>Editor</p> },
+      ],
+      '/campaigns',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Winter sale' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Duplicate/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/campaigns/c2'));
+    expect(requests.find((r) => r.url.pathname === `${TEMPLATES}/e1/copy`)?.body).toEqual({
+      campaignId: 'c2',
+      name: 'Copy of Winter sale',
+    });
+    expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({
+      version: 0,
+      content: { contentId: 'e2' },
+    });
+  });
+});
+
+describe('campaign editor', () => {
+  it('shows the five sections and saves the subject', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(DRAFT),
+      [`PUT ${BASE}/c1`]: (r) => {
+        const body = r.body as { subject: { subject: string; previewText: string } };
+        return ok({
+          ...DRAFT,
+          subject: body.subject.subject,
+          previewText: body.subject.previewText,
+          checklist: { ...DRAFT.checklist, subject: true },
+          done: 3,
+          version: 4,
+        });
+      },
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+
+    expect(await screen.findByText('2/5 items complete')).toBeInTheDocument();
+    for (const title of ['To', 'From', 'Subject', 'Send time', 'Content']) {
+      expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
+    }
+    expect(screen.getByText('Send now')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /(^|\s)Send$/ })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Subject' }));
+    fireEvent.change(screen.getByLabelText('Subject line'), {
+      target: { value: 'Winter is here' },
+    });
+    fireEvent.change(screen.getByLabelText('Preview text'), { target: { value: '25% off' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('3/5 items complete')).toBeInTheDocument();
+    expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({
+      version: 3,
+      subject: { subject: 'Winter is here', previewText: '25% off' },
+    });
+    // the inbox preview shows it
+    expect(
+      within(screen.getByLabelText('In the inbox')).getByText('Winter is here'),
+    ).toBeInTheDocument();
+  });
+
+  it('gives the campaign its own copy of a starter design and opens the builder', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(DRAFT),
+      [`GET ${TEMPLATES}`]: () => ok([], { page: 0, size: 24, totalElements: 0, totalPages: 0 }),
+      [`POST ${TEMPLATES}`]: () => ({
+        status: 201,
+        body: { data: { template: EMAIL, project: null, mjml: '<mjml/>', html: '<p>x</p>' } },
+      }),
+      [`PUT ${BASE}/c1`]: () => ok({ ...DRAFT, contentId: 'e1', version: 4 }),
+      [`GET ${TEMPLATES}/e1`]: () =>
+        ok({ template: EMAIL, project: null, mjml: null, html: '<p>x</p>' }),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/campaigns/:id', element: <CampaignEditorPage /> },
+        { path: '/builder/:id', element: <p>Builder</p> },
+      ],
+      '/campaigns/c1',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Choose a design/ }));
+    const dialog = await dialogTitled('Choose a design');
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Starter designs' }));
+    const use = await within(dialog).findByRole('button', { name: 'Use Newsletter' });
+    await waitFor(() => expect(use).toBeEnabled());
+    fireEvent.click(use);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/builder/e1'));
+    const created = requests.find((r) => r.method === 'POST')?.body as Record<string, string>;
+    expect(created.campaignId).toBe('c1');
+    expect(created.editor).toBe('BUILDER');
+    expect(created.name).toBe('Winter sale');
+    expect(created.html).toMatch(/^<p>Compiled \d+<\/p>$/);
+    expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({
+      version: 3,
+      content: { contentId: 'e1' },
+    });
+  });
+
+  it('checks the email and keeps archived campaigns read-only', async () => {
+    signIn(ALL);
+    mockApi({
+      [`GET ${BASE}/c1`]: () => ok({ ...DRAFT, contentId: 'e1', archived: true }),
+      [`GET ${TEMPLATES}/e1`]: () =>
+        ok({
+          template: EMAIL,
+          project: null,
+          mjml: null,
+          html: '<p>Hello {{first_name | "there"}}</p>',
+        }),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    expect(await screen.findByText('This campaign is archived.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Add an unsubscribe link (the Footer block has one).'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Subject' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit design/ })).not.toBeInTheDocument();
+    // the preview is filled in as for the person looking
+    const frame = await screen.findByTitle('Email of Winter sale');
+    expect(frame.getAttribute('srcdoc')).toContain('Hello Super');
+  });
+});
+
+describe('sending', () => {
+  const READY: Campaign = {
+    ...DRAFT,
+    senderId: 's1',
+    fromName: 'Shop',
+    fromEmail: 'news@shop.example',
+    subject: 'Winter is here',
+    contentId: 'e1',
+    checklist: { to: true, from: true, subject: true, sendTime: true, content: true },
+    done: 5,
+  };
+  const HTML = '<p>Hi</p><a href="{{unsubscribe_url}}">Unsubscribe</a>';
+
+  it('sends a finished draft after confirming, then shows the sending panel', async () => {
+    signIn(ALL);
+    let current: Campaign = READY;
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(current),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+      [`POST ${BASE}/c1/send`]: () => {
+        current = {
+          ...READY,
+          status: 'PROCESSING',
+          version: 4,
+          sending: {
+            requestedAt: '2026-12-16T11:00:00Z',
+            startedAt: null,
+            finishedAt: null,
+            total: null,
+            sent: null,
+            failed: null,
+            failureReason: null,
+          },
+        };
+        return ok(current);
+      },
+      ['GET /api/v1/delivery/campaigns/c1/send']: () => ({
+        status: 404,
+        body: { error: { code: 'SEND_NOT_FOUND', message: 'Send not found' } },
+      }),
+      ['GET /api/v1/delivery/campaigns/c1/messages']: () =>
+        ok([], { page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    const send = await screen.findByRole('button', { name: /(^|\s)Send$/ });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    const confirm = await dialogTitled('Send Winter sale now?');
+    expect(within(confirm).getByText('Subject: Winter is here')).toBeInTheDocument();
+    expect(within(confirm).getByText(/about 120/)).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Send now' }));
+    expect(await screen.findByText('Getting ready')).toBeInTheDocument();
+    expect(requests.find((r) => r.url.pathname === `${BASE}/c1/send`)?.body).toEqual({
+      version: 3,
+    });
+    expect(screen.queryByRole('button', { name: /(^|\s)Send$/ })).not.toBeInTheDocument();
+  });
+
+  it('schedules a finished draft, then unschedules it', async () => {
+    signIn(ALL);
+    const timed: Campaign = {
+      ...READY,
+      sendMode: 'SCHEDULED',
+      scheduledAt: '2026-12-24T04:00:00Z',
+      timeZone: 'Asia/Kolkata',
+    };
+    let current: Campaign = timed;
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(current),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+      [`POST ${BASE}/c1/schedule`]: () => {
+        current = { ...timed, status: 'SCHEDULED', version: 4 };
+        return ok(current);
+      },
+      [`DELETE ${BASE}/c1/schedule`]: () => {
+        current = { ...timed, status: 'DRAFT', version: 5 };
+        return ok(current);
+      },
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    const schedule = await screen.findByRole('button', { name: /Schedule$/ });
+    await waitFor(() => expect(schedule).toBeEnabled());
+    fireEvent.click(schedule);
+    const confirm = await dialogTitled('Schedule Winter sale?');
+    expect(within(confirm).getByText(/When: .*Asia\/Kolkata/)).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Schedule' }));
+    expect(await screen.findByText(/^Scheduled for .*Asia\/Kolkata/)).toBeInTheDocument();
+    expect(requests.find((r) => r.url.pathname === `${BASE}/c1/schedule`)?.body).toEqual({
+      version: 3,
+    });
+    // a scheduled campaign is not changed: unschedule first
+    expect(screen.queryByRole('button', { name: 'Edit Subject' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Unschedule/ }));
+    await waitFor(() =>
+      expect(requests.find((r) => r.method === 'DELETE')?.url.searchParams.get('version')).toBe(
+        '4',
+      ),
+    );
+    expect(await screen.findByRole('button', { name: 'Edit Subject' })).toBeInTheDocument();
+  });
+
+  it('pauses, resumes and cancels a send', async () => {
+    signIn(ALL);
+    const going: Campaign = {
+      ...READY,
+      status: 'SENDING',
+      sending: {
+        requestedAt: '2026-12-16T11:00:00Z',
+        startedAt: '2026-12-16T11:00:05Z',
+        finishedAt: null,
+        total: 10,
+        sent: 4,
+        failed: 0,
+        failureReason: null,
+      },
+    };
+    let current: Campaign = going;
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(current),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+      ['GET /api/v1/delivery/campaigns/c1/send']: () => ({
+        status: 404,
+        body: { error: { code: 'X', message: 'x' } },
+      }),
+      ['GET /api/v1/delivery/campaigns/c1/messages']: () =>
+        ok([], { page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+      [`POST ${BASE}/c1/pause`]: () => {
+        current = { ...going, status: 'PAUSED' };
+        return ok(current);
+      },
+      [`POST ${BASE}/c1/resume`]: () => {
+        current = going;
+        return ok(current);
+      },
+      [`POST ${BASE}/c1/cancel`]: () => {
+        current = { ...going, status: 'CANCELLED' };
+        return ok(current);
+      },
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    fireEvent.click(await screen.findByRole('button', { name: /Pause/ }));
+    expect(await screen.findByText('Sending is paused')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    expect(await screen.findByRole('button', { name: /Pause/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Cancel sending/ }));
+    const confirm = await dialogTitled('Cancel sending Winter sale?');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel sending' }));
+    await waitFor(() =>
+      expect(requests.some((r) => r.url.pathname === `${BASE}/c1/cancel`)).toBe(true),
+    );
+    expect((await screen.findAllByText('Cancelled')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Pause/ })).not.toBeInTheDocument();
+  });
+
+  it('shows how a sent campaign went, with its sending log', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () =>
+        ok({
+          ...READY,
+          status: 'SENT',
+          sending: {
+            requestedAt: '2026-12-16T11:00:00Z',
+            startedAt: '2026-12-16T11:00:05Z',
+            finishedAt: '2026-12-16T11:01:00Z',
+            total: 3,
+            sent: 2,
+            failed: 1,
+            failureReason: null,
+          },
+        }),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+      ['GET /api/v1/delivery/campaigns/c1/send']: () =>
+        ok({
+          sendId: 'x',
+          campaignId: 'c1',
+          status: 'SENT',
+          fromEmail: 'news@shop.example',
+          fromName: 'Shop',
+          providerName: 'Office SMTP',
+          total: 3,
+          queued: 0,
+          sent: 2,
+          deferred: 0,
+          failed: 0,
+          bounced: 1,
+          createdAt: '2026-12-16T11:00:00Z',
+          startedAt: '2026-12-16T11:00:05Z',
+          finishedAt: '2026-12-16T11:01:00Z',
+          failureReason: null,
+        }),
+      ['GET /api/v1/delivery/campaigns/c1/messages']: () =>
+        ok(
+          [
+            {
+              id: 'm1',
+              email: 'ghost@example.com',
+              status: 'BOUNCED',
+              attempts: 1,
+              sentAt: null,
+              nextAttemptAt: null,
+              lastError: '550 No such user here',
+              reply: null,
+              updatedAt: '2026-12-16T11:00:06Z',
+            },
+          ],
+          { page: 0, size: 20, totalElements: 1, totalPages: 1 },
+        ),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    expect(await screen.findByText('3 of 3 handled', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/through Office SMTP/)).toBeInTheDocument();
+    expect(await screen.findByText('ghost@example.com')).toBeInTheDocument();
+    expect(screen.getByText('550 No such user here')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /(^|\s)Send$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Bounced', { selector: '.ant-segmented-item-label' }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url.pathname.endsWith('/messages') && r.url.searchParams.get('status') === 'BOUNCED',
+        ),
+      ).toBe(true),
+    );
+  });
+});

@@ -1,0 +1,87 @@
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000      # ms; unreachable service → 503 quickly
+            response-timeout: 30s      # slow service → 504
+
+server:
+  port: ${SERVER_PORT:9080}
+  shutdown: graceful
+
+mailpilot:
+  gateway:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+    # Identity headers come only from validated tokens (TokenIdentityFilter); client values are stripped.
+    trust-client-identity-headers: false
+    jwt:
+      issuer: ${JWT_ISSUER:http://localhost:9081}
+      # Local: key made by "java tools/dev-token/DevToken.java --init". Shared envs: set JWT_JWKS_URI.
+      jwks-uri: ${JWT_JWKS_URI:}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../../.tools/dev-keys/jwt-public.pem}
+    public-paths:
+      # forgot / reset password and invitation acceptance: reached without a token (identity-service)
+      - /api/v1/identity/public/**
+      # unsubscribe, preference centre, tracking and signup forms: reached from emails and websites
+      - /api/v1/public/**
+      # images in emails (signed links, content-service); outside /api, so not rate limited per address:
+      # email programs load them through shared image proxies
+      - /media/**
+    rate-limit:
+      enabled: true
+      requests-per-window: ${RATE_LIMIT_REQUESTS:300}
+      window: ${RATE_LIMIT_WINDOW:60s}
+      # anonymous pages get a stricter limit per address on top
+      strict-paths: /api/v1/identity/public/,/api/v1/public/
+      strict-requests-per-window: ${PUBLIC_RATE_LIMIT_REQUESTS:60}
+    # One entry per service. Each build step adds the route of the service it creates.
+    routes:
+      identity:
+        path-prefix: /api/v1/identity
+        uri: ${IDENTITY_SERVICE_URL:http://localhost:9081}
+      platform:
+        path-prefix: /api/v1/platform
+        uri: ${PLATFORM_SERVICE_URL:http://localhost:9082}
+      audience:
+        path-prefix: /api/v1/audience
+        uri: ${AUDIENCE_SERVICE_URL:http://localhost:9083}
+      content:
+        path-prefix: /api/v1/content
+        uri: ${CONTENT_SERVICE_URL:http://localhost:9084}
+      content-media:
+        path-prefix: /media
+        uri: ${CONTENT_SERVICE_URL:http://localhost:9084}
+      # the unsubscribe page of campaign emails (audience-service), reached without signing in
+      audience-unsubscribe:
+        path-prefix: /unsubscribe
+        uri: ${AUDIENCE_SERVICE_URL:http://localhost:9083}
+      campaign:
+        path-prefix: /api/v1/campaigns
+        uri: ${CAMPAIGN_SERVICE_URL:http://localhost:9085}
+      delivery:
+        path-prefix: /api/v1/delivery
+        uri: ${DELIVERY_SERVICE_URL:http://localhost:9086}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      service: ${spring.application.name}
+
+logging:
+  level:
+    root: INFO
+    com.mailpilot: DEBUG
+    mailpilot.gateway.access: INFO

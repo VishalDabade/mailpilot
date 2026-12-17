@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: campaign-service
+  threads:
+    virtual:
+      enabled: true
+
+  # One database for all of MailPilot; this service owns only its own tables (docs/database.md).
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mailpilot}
+    username: ${DB_USER:mailpilot}
+    password: ${DB_PASSWORD:mailpilot_local}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # schema is owned by Flyway, never by Hibernate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/campaign
+    table: flyway_history_campaign    # each service keeps its own history in the shared schema
+    baseline-on-migrate: true        # the schema is not empty when other services migrated first
+    baseline-version: 0
+
+server:
+  port: ${SERVER_PORT:9085}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+mailpilot:
+  service-prefix: campaign          # campaign_outbox_event, campaign_processed_event
+  events:
+    http:
+      # Audit events go to the audit log in platform-service, signed with a shared secret.
+      subscriptions:
+        - name: platform-audit
+          url: ${PLATFORM_EVENTS_URL:http://localhost:9082/internal/events}
+          event-types: [ "audit.*", "notification.*" ]
+          secret: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+        # D-04: Send asks audience (recipients), content (the email) and delivery (sending)
+        - name: audience-recipients
+          url: ${AUDIENCE_EVENTS_URL:http://localhost:9083/internal/events}
+          event-types: [ "campaign.campaign.send-requested.v1" ]
+          secret: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+        - name: content-email
+          url: ${CONTENT_EVENTS_URL:http://localhost:9084/internal/events}
+          event-types: [ "campaign.campaign.send-requested.v1" ]
+          secret: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+        - name: delivery-send
+          url: ${DELIVERY_EVENTS_URL:http://localhost:9086/internal/events}
+          event-types: [ "campaign.campaign.send-requested.v1", "campaign.campaign.send-control.v1" ]
+          secret: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+      # POST /internal/events: delivery-service reports how sends go (D-04). Never routed by the gateway.
+      receiver:
+        enabled: true
+        secrets:
+          delivery-service: ${EVENTS_SECRET_DELIVERY:local-dev-delivery-events-secret}
+  security:
+    public-paths: [ "/internal/events" ]   # signed by the sender instead of a user token
+    jwt:
+      issuer: ${JWT_ISSUER:http://localhost:9081}
+      # Local: key made by "java tools/dev-token/DevToken.java --init". Shared envs: set JWT_JWKS_URI.
+      jwks-uri: ${JWT_JWKS_URI:}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../../../.tools/dev-keys/jwt-public.pem}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      service: ${spring.application.name}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    com.mailpilot: DEBUG

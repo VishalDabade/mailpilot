@@ -1,0 +1,2 @@
+com.mailpilot.common.events.autoconfigure.MailPilotEventsAutoConfiguration
+com.mailpilot.common.events.autoconfigure.MailPilotHttpEventsAutoConfiguration

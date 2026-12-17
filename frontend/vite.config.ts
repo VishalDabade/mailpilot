@@ -1,0 +1,42 @@
+/// <reference types="vitest/config" />
+import { fileURLToPath, URL } from 'node:url';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    port: 5173,
+    proxy: {
+      // All API calls go through the gateway, exactly as in production.
+      // MAILPILOT_GATEWAY: another address when port 9080 is taken on this machine.
+      '/api': {
+        target: process.env.MAILPILOT_GATEWAY ?? 'http://localhost:9080',
+        changeOrigin: true,
+      },
+      // Media library images: signed public links (/media/{uuid}/...), served by the gateway like in
+      // production. Only those: /media and /media/deleted are the app's own pages.
+      // The unsubscribe page of campaign emails (audience-service), through the gateway.
+      '/unsubscribe/': {
+        target: process.env.MAILPILOT_GATEWAY ?? 'http://localhost:9080',
+        changeOrigin: true,
+      },
+      '^/media/[0-9a-fA-F-]{36}/': {
+        target: process.env.MAILPILOT_GATEWAY ?? 'http://localhost:9080',
+        changeOrigin: true,
+      },
+    },
+  },
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    // Ant Design renders a lot in jsdom; screen tests need more than the 5 s default.
+    testTimeout: 20_000,
+  },
+});

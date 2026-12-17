@@ -1,0 +1,102 @@
+spring:
+  application:
+    name: content-service
+  threads:
+    virtual:
+      enabled: true
+
+  # One database for all of MailPilot; this service owns only its own tables (docs/database.md).
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mailpilot}
+    username: ${DB_USER:mailpilot}
+    password: ${DB_PASSWORD:mailpilot_local}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # schema is owned by Flyway, never by Hibernate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 11MB          # one image; the service refuses more than 10 MB per file with a clear message
+      max-request-size: 221MB      # up to 20 images at once
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/content
+    table: flyway_history_content    # each service keeps its own history in the shared schema
+    baseline-on-migrate: true        # the schema is not empty when other services migrated first
+    baseline-version: 0
+
+server:
+  port: ${SERVER_PORT:9084}
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+mailpilot:
+  service-prefix: content           # content_outbox_event, content_processed_event
+  events:
+    http:
+      # Audit events go to the audit log in platform-service, signed with a shared secret.
+      subscriptions:
+        - name: platform-audit
+          url: ${PLATFORM_EVENTS_URL:http://localhost:9082/internal/events}
+          event-types: [ "audit.*", "notification.*" ]
+          secret: ${EVENTS_SECRET_CONTENT:local-dev-content-events-secret}
+        # D-04: the email of a campaign being sent
+        - name: delivery-email
+          url: ${DELIVERY_EVENTS_URL:http://localhost:9086/internal/events}
+          event-types: [ "content.campaign-email.ready.v1" ]
+          secret: ${EVENTS_SECRET_CONTENT:local-dev-content-events-secret}
+      # POST /internal/events: campaign-service asks for a campaign's email when it is sent (D-04)
+      receiver:
+        enabled: true
+        secrets:
+          campaign-service: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+  security:
+    # Images in emails: anyone with a signed link may load them, without signing in. Events are signed.
+    public-paths: [ "/media/**", "/internal/events" ]
+    jwt:
+      issuer: ${JWT_ISSUER:http://localhost:9081}
+      # Local: key made by "java tools/dev-token/DevToken.java --init". Shared envs: set JWT_JWKS_URI.
+      jwks-uri: ${JWT_JWKS_URI:}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../../../.tools/dev-keys/jwt-public.pem}
+  storage:
+    root: ${STORAGE_ROOT:../../../storage}/content
+    max-file-size: 11MB
+  content:
+    media:
+      # Links to images start here: the address emails load them from (the gateway serves /media/**).
+      public-url: ${MEDIA_PUBLIC_URL:${APP_URL:http://localhost:5173}}
+      # Signs image links so they cannot be guessed or changed. Set MEDIA_LINK_SECRET everywhere else;
+      # changing it breaks the images of emails already sent.
+      link-secret: ${MEDIA_LINK_SECRET:local-dev-media-link-secret}
+      deleted-kept-for: 30d          # deleted images still load (and can be restored) this long
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      service: ${spring.application.name}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    com.mailpilot: DEBUG

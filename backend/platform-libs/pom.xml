@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.mailpilot</groupId>
+        <artifactId>mailpilot-backend</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>platform-libs</artifactId>
+    <packaging>pom</packaging>
+    <name>MailPilot :: platform-libs</name>
+    <description>Shared libraries used by every MailPilot service</description>
+
+    <modules>
+        <module>common-web</module>
+        <module>common-test</module>
+        <module>common-events</module>
+        <module>common-audit</module>
+        <module>common-security</module>
+        <module>common-storage</module>
+        <module>common-crypto</module>
+    </modules>
+</project>

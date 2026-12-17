@@ -1,0 +1,134 @@
+spring:
+  application:
+    name: identity-service
+  threads:
+    virtual:
+      enabled: true
+
+  # One database for all of MailPilot; this service owns only its own tables (docs/database.md).
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mailpilot}
+    username: ${DB_USER:mailpilot}
+    password: ${DB_PASSWORD:mailpilot_local}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # schema is owned by Flyway, never by Hibernate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/identity
+    table: flyway_history_identity   # each service keeps its own history in the shared schema
+    baseline-on-migrate: true        # the schema is not empty when other services migrated first
+    baseline-version: 0
+  # Sign-in sessions in PostgreSQL (V6__sessions.sql): every instance sees them, people can end them
+  session:
+    timeout: 8h                    # idle limit; mailpilot.identity.session-max-age is the absolute one
+    jdbc:
+      table-name: identity_session
+      initialize-schema: never
+
+server:
+  port: ${SERVER_PORT:9081}
+  shutdown: graceful
+  forward-headers-strategy: framework   # real client address behind the gateway or a load balancer
+  servlet:
+    session:
+      cookie:
+        name: MAILPILOT_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}   # true wherever MailPilot runs on https
+
+mailpilot:
+  service-prefix: identity          # identity_outbox_event, identity_processed_event
+  events:
+    http:
+      # Audit events go to the audit log (F-05) and notification requests to the notification centre
+      # (F-06), both in platform-service, signed with a shared secret.
+      subscriptions:
+        - name: platform-audit
+          url: ${PLATFORM_EVENTS_URL:http://localhost:9082/internal/events}
+          event-types: [ "audit.*", "notification.*" ]
+          secret: ${EVENTS_SECRET_IDENTITY:local-dev-identity-events-secret}
+      # POST /internal/events: the company's email settings from platform-service (Company Settings).
+      receiver:
+        enabled: true
+        secrets:
+          platform-service: ${EVENTS_SECRET_PLATFORM:local-dev-platform-events-secret}
+  security:
+    public-paths: [ "/internal/events" ]   # signed by the sender instead of a user token
+  crypto:
+    # Reads the company's SMTP password: the same key as platform-service. The local default is for
+    # development only: set MASTER_KEY (base64 of 32 random bytes) everywhere else and keep it.
+    master-keys:
+      k1: ${MASTER_KEY:yRuBsVAA3arzT+IcnvLzCpK2M8VdIoV5VtqCCR5KI5M=}
+    active-master-key: k1
+  identity:
+    issuer: ${JWT_ISSUER:http://localhost:9081}
+    signing-key:
+      # Local: the key made by "java tools/dev-token/DevToken.java --init". Shared envs: mounted secrets.
+      private-key-location: ${JWT_PRIVATE_KEY_LOCATION:file:../../../.tools/dev-keys/jwt-private.pem}
+      public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../../../.tools/dev-keys/jwt-public.pem}
+    clients:
+      - client-id: mailpilot-web
+        name: MailPilot web app
+        redirect-uris:
+          - ${APP_URL:http://localhost:5173}/auth/callback
+          - ${APP_URL:http://localhost:5173}/silent-callback.html
+        post-logout-redirect-uris:
+          - ${APP_URL:http://localhost:5173}/
+    allowed-origins: ${APP_URL:http://localhost:5173}
+    bootstrap:
+      enabled: ${BOOTSTRAP_ENABLED:true}
+      admin:
+        email: ${BOOTSTRAP_ADMIN_EMAIL:admin@mailpilot.local}
+        name: ${BOOTSTRAP_ADMIN_NAME:MailPilot Admin}
+        # Must be changed at the first sign-in. Shared environments: set it, never keep this default.
+        password: ${BOOTSTRAP_ADMIN_PASSWORD:Change-me-now-2026}
+    invitations:
+      accept-url: ${IDENTITY_URL:http://localhost:9081}/invite
+      app-url: ${APP_URL:http://localhost:5173}/
+    password-reset:
+      reset-url: ${IDENTITY_URL:http://localhost:9081}/reset-password
+    mail:
+      host: ${SMTP_HOST:localhost}          # Mailpit locally (docker-compose); web inbox on :8025
+      port: ${SMTP_PORT:1025}
+      security: ${SMTP_SECURITY:NONE}       # NONE, STARTTLS or TLS
+      username: ${SMTP_USERNAME:}
+      password: ${SMTP_PASSWORD:}
+      from: ${MAIL_FROM:no-reply@mailpilot.local}
+      log-links: ${LOG_ACCOUNT_LINKS:true}  # local development only: links also in the log
+  # identity-service validates tokens with its own signing key (AuthorizationServerConfig.jwtDecoder)
+  storage:
+    root: ${STORAGE_ROOT:../../../storage}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      service: ${spring.application.name}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    com.mailpilot: DEBUG

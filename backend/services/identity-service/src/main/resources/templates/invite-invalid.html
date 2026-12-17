@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Link not valid')}"></head>
+<body>
+<a th:replace="~{fragments :: brand}"></a>
+<main>
+  <h1>This link can no longer be used</h1>
+  <p class="muted lead">
+    Invitation links work once and expire after a few days. If you already set your password,
+    sign in. Otherwise ask your administrator to send a new invitation.
+  </p>
+  <a class="button" th:href="${appUrl}" href="/">Go to sign in</a>
+</main>
+<footer th:replace="~{fragments :: footer}"></footer>
+</body>
+</html>

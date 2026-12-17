@@ -1,0 +1,6 @@
+# Production: identity headers from clients are never trusted, and keys come from identity-service.
+mailpilot:
+  gateway:
+    trust-client-identity-headers: false
+    jwt:
+      jwks-uri: ${JWT_JWKS_URI}

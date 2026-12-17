@@ -1,0 +1,17 @@
+* text=auto
+
+# Must keep LF: executed on Linux (CI runners, containers)
+*.sh        text eol=lf
+mvnw        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+Dockerfile  text eol=lf
+
+# Windows scripts
+*.cmd       text eol=crlf
+*.bat       text eol=crlf
+
+*.jar       binary
+*.png       binary
+*.jpg       binary
+*.pdf       binary

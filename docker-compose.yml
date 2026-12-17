@@ -1,0 +1,29 @@
+# Local development: the database and a mail catcher. The services run from the IDE or with mvnw.
+#   cp .env.example .env && docker compose up -d
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mailpilot}
+      POSTGRES_USER: ${POSTGRES_USER:-mailpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mailpilot_local}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-mailpilot} -d $${POSTGRES_DB:-mailpilot}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Catches every email sent locally: SMTP on 1025, web inbox on http://localhost:8025.
+  # Without Docker: node tools/dev-mail/inbox.mjs does the same.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  postgres-data:

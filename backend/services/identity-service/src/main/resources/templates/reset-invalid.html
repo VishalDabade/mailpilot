@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Link not valid')}"></head>
+<body>
+<a th:replace="~{fragments :: brand}"></a>
+<main>
+  <h1>This link can no longer be used</h1>
+  <p class="muted lead">
+    Password reset links work once and expire after 1 hour. A newer link also replaces older ones.
+    Ask for a new link, or sign in if you already changed your password.
+  </p>
+  <a class="button" th:href="@{/forgot-password}" href="/forgot-password">Ask for a new link</a>
+  <div class="divider"></div>
+  <p class="small muted"><a th:href="${appUrl}" href="/">Go to sign in</a></p>
+</main>
+<footer th:replace="~{fragments :: footer}"></footer>
+</body>
+</html>

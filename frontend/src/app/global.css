@@ -1,0 +1,81 @@
+/* Ant Design styles everything; this file only sets the page itself and a few layout helpers. */
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible only to screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  z-index: 1000;
+}
+
+.skip-link:focus {
+  left: 12px;
+  top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fff;
+  color: #1d2330;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plan picker: each radio is a whole card. The native radio stays focusable but invisible. */
+.plan-radio {
+  position: relative;
+}
+
+.plan-radio .ant-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.plan-radio > span:last-child {
+  display: block;
+  height: 100%;
+  padding: 0;
+}
+
+.plan-radio:has(input:focus-visible) .ant-card {
+  outline: 2px solid #2f5bd3;
+  outline-offset: 2px;
+}
+
+/* Text for screen readers only (e.g. the header of an actions column). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Buttons drawn without the usual button look (builder tiles, swatches, thumbnails) still show focus. */
+.mp-focus:focus-visible {
+  outline: 2px solid #4096ff;
+  outline-offset: 2px;
+}

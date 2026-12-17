@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Sign in')}"></head>
+<body>
+<a th:replace="~{fragments :: brand}"></a>
+<main>
+  <h1>Sign in</h1>
+  <p class="muted lead">Use your work email and password.</p>
+
+  <!-- One message for every failure: unknown email, wrong password, locked or blocked account look the same. -->
+  <div class="alert" role="alert" th:if="${param.error != null}">
+    The email or password is incorrect, or this account can't sign in right now.
+    <div class="small">After 5 failed attempts an account is locked for 15 minutes.</div>
+  </div>
+  <div class="alert info" role="status" th:if="${param.logout != null}">You have signed out.</div>
+  <div class="alert info" role="status" th:if="${param.reset != null}">
+    Your password was changed. Sign in with your new password.
+  </div>
+
+  <form method="post" th:action="@{/login}" novalidate>
+    <div class="field">
+      <label for="username">Work email</label>
+      <input id="username" name="username" type="email" autocomplete="username" autofocus required
+             placeholder="name@company.com" maxlength="254" />
+    </div>
+    <div class="field">
+      <div class="label-row">
+        <label for="password">Password</label>
+        <a class="small" th:href="@{/forgot-password}" href="/forgot-password">Forgot password?</a>
+      </div>
+      <div class="input">
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72" />
+        <button class="reveal" type="button" aria-controls="password" aria-pressed="false" hidden>Show</button>
+      </div>
+    </div>
+    <button class="button" type="submit">Sign in</button>
+  </form>
+
+  <div class="divider"></div>
+  <p class="small muted">
+    New to MailPilot? Your administrator sends you an invitation to set your password.
+  </p>
+</main>
+<footer th:replace="~{fragments :: footer}"></footer>
+<script th:inline="none">
+  // Show/hide password (progressive enhancement: the page works without it).
+  (function () {
+    var button = document.querySelector('.reveal');
+    var input = document.getElementById('password');
+    if (!button || !input) return;
+    button.hidden = false;
+    button.addEventListener('click', function () {
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      button.textContent = show ? 'Hide' : 'Show';
+      button.setAttribute('aria-pressed', String(show));
+      input.focus();
+    });
+  })();
+</script>
+</body>
+</html>

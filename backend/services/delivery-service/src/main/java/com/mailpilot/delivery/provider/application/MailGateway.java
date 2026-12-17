@@ -1,0 +1,75 @@
+package com.mailpilot.delivery.provider.application;
+
+import com.mailpilot.delivery.provider.domain.SmtpSecurity;
+import java.util.List;
+import java.util.Map;
+
+/** Talks to SMTP servers. The infrastructure turns every failure into a {@link MailFailure} people can act on. */
+public interface MailGateway {
+
+    record SmtpSettings(String host, int port, SmtpSecurity security, String username, String password) {}
+
+    /**
+     * One email; {@code text} is the plain-text part for mail programs that show no HTML. {@code headers}:
+     * extra ones, such as List-Unsubscribe; a Message-ID given here is kept.
+     */
+    record Outgoing(
+            String fromEmail,
+            String fromName,
+            String replyTo,
+            List<String> to,
+            String subject,
+            String html,
+            String text,
+            Map<String, String> headers) {
+
+        public Outgoing {
+            headers = headers == null ? Map.of() : Map.copyOf(headers);
+        }
+    }
+
+    /** What happened to one email of {@link #sendEach}. */
+    enum Outcome {
+        /** The server accepted it. */
+        SENT,
+        /** Refused for now (4xx, or the connection broke): try again later. */
+        TEMPORARY,
+        /** The server refused the address for good (5xx at the recipient). */
+        BOUNCED,
+        /** Refused for good for another reason (5xx). */
+        PERMANENT
+    }
+
+    record Result(Outcome outcome, String reply) {}
+
+    /** Connects and signs in, then hangs up. */
+    void check(SmtpSettings settings);
+
+    void send(SmtpSettings settings, Outgoing email);
+
+    /**
+     * Sends several emails over one connection, one result per email in the same order. A failure to connect
+     * or sign in throws {@link MailFailure} ({@link MailFailure#signIn} tells a refused password apart).
+     */
+    List<Result> sendEach(SmtpSettings settings, List<Outgoing> emails);
+
+    /** Why connecting or sending failed, in words for the person who set the provider up. */
+    class MailFailure extends RuntimeException {
+
+        private final boolean signIn;
+
+        public MailFailure(String message, Throwable cause) {
+            this(message, cause, false);
+        }
+
+        public MailFailure(String message, Throwable cause, boolean signIn) {
+            super(message, cause);
+            this.signIn = signIn;
+        }
+
+        /** The server refused the user name or password: retrying will not help until it is fixed. */
+        public boolean signIn() {
+            return signIn;
+        }
+    }
+}
