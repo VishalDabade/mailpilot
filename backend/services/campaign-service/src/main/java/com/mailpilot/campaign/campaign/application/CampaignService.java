@@ -132,6 +132,11 @@ public class CampaignService {
         if (ch.content() != null) {
             c.content(ch.content().contentId());
         }
+        if (ch.tracking() != null) {
+            Boolean opens = ch.tracking().opens();
+            Boolean clicks = ch.tracking().clicks();
+            c.tracking(opens == null ? c.isTrackOpens() : opens, clicks == null ? c.isTrackClicks() : clicks);
+        }
         c.touch(actorName());
         return view(campaigns.saveAndFlush(c));
     }
@@ -346,7 +351,9 @@ public class CampaignService {
                                 a.excludeLists(),
                                 a.excludeGroups(),
                                 a.excludeSegments()),
-                        ownContactsOf));
+                        ownContactsOf,
+                        c.isTrackOpens(),
+                        c.isTrackClicks()));
     }
 
     /** What delivery-service reports about a send; the owner is told when it ends. */
@@ -648,6 +655,7 @@ public class CampaignService {
                 f.replyTo(),
                 c.getSubject(),
                 c.getPreviewText(),
+                new CampaignViews.Tracking(c.isTrackOpens(), c.isTrackClicks()),
                 c.getSendMode().name(),
                 c.getScheduledAt(),
                 c.getTimeZone(),

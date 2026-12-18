@@ -155,6 +155,64 @@ class SuppressionIntegrationTest extends AudienceIntegrationTest {
         assertThat(c.path("source").asText()).isEqualTo("COMPLAINT");
     }
 
+    @Autowired
+    private com.mailpilot.audience.contact.application.EmailEngagement engagement;
+
+    @Test
+    void opensAndClicksFromDeliveryGoOnTheContactsTimeline() throws Exception {
+        String id = contact(email("reader"));
+        java.util.UUID campaign = java.util.UUID.randomUUID();
+        // after the contact was made, so newest first is click, open, then made
+        java.time.Instant at = java.time.Instant.now().plusSeconds(60);
+        engagement.record(new com.mailpilot.audience.contact.application.EmailEngagement.Engaged(
+                java.util.UUID.fromString(id),
+                campaign,
+                "Spring sale",
+                java.util.UUID.randomUUID(),
+                "OPEN",
+                null,
+                "Mobile",
+                "IN",
+                at));
+        engagement.record(new com.mailpilot.audience.contact.application.EmailEngagement.Engaged(
+                java.util.UUID.fromString(id),
+                campaign,
+                "Spring sale",
+                java.util.UUID.randomUUID(),
+                "CLICK",
+                "https://shop.example/sale",
+                "Unknown",
+                null,
+                at.plusSeconds(30)));
+        // a contact that is gone: nothing
+        engagement.record(new com.mailpilot.audience.contact.application.EmailEngagement.Engaged(
+                java.util.UUID.randomUUID(),
+                campaign,
+                "Spring sale",
+                java.util.UUID.randomUUID(),
+                "OPEN",
+                null,
+                null,
+                null,
+                at));
+
+        JsonNode items = call(get(BASE + "/contacts/" + id + "/activity").header("Authorization", token()), 200)
+                .path("data")
+                .path("items");
+        JsonNode click = items.get(0);
+        assertThat(click.path("type").asText()).isEqualTo("EMAIL_CLICKED");
+        assertThat(click.path("details").path("url").asText()).isEqualTo("https://shop.example/sale");
+        assertThat(click.path("details").path("campaignName").asText()).isEqualTo("Spring sale");
+        assertThat(click.path("details").has("device"))
+                .as("Unknown is left out")
+                .isFalse();
+        JsonNode open = items.get(1);
+        assertThat(open.path("type").asText()).isEqualTo("EMAIL_OPENED");
+        assertThat(open.path("details").path("device").asText()).isEqualTo("Mobile");
+        assertThat(open.path("details").path("country").asText()).isEqualTo("IN");
+        assertThat(open.path("actorName").asText()).isEqualTo("MailPilot");
+    }
+
     @Test
     void newRestoredSuppressedAndBulkContactsFollowTheList() throws Exception {
         String address = email("later");

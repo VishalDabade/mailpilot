@@ -30,6 +30,7 @@ import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { formatDateTime } from '@/shared/ui/format';
 import { useToast } from '@/shared/ui/toast';
 import { campaignsApi, type Campaign } from './campaignApi';
+import { EngagementSection } from './EngagementSection';
 import {
   MESSAGE_STATUS_LABELS,
   sendingApi,
@@ -256,9 +257,9 @@ export function SendingPanel({
       )}
       <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
         Sent means your email provider accepted the email. Bounces that the receiving server reports
-        later, and spam complaints, are added as they are read from your bounce mailboxes; opens and
-        clicks are shown once tracking is switched on.
+        later, and spam complaints, are added as they are read from your bounce mailboxes.
       </Typography.Paragraph>
+      {s && s.sent + s.complained > 0 && <EngagementSection campaignId={c.id} refresh={tick} />}
 
       <Typography.Title level={5} style={{ marginTop: 8 }}>
         Sending log
@@ -327,6 +328,32 @@ export function SendingPanel({
                   : formatDateTime(m.sentAt ?? m.updatedAt)}
               </span>
             ),
+          },
+          {
+            title: 'Opened',
+            key: 'opened',
+            align: 'right',
+            render: (_: unknown, m) =>
+              m.openedAt ? (
+                <Tooltip title={`First opened ${formatDateTime(m.openedAt)}`}>
+                  <span className="tabular">{m.opens > 0 ? `${m.opens}×` : 'Yes'}</span>
+                </Tooltip>
+              ) : (
+                <Typography.Text type="secondary">–</Typography.Text>
+              ),
+          },
+          {
+            title: 'Clicked',
+            key: 'clicked',
+            align: 'right',
+            render: (_: unknown, m) =>
+              m.clickedAt ? (
+                <Tooltip title={`First clicked ${formatDateTime(m.clickedAt)}`}>
+                  <span className="tabular">{m.clicks}×</span>
+                </Tooltip>
+              ) : (
+                <Typography.Text type="secondary">–</Typography.Text>
+              ),
           },
           {
             title: 'Tries',

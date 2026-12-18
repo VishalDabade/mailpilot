@@ -58,6 +58,44 @@ export interface SentMessage {
   /** The provider's answer when it accepted the email. */
   reply: string | null;
   updatedAt: string;
+  /** First open by a person (T-02); a click counts as an open. */
+  openedAt: string | null;
+  opens: number;
+  clickedAt: string | null;
+  clicks: number;
+}
+
+/** A name and how many people (devices, browsers, countries). */
+export interface PeopleCount {
+  name: string;
+  people: number;
+}
+
+export interface TrackedLink {
+  number: number;
+  /** As in the email; {{variables}} are filled in per person. */
+  url: string;
+  people: number;
+  clicks: number;
+}
+
+/** Opens and clicks of a campaign (T-02); people only, machines counted apart. */
+export interface Engagement {
+  trackOpens: boolean;
+  trackClicks: boolean;
+  sent: number;
+  opened: number;
+  opens: number;
+  clicked: number;
+  clicks: number;
+  /** Image loads by Apple Mail Privacy Protection, scanners and other programs. */
+  machineOpens: number;
+  /** Link checks by security scanners and other programs. */
+  machineClicks: number;
+  links: TrackedLink[];
+  devices: PeopleCount[];
+  browsers: PeopleCount[];
+  countries: PeopleCount[];
 }
 
 export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = {
@@ -76,6 +114,8 @@ const url = (campaignId: string) => `/api/v1/delivery/campaigns/${encodeURICompo
 export const sendingApi = {
   summary: (campaignId: string, signal?: AbortSignal) =>
     api.get<SendSummary>(`${url(campaignId)}/send`, { signal }),
+  engagement: (campaignId: string, signal?: AbortSignal) =>
+    api.get<Engagement>(`${url(campaignId)}/engagement`, { signal }),
   log: (
     campaignId: string,
     q: { page: number; size: number; status?: MessageStatus; search?: string },

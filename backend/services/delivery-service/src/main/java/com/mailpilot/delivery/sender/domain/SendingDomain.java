@@ -86,6 +86,14 @@ public class SendingDomain extends AuditedEntity {
     @Column(name = "provider_id")
     private java.util.UUID providerId;
 
+    /** Its own tracking host (T-02), a CNAME to MailPilot's tracking address; null: none. */
+    @Column(name = "tracking_host", length = 253)
+    private String trackingHost;
+
+    /** The CNAME was found by the last check (kept by the check); null: not checked. */
+    @Column(name = "tracking_ok", insertable = false, updatable = false)
+    private Boolean trackingOk;
+
     /** Provider DKIM selector names the last check found, comma-separated (kept by the check). */
     @Column(name = "provider_dkim_found", insertable = false, updatable = false, length = 500)
     private String providerDkimFound;
@@ -174,6 +182,19 @@ public class SendingDomain extends AuditedEntity {
 
     public java.util.UUID getProviderId() {
         return providerId;
+    }
+
+    public String getTrackingHost() {
+        return trackingHost;
+    }
+
+    public Boolean getTrackingOk() {
+        return trackingOk;
+    }
+
+    /** Null: tracking links use MailPilot's own address. */
+    public void trackWith(String host) {
+        trackingHost = host;
     }
 
     /** Null: the default provider. */

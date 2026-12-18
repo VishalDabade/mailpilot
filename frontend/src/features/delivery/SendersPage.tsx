@@ -255,6 +255,67 @@ function RulesCard({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+/** Open and click tracking for the whole company (T-02); campaigns can switch it off for themselves. */
+function TrackingRulesCard() {
+  const { hasPermission } = useAuth();
+  const toast = useToast();
+  const rules = useApiQuery('sending-rules', (s) => sendingRulesApi.get(s));
+  const [busy, setBusy] = useState<'opens' | 'clicks' | null>(null);
+  const canChange = hasPermission(SETTINGS_PERM);
+  const change = async (part: 'opens' | 'clicks', on: boolean) => {
+    setBusy(part);
+    try {
+      await sendingRulesApi.changeTracking(
+        part === 'opens' ? { trackOpens: on } : { trackClicks: on },
+      );
+      toast.success(
+        `${part === 'opens' ? 'Open' : 'Click'} tracking is ${on ? 'on' : 'off'} for new campaigns.`,
+      );
+      rules.reload();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Tracking could not be changed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const row = (part: 'opens' | 'clicks', label: string, help: string) => (
+    <Flex gap={8} align="flex-start">
+      <Switch
+        checked={
+          part === 'opens' ? (rules.data?.trackOpens ?? true) : (rules.data?.trackClicks ?? true)
+        }
+        disabled={!canChange}
+        loading={busy === part || rules.isLoading}
+        aria-label={label}
+        onChange={(on) => void change(part, on)}
+      />
+      <Flex vertical>
+        <Typography.Text>{label}</Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+          {help}
+        </Typography.Text>
+      </Flex>
+    </Flex>
+  );
+  return (
+    <Card size="small" style={{ marginBottom: 16 }}>
+      <Flex vertical gap={12}>
+        <Flex vertical>
+          <Typography.Text strong>Open and click tracking</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            For campaigns sent from now on; each campaign can also switch it off. Opens and clicks
+            are recorded only when the tracking address is reachable from the internet.
+          </Typography.Text>
+        </Flex>
+        <Flex gap={32} wrap>
+          {row('opens', 'Track opens', 'A tiny invisible image in each email.')}
+          {row('clicks', 'Track clicks', 'Links go through MailPilot, then on to their page.')}
+        </Flex>
+      </Flex>
+    </Card>
+  );
+}
+
 /** Senders (D-01): From names and addresses; one is the default. */
 export function SendersPage() {
   const { hasPermission } = useAuth();
@@ -341,6 +402,7 @@ export function SendersPage() {
           reload();
         }}
       />
+      <TrackingRulesCard />
       <Card styles={{ body: { padding: 0 } }}>
         <Flex justify="flex-end" style={{ padding: '12px 16px' }}>
           <Tooltip title="Refresh">

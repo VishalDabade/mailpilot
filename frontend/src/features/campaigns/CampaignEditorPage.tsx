@@ -63,6 +63,7 @@ import {
 import { checkContent } from './contentChecks';
 import { preSendApi } from './preSendApi';
 import { PreSendChecks, type CheckState } from './PreSendChecks';
+import { TrackingCard } from './TrackingCard';
 import { ScheduledPanel } from './ScheduledPanel';
 import { describeInZone } from './sendTime';
 import { SendingPanel } from './SendingPanel';
@@ -637,6 +638,7 @@ export function CampaignEditorPage() {
               )}
             </Section>
           </Card>
+          <TrackingCard c={c} editable={editable} save={save} />
           {canCheck && (
             <PreSendChecks
               state={checkState}

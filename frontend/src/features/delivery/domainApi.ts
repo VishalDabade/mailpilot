@@ -95,7 +95,18 @@ export interface SendingDomain {
   dkimSelector: string | null;
   /** The email provider its emails go through; null: the default provider. */
   providerId: string | null;
+  /** Its own tracking host for open and click links (T-02). */
+  tracking: TrackingHost;
   version: number;
+}
+
+export interface TrackingHost {
+  /** For example track.example.com; null: links use MailPilot's own address. */
+  host: string | null;
+  /** The CNAME was found; null: not checked yet. */
+  ok: boolean | null;
+  /** What the host must be a CNAME to. */
+  target: string | null;
 }
 
 export interface Sender {
@@ -124,6 +135,10 @@ export interface SendingRules {
   requireVerifiedDomain: boolean;
   /** Senders that could not send if verification were required now. */
   sendersAffected: number;
+  /** Campaign emails may carry an open image (T-02); each campaign can switch it off too. */
+  trackOpens: boolean;
+  /** Campaign links may go through click tracking (T-02). */
+  trackClicks: boolean;
   version: number;
 }
 
@@ -132,6 +147,8 @@ export const sendingRulesApi = {
     api.get<SendingRules>('/api/v1/delivery/sending-rules', { signal }),
   change: (requireVerifiedDomain: boolean) =>
     api.put<SendingRules>('/api/v1/delivery/sending-rules', { requireVerifiedDomain }),
+  changeTracking: (tracking: { trackOpens?: boolean; trackClicks?: boolean }) =>
+    api.put<SendingRules>('/api/v1/delivery/sending-rules', tracking),
 };
 
 const DOMAINS = '/api/v1/delivery/domains';
@@ -150,6 +167,9 @@ export const domainsApi = {
   /** The provider's DKIM selector name (empty clears it); checks the domain again. */
   setDkimSelector: (v: string, selector: string) =>
     api.put<SendingDomain>(`${id(DOMAINS, v)}/dkim-selector`, { selector }),
+  /** Its own tracking host such as track.example.com (empty clears it); checks the CNAME. */
+  setTrackingHost: (v: string, host: string) =>
+    api.put<SendingDomain>(`${id(DOMAINS, v)}/tracking-host`, { host }),
 };
 
 export const sendersApi = {

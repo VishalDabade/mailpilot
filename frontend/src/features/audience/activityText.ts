@@ -1,7 +1,7 @@
 import { humanize } from '@/shared/ui/format';
 import { changedFieldLabel, type ActivityItem, type CustomField } from './api';
 
-/** One line for an activity entry; email events (sending, tracking) arrive in later steps. */
+/** One line for an activity entry, including opens and clicks of campaign emails (T-02). */
 export function activityText(a: ActivityItem, fields: CustomField[]): string {
   const d = a.details;
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
@@ -38,9 +38,30 @@ export function activityText(a: ActivityItem, fields: CustomField[]): string {
       return `Taken out of the group ${String(d.group)}`;
     case 'MOVED_BETWEEN_GROUPS':
       return `Moved from the group ${String(d.from)} to ${String(d.to)}`;
+    case 'EMAIL_OPENED':
+      return `Opened ${campaignOf(d)}${where(d)}`;
+    case 'EMAIL_CLICKED':
+      return `Clicked ${String(d.url ?? 'a link')} in ${campaignOf(d)}${where(d)}`;
     default:
       return humanize(a.type);
   }
+}
+
+const campaignOf = (d: Record<string, unknown>) =>
+  d.campaignName ? `the campaign ${String(d.campaignName)}` : 'a campaign email';
+
+/** ", on a phone in IN" style detail, when known. */
+function where(d: Record<string, unknown>): string {
+  const device =
+    d.device === 'Mobile'
+      ? 'on a phone'
+      : d.device === 'Tablet'
+        ? 'on a tablet'
+        : d.device === 'Desktop'
+          ? 'on a computer'
+          : null;
+  const parts = [device, d.country ? `in ${String(d.country)}` : null].filter(Boolean);
+  return parts.length ? ` (${parts.join(', ')})` : '';
 }
 
 const contacts = (n: unknown) => {

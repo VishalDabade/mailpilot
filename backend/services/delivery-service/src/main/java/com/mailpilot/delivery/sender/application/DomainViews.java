@@ -77,7 +77,17 @@ public final class DomainViews {
             HealthView health,
             String dkimSelector,
             UUID providerId,
+            TrackingHostView tracking,
             long version) {}
+
+    /**
+     * A domain's own tracking host (T-02).
+     *
+     * @param host for example track.example.com; null: links use MailPilot's own address
+     * @param ok the CNAME to {@code target} was found; null: not checked yet
+     * @param target what the host must be a CNAME to
+     */
+    public record TrackingHostView(String host, Boolean ok, String target) {}
 
     /**
      * @param domainId its sending domain, when that domain is added

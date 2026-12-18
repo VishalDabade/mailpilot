@@ -48,9 +48,10 @@ mailpilot:
           event-types: [ "delivery.campaign-send.progressed.v1" ]
           secret: ${EVENTS_SECRET_DELIVERY:local-dev-delivery-events-secret}
         # T-01: addresses that bounced or complained go on the suppression list
+        # T-02: opens and clicks go on the contact's timeline
         - name: audience-suppressions
           url: ${AUDIENCE_EVENTS_URL:http://localhost:9083/internal/events}
-          event-types: [ "delivery.address.suppress-requested.v1" ]
+          event-types: [ "delivery.address.suppress-requested.v1", "delivery.contact.engaged.v1" ]
           secret: ${EVENTS_SECRET_DELIVERY:local-dev-delivery-events-secret}
       # POST /internal/events (D-04): the send request, its email and its recipients. Never routed by the gateway.
       receiver:
@@ -60,7 +61,8 @@ mailpilot:
           content-service: ${EVENTS_SECRET_CONTENT:local-dev-content-events-secret}
           audience-service: ${EVENTS_SECRET_AUDIENCE:local-dev-audience-events-secret}
   security:
-    public-paths: [ "/internal/events" ]   # signed by the sender instead of a user token
+    # /internal/events: signed by the sender instead of a user token; /t/**: open and click tracking (T-02)
+    public-paths: [ "/internal/events", "/t/**" ]
     jwt:
       issuer: ${JWT_ISSUER:http://localhost:9081}
       # Local: key made by "java tools/dev-token/DevToken.java --init". Shared envs: set JWT_JWKS_URI.
@@ -88,6 +90,16 @@ mailpilot:
       enabled: true
       read-every-ms: 300000
       timeout: 20s
+    tracking:
+      # Open and click links (T-02) start here; that address must pass /t/** to the gateway and be reachable
+      # from the internet, or opens and clicks of real recipients are never recorded.
+      base-url: ${TRACKING_BASE_URL:${APP_URL:http://localhost:5173}}
+      secret: ${TRACKING_LINK_SECRET:local-dev-tracking-link-secret}
+      # Country and city of opens and clicks: a MaxMind DB file on this server (GeoLite2 City from maxmind.com
+      # with a free account, or DB-IP City Lite from db-ip.com). Empty: no location. No outside service is asked.
+      geoip-file: ${GEOIP_FILE:}
+      machine-window: 3s         # opens and clicks this soon after sending are machines (scanners, proxies)
+      max-per-message: 100       # events kept per email; links still work after that
     pre-send:
       # Checks before sending (D-05): each link and image is opened from the server, never on a private address.
       timeout: 6s                # per address

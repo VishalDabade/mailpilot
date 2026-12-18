@@ -7,7 +7,6 @@ import com.mailpilot.delivery.sender.application.SendingRules.RulesView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -41,12 +40,13 @@ public class SendingRulesController {
         return ApiResponse.of(rules.get());
     }
 
-    public record RulesRequest(@NotNull Boolean requireVerifiedDomain) {}
+    /** A part left out (null) stays as it is. */
+    public record RulesRequest(Boolean requireVerifiedDomain, Boolean trackOpens, Boolean trackClicks) {}
 
     @PutMapping
     @RequiresPermission("deliverability.settings.update")
-    @Operation(summary = "Make domain verification required for senders, or optional")
+    @Operation(summary = "Change the sending rules: domain verification for senders, open and click tracking")
     public ApiResponse<RulesView> change(@Valid @RequestBody RulesRequest r) {
-        return ApiResponse.of(rules.change(r.requireVerifiedDomain()));
+        return ApiResponse.of(rules.change(r.requireVerifiedDomain(), r.trackOpens(), r.trackClicks()));
     }
 }

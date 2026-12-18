@@ -29,7 +29,9 @@ public final class SendingEvents {
             String fromEmail,
             String replyTo,
             String subject,
-            String previewText) {}
+            String previewText,
+            Boolean trackOpens,
+            Boolean trackClicks) {}
 
     public record EmailReady(UUID sendId, UUID campaignId, boolean found, String html) {}
 

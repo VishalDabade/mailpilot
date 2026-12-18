@@ -66,6 +66,12 @@ public class Campaign extends AuditedEntity {
     @Column(name = "preview_text", length = 300)
     private String previewText;
 
+    @Column(name = "track_opens", nullable = false)
+    private boolean trackOpens = true;
+
+    @Column(name = "track_clicks", nullable = false)
+    private boolean trackClicks = true;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "send_mode", nullable = false, length = 10)
     private SendMode sendMode = SendMode.NOW;
@@ -159,6 +165,8 @@ public class Campaign extends AuditedEntity {
         c.replyTo = replyTo;
         c.subject = subject;
         c.previewText = previewText;
+        c.trackOpens = trackOpens;
+        c.trackClicks = trackClicks;
         c.contentId = newContentId;
         return c;
     }
@@ -188,6 +196,12 @@ public class Campaign extends AuditedEntity {
     public void subject(String newSubject, String newPreviewText) {
         subject = newSubject;
         previewText = newPreviewText;
+    }
+
+    /** Open and click tracking (T-02). */
+    public void tracking(boolean opens, boolean clicks) {
+        trackOpens = opens;
+        trackClicks = clicks;
     }
 
     public void sendTime(SendMode mode, Instant at, String zone) {
@@ -299,6 +313,14 @@ public class Campaign extends AuditedEntity {
 
     public String getPreviewText() {
         return previewText;
+    }
+
+    public boolean isTrackOpens() {
+        return trackOpens;
+    }
+
+    public boolean isTrackClicks() {
+        return trackClicks;
     }
 
     public SendMode getSendMode() {

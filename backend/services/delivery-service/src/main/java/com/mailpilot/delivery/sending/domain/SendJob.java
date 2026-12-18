@@ -26,7 +26,9 @@ public class SendJob {
             UUID senderId,
             String fromEmail,
             String fromName,
-            String replyTo) {}
+            String replyTo,
+            boolean trackOpens,
+            boolean trackClicks) {}
 
     @Id
     private UUID id;
@@ -101,6 +103,12 @@ public class SendJob {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    @Column(name = "track_opens", nullable = false, updatable = false)
+    private boolean trackOpens;
+
+    @Column(name = "track_clicks", nullable = false, updatable = false)
+    private boolean trackClicks;
+
     protected SendJob() {}
 
     public static SendJob of(Request r, UUID providerId, Instant now) {
@@ -116,6 +124,8 @@ public class SendJob {
         j.fromName = r.fromName();
         j.replyTo = r.replyTo();
         j.providerId = providerId;
+        j.trackOpens = r.trackOpens();
+        j.trackClicks = r.trackClicks();
         j.createdAt = now;
         return j;
     }
@@ -269,5 +279,13 @@ public class SendJob {
 
     public Instant getLastProgressAt() {
         return lastProgressAt;
+    }
+
+    public boolean isTrackOpens() {
+        return trackOpens;
+    }
+
+    public boolean isTrackClicks() {
+        return trackClicks;
     }
 }

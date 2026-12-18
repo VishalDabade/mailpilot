@@ -441,5 +441,25 @@ describe('activity text', () => {
     expect(activityText({ ...at, type: 'UPDATED', details: { fields: ['custom:gone'] } }, [])).toBe(
       'Changed gone',
     );
+    expect(
+      activityText(
+        {
+          ...at,
+          type: 'EMAIL_OPENED',
+          details: { campaignName: 'Spring sale', device: 'Mobile', country: 'IN' },
+        },
+        [],
+      ),
+    ).toBe('Opened the campaign Spring sale (on a phone, in IN)');
+    expect(
+      activityText(
+        {
+          ...at,
+          type: 'EMAIL_CLICKED',
+          details: { campaignName: 'Spring sale', url: 'https://shop.example/sale' },
+        },
+        [],
+      ),
+    ).toBe('Clicked https://shop.example/sale in the campaign Spring sale');
   });
 });

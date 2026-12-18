@@ -59,6 +59,10 @@ mailpilot:
       audience-unsubscribe:
         path-prefix: /unsubscribe
         uri: ${AUDIENCE_SERVICE_URL:http://localhost:9083}
+      # open and click tracking of campaign emails (delivery-service, T-02), reached without signing in
+      delivery-tracking:
+        path-prefix: /t
+        uri: ${DELIVERY_SERVICE_URL:http://localhost:9086}
       campaign:
         path-prefix: /api/v1/campaigns
         uri: ${CAMPAIGN_SERVICE_URL:http://localhost:9085}

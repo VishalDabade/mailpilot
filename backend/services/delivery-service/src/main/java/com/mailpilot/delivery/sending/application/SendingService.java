@@ -10,6 +10,7 @@ import com.mailpilot.delivery.provider.application.ProviderService;
 import com.mailpilot.delivery.provider.application.ProviderService.SendingProvider;
 import com.mailpilot.delivery.sender.application.DomainViews.From;
 import com.mailpilot.delivery.sender.application.SenderService;
+import com.mailpilot.delivery.sender.application.SendingRules;
 import com.mailpilot.delivery.sending.application.SendingEvents.EmailReady;
 import com.mailpilot.delivery.sending.application.SendingEvents.Progressed;
 import com.mailpilot.delivery.sending.application.SendingEvents.Recipient;
@@ -53,6 +54,7 @@ public class SendingService {
     private final EventPublisher events;
     private final ObjectMapper json;
     private final Clock clock;
+    private final SendingRules rules;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public SendingService(
@@ -63,7 +65,9 @@ public class SendingService {
             FromDomains domains,
             EventPublisher events,
             ObjectMapper json,
-            Clock clock) {
+            Clock clock,
+            SendingRules rules) {
+        this.rules = rules;
         this.jobs = jobs;
         this.messages = messages;
         this.providers = providers;
@@ -108,7 +112,9 @@ public class SendingService {
                         from == null ? r.senderId() : from.senderId(),
                         from == null ? r.fromEmail() : from.email(),
                         from == null ? r.fromName() : from.name(),
-                        from == null ? r.replyTo() : (r.replyTo() != null ? r.replyTo() : from.replyTo())),
+                        from == null ? r.replyTo() : (r.replyTo() != null ? r.replyTo() : from.replyTo()),
+                        rules.trackOpens() && !Boolean.FALSE.equals(r.trackOpens()),
+                        rules.trackClicks() && !Boolean.FALSE.equals(r.trackClicks())),
                 providerId,
                 now);
         jobs.saveAndFlush(job);

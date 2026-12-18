@@ -43,6 +43,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "mailpilot.delivery.domain-recheck-enabled=false",
             // the test database is shared with SendingIntegrationTest: no background sending to take its work
             "mailpilot.delivery.sending.enabled=false",
+            "mailpilot.delivery.tracking.base-url=https://track.mailpilot.example",
             "spring.flyway.clean-disabled=false",
         })
 @AutoConfigureMockMvc
@@ -54,6 +55,8 @@ class DomainIntegrationTest {
 
     /** name → TXT records; a name in FAILING makes the lookup fail. */
     static final Map<String, List<String>> DNS = new ConcurrentHashMap<>();
+
+    static final Map<String, List<String>> CNAMES = new ConcurrentHashMap<>();
 
     static final Set<String> FAILING = ConcurrentHashMap.newKeySet();
 
@@ -84,11 +87,19 @@ class DomainIntegrationTest {
         @Bean
         @Primary
         DnsLookup fakeDns() {
-            return name -> {
-                if (FAILING.contains(name)) {
-                    throw new DnsLookup.DnsFailure("timed out", null);
+            return new DnsLookup() {
+                @Override
+                public List<String> txt(String name) {
+                    if (FAILING.contains(name)) {
+                        throw new DnsLookup.DnsFailure("timed out", null);
+                    }
+                    return DNS.getOrDefault(name, List.of());
                 }
-                return DNS.getOrDefault(name, List.of());
+
+                @Override
+                public List<String> cname(String name) {
+                    return CNAMES.getOrDefault(name, List.of());
+                }
             };
         }
     }
@@ -132,6 +143,7 @@ class DomainIntegrationTest {
     @BeforeEach
     void clean() throws Exception {
         DNS.clear();
+        CNAMES.clear();
         FAILING.clear();
         OPENED.clear();
         smtp = new FakeSmtpServer("mailer", "pw");
@@ -722,6 +734,52 @@ class DomainIntegrationTest {
                         post("/api/v1/delivery/pre-send-checks"),
                         in),
                 403);
+    }
+
+    @Autowired
+    private com.mailpilot.delivery.tracking.application.TrackingService tracking;
+
+    @Test
+    void aDomainCanUseItsOwnTrackingHostOnceItsCnameIsFound() throws Exception {
+        String id = call(as(admin, post(DOMAINS), Map.of("name", "shop.example")), 201)
+                .path("data")
+                .path("id")
+                .asText();
+        assertThat(tracking.baseFor("news@shop.example")).isEqualTo("https://track.mailpilot.example");
+
+        JsonNode wrong =
+                call(as(admin, put(DOMAINS + "/" + id + "/tracking-host"), Map.of("host", "track.other.example")), 422);
+        assertThat(code(wrong)).isEqualTo("TRACKING_HOST_NOT_ON_DOMAIN");
+        call(as(admin, put(DOMAINS + "/" + id + "/tracking-host"), Map.of("host", "not a host")), 422);
+
+        // set, but its CNAME is not in DNS yet: links keep MailPilot's own address
+        JsonNode d = call(
+                        as(
+                                admin,
+                                put(DOMAINS + "/" + id + "/tracking-host"),
+                                Map.of("host", "https://Track.Shop.example/")),
+                        200)
+                .path("data")
+                .path("tracking");
+        assertThat(d.path("host").asText()).isEqualTo("track.shop.example");
+        assertThat(d.path("ok").asBoolean()).isFalse();
+        assertThat(d.path("target").asText()).isEqualTo("track.mailpilot.example");
+        assertThat(tracking.baseFor("news@shop.example")).isEqualTo("https://track.mailpilot.example");
+
+        CNAMES.put("track.shop.example", List.of("track.mailpilot.example."));
+        d = call(post(DOMAINS + "/" + id + "/check").header("Authorization", admin), 200)
+                .path("data")
+                .path("tracking");
+        assertThat(d.path("ok").asBoolean()).isTrue();
+        assertThat(tracking.baseFor("News@Shop.Example")).isEqualTo("https://track.shop.example");
+        assertThat(tracking.baseFor("news@other.example")).isEqualTo("https://track.mailpilot.example");
+
+        // cleared: back to MailPilot's own address
+        d = call(as(admin, put(DOMAINS + "/" + id + "/tracking-host"), Map.of("host", "")), 200)
+                .path("data")
+                .path("tracking");
+        assertThat(d.path("host").isNull()).isTrue();
+        assertThat(tracking.baseFor("news@shop.example")).isEqualTo("https://track.mailpilot.example");
     }
 
     @Test

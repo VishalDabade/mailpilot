@@ -92,6 +92,19 @@ public class SendingQueries {
         return messages.log(j.getId(), st, like, PageRequest.of(page, size)).map(SendingQueries::view);
     }
 
+    /** The campaign's latest send, if the caller may see it (T-02). */
+    @Transactional(readOnly = true)
+    public UUID visibleJobId(UUID campaignId) {
+        return job(campaignId).getId();
+    }
+
+    /** Emails of the send accepted by the provider (bounced or complained later included). */
+    @Transactional(readOnly = true)
+    public long sentCount(UUID jobId) {
+        Map<MessageStatus, Long> c = sending.counts(jobId);
+        return c.getOrDefault(MessageStatus.SENT, 0L) + c.getOrDefault(MessageStatus.COMPLAINED, 0L);
+    }
+
     private SendJob job(UUID campaignId) {
         SendJob j = jobs.findFirstByCampaignIdOrderByCreatedAtDesc(campaignId)
                 .orElseThrow(() -> NotFoundException.of("Send"));
@@ -116,6 +129,10 @@ public class SendingQueries {
                 m.getStatus() == MessageStatus.DEFERRED ? m.getNextAttemptAt() : null,
                 m.getLastError(),
                 m.getSmtpReply(),
-                m.getUpdatedAt());
+                m.getUpdatedAt(),
+                m.getOpenedAt(),
+                m.getOpens(),
+                m.getClickedAt(),
+                m.getClicks());
     }
 }

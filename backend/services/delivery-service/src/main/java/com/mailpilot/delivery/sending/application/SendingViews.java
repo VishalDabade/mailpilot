@@ -38,7 +38,8 @@ public final class SendingViews {
             Instant finishedAt,
             String failureReason) {}
 
-    /** One recipient in the sending log. */
+    /** One recipient in the sending log; opens and clicks by people (T-02). */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public record MessageView(
             UUID id,
             String email,
@@ -48,5 +49,9 @@ public final class SendingViews {
             Instant nextAttemptAt,
             String lastError,
             String reply,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            Instant openedAt,
+            int opens,
+            Instant clickedAt,
+            int clicks) {}
 }

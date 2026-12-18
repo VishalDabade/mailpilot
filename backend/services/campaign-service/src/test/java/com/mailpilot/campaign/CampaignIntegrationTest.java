@@ -155,10 +155,16 @@ class CampaignIntegrationTest {
                                 "subject",
                                 Map.of("subject", "  Hello {{first_name}}  ", "previewText", "Big savings inside"),
                                 "content",
-                                Map.of("contentId", content)),
+                                Map.of("contentId", content),
+                                "tracking",
+                                Map.of("clicks", false)),
                         200)
                 .path("data");
         assertThat(filled.path("subject").asText()).isEqualTo("Hello {{first_name}}");
+        assertThat(filled.path("tracking").path("opens").asBoolean())
+                .as("on unless switched off")
+                .isTrue();
+        assertThat(filled.path("tracking").path("clicks").asBoolean()).isFalse();
         assertThat(filled.path("done").asInt()).isEqualTo(5);
         assertThat(filled.path("updatedByName").asText()).isEqualTo("Mia Manager");
         assertThat(code(update(
@@ -304,6 +310,8 @@ class CampaignIntegrationTest {
         assertThat(event.path("senderId").asText()).isEqualTo(sender.toString());
         assertThat(event.path("audience").path("lists").get(0).asText()).isEqualTo(list.toString());
         assertThat(event.path("subject").asText()).isEqualTo("Hello");
+        assertThat(event.path("trackOpens").asBoolean()).isTrue();
+        assertThat(event.path("trackClicks").asBoolean()).isTrue();
         // only drafts change; sent once
         assertThat(code(update(manager, id, sent.path("version").asLong(), Map.of("setup", Map.of("name", "X")), 422)))
                 .isEqualTo("NOT_A_DRAFT");

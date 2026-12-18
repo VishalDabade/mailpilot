@@ -50,6 +50,7 @@ public final class CampaignViews {
             String replyTo,
             String subject,
             String previewText,
+            Tracking tracking,
             String sendMode,
             Instant scheduledAt,
             String timeZone,
@@ -78,9 +79,19 @@ public final class CampaignViews {
             Integer failed,
             String failureReason) {}
 
+    /** Open and click tracking (T-02); a null part stays as it is. */
+    public record Tracking(Boolean opens, Boolean clicks) {}
+
     /** The sections to change; a null section stays as it is. */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Changes(
-            Setup setup, Recipients recipients, From from, Subject subject, SendTime sendTime, Content content) {}
+            Setup setup,
+            Recipients recipients,
+            From from,
+            Subject subject,
+            SendTime sendTime,
+            Content content,
+            Tracking tracking) {}
 
     public record Setup(String name, String description) {}
 

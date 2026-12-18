@@ -60,6 +60,8 @@ export interface Campaign {
   replyTo: string | null;
   subject: string | null;
   previewText: string | null;
+  /** Open and click tracking (T-02); the company switches must be on too. */
+  tracking: { opens: boolean; clicks: boolean };
   sendMode: SendMode;
   scheduledAt: string | null;
   timeZone: string | null;
@@ -101,6 +103,7 @@ export interface Changes {
   subject?: { subject: string | null; previewText: string | null };
   sendTime?: { mode: SendMode; scheduledAt: string | null; timeZone: string | null };
   content?: { contentId: string | null };
+  tracking?: { opens?: boolean; clicks?: boolean };
 }
 
 export type CampaignSort = 'updatedAt,desc' | 'createdAt,desc' | 'name,asc' | 'scheduledAt,asc';

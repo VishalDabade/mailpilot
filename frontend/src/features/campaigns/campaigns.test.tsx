@@ -46,6 +46,7 @@ const DRAFT: Campaign = {
   replyTo: null,
   subject: null,
   previewText: null,
+  tracking: { opens: true, clicks: true },
   sendMode: 'NOW',
   scheduledAt: null,
   timeZone: null,
@@ -614,5 +615,125 @@ describe('sending', () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it('switches click tracking off for one campaign', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(DRAFT),
+      [`PUT ${BASE}/c1`]: () =>
+        ok({ ...DRAFT, tracking: { opens: true, clicks: false }, version: DRAFT.version + 1 }),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    const clicks = await screen.findByRole('switch', { name: 'Track clicks' });
+    expect(clicks).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Track opens' })).toBeChecked();
+    fireEvent.click(clicks);
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Track clicks' })).not.toBeChecked(),
+    );
+    expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({
+      version: DRAFT.version,
+      tracking: { clicks: false },
+    });
+  });
+
+  it('shows opens and clicks of a sent campaign, with machines apart', async () => {
+    signIn(ALL);
+    mockApi({
+      [`GET ${BASE}/c1`]: () =>
+        ok({
+          ...READY,
+          status: 'SENT',
+          sending: {
+            requestedAt: '2026-12-16T11:00:00Z',
+            startedAt: '2026-12-16T11:00:05Z',
+            finishedAt: '2026-12-16T11:01:00Z',
+            total: 200,
+            sent: 200,
+            failed: 0,
+            failureReason: null,
+          },
+        }),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+      ['GET /api/v1/delivery/campaigns/c1/send']: () =>
+        ok({
+          sendId: 'x',
+          campaignId: 'c1',
+          status: 'SENT',
+          fromEmail: 'news@shop.example',
+          fromName: 'Shop',
+          providerName: 'Office SMTP',
+          total: 200,
+          queued: 0,
+          sent: 200,
+          deferred: 0,
+          failed: 0,
+          bounced: 0,
+          complained: 0,
+          cancelled: 0,
+          createdAt: '2026-12-16T11:00:00Z',
+          startedAt: '2026-12-16T11:00:05Z',
+          finishedAt: '2026-12-16T11:01:00Z',
+          failureReason: null,
+        }),
+      ['GET /api/v1/delivery/campaigns/c1/engagement']: () =>
+        ok({
+          trackOpens: true,
+          trackClicks: true,
+          sent: 200,
+          opened: 50,
+          opens: 80,
+          clicked: 10,
+          clicks: 14,
+          machineOpens: 30,
+          machineClicks: 2,
+          links: [{ number: 0, url: 'https://shop.example/sale', people: 10, clicks: 14 }],
+          devices: [
+            { name: 'Mobile', people: 30 },
+            { name: 'Desktop', people: 20 },
+          ],
+          browsers: [{ name: 'Gmail', people: 25 }],
+          countries: [{ name: 'IN', people: 40 }],
+        }),
+      ['GET /api/v1/delivery/campaigns/c1/messages']: () =>
+        ok(
+          [
+            {
+              id: 'm1',
+              email: 'ana@example.com',
+              status: 'SENT',
+              attempts: 1,
+              sentAt: '2026-12-16T11:00:06Z',
+              nextAttemptAt: null,
+              lastError: null,
+              reply: '250 OK',
+              updatedAt: '2026-12-16T11:00:06Z',
+              openedAt: '2026-12-16T12:00:00Z',
+              opens: 3,
+              clickedAt: '2026-12-16T12:01:00Z',
+              clicks: 2,
+            },
+          ],
+          { page: 0, size: 20, totalElements: 1, totalPages: 1 },
+        ),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    const section = await screen.findByRole('region', { name: 'Opens and clicks' });
+    expect(within(section).getByText('25%')).toBeInTheDocument();
+    expect(within(section).getByText('50 people · 80 opens')).toBeInTheDocument();
+    expect(within(section).getByText('5%')).toBeInTheDocument();
+    expect(within(section).getByText('20%')).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        'Not counted: 30 image loads by Apple Mail Privacy Protection and other programs; 2 link checks by security scanners.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).getByText('https://shop.example/sale')).toBeInTheDocument();
+    expect(within(section).getByText('Mobile: 30')).toBeInTheDocument();
+    expect(within(section).getByText('IN: 40')).toBeInTheDocument();
+    expect(await screen.findByText('ana@example.com')).toBeInTheDocument();
+    expect(screen.getByText('3×')).toBeInTheDocument();
+    expect(screen.getByText('2×')).toBeInTheDocument();
   });
 });

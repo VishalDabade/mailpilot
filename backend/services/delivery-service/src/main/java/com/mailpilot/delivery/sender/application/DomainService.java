@@ -17,6 +17,7 @@ import com.mailpilot.delivery.sender.domain.SenderRepository;
 import com.mailpilot.delivery.sender.domain.SendingDomain;
 import com.mailpilot.delivery.sender.domain.SendingDomain.DkimKey;
 import com.mailpilot.delivery.sender.domain.SendingDomainRepository;
+import com.mailpilot.delivery.tracking.application.TrackingProperties;
 import java.net.IDN;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -109,6 +110,7 @@ public class DomainService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
+    private final String trackingTarget;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public DomainService(
@@ -120,7 +122,9 @@ public class DomainService {
             Notifier notifier,
             SendingRules rules,
             PlatformTransactionManager transactions,
-            Clock clock) {
+            Clock clock,
+            TrackingProperties tracking) {
+        this.trackingTarget = hostOf(tracking.baseUrl());
         this.domains = domains;
         this.senders = senders;
         this.dns = dns;
@@ -224,8 +228,10 @@ public class DomainService {
                 : before == DomainStatus.PENDING ? DomainStatus.PENDING : DomainStatus.NEEDS_ATTENTION;
         String problem = problem(r);
         String signing = providerSigning(d);
+        Boolean tracking = trackingCname(d);
         tx.executeWithoutResult(s -> {
             domains.recordProviderDkim(id, signing);
+            domains.recordTracking(id, tracking);
             domains.recordCheck(
                     id,
                     after.name(),
@@ -587,6 +593,65 @@ public class DomainService {
         return new DomainHealth.Provider(p.name(), p.host(), p.username(), chosen, p.enabled());
     }
 
+    /**
+     * The domain's own tracking host (T-02), a subdomain such as track.example.com; empty clears it.
+     * Checks the domain again, which looks for the CNAME.
+     */
+    public DomainView setTrackingHost(UUID id, String raw) {
+        SendingDomain d = find(id);
+        String host = raw == null || raw.isBlank()
+                ? null
+                : raw.trim()
+                        .toLowerCase(Locale.ROOT)
+                        .replaceFirst("^https?://", "")
+                        .replaceAll("[/.]+$", "");
+        if (host != null) {
+            if (!host.matches("([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9-]{2,63}") || host.length() > 253) {
+                throw rule("INVALID_TRACKING_HOST", "host", "Enter a host name such as track." + d.getName());
+            }
+            if (!host.endsWith("." + d.getName())) {
+                throw rule(
+                        "TRACKING_HOST_NOT_ON_DOMAIN",
+                        "host",
+                        "Use a subdomain of " + d.getName() + ", such as track." + d.getName());
+            }
+        }
+        String chosen = host;
+        tx.executeWithoutResult(s -> {
+            SendingDomain fresh = find(id);
+            fresh.trackWith(chosen);
+            domains.saveAndFlush(fresh);
+            domains.recordTracking(id, null);
+        });
+        return check(id);
+    }
+
+    /** Whether the tracking host is a CNAME to MailPilot's tracking address; null when there is none. */
+    private Boolean trackingCname(SendingDomain d) {
+        if (d.getTrackingHost() == null) {
+            return null;
+        }
+        if (trackingTarget == null) {
+            return false;
+        }
+        try {
+            return dns.cname(d.getTrackingHost()).stream()
+                    .map(c -> c.toLowerCase(Locale.ROOT).replaceAll("\\.$", ""))
+                    .anyMatch(trackingTarget::equalsIgnoreCase);
+        } catch (DnsFailure e) {
+            LOG.debug("Tracking host {} could not be asked: {}", d.getTrackingHost(), e.getMessage());
+            return d.getTrackingOk();
+        }
+    }
+
+    private static String hostOf(String url) {
+        try {
+            return java.net.URI.create(url).getHost();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /** Sends the domain's emails through this provider; null: the default provider. */
     @Transactional
     public DomainView sendThrough(UUID id, UUID providerId) {
@@ -632,6 +697,7 @@ public class DomainService {
                 health(d, provider),
                 d.getDkimCustomSelector(),
                 d.getProviderId(),
+                new DomainViews.TrackingHostView(d.getTrackingHost(), d.getTrackingOk(), trackingTarget),
                 d.getVersion() == null ? 0 : d.getVersion());
     }
 

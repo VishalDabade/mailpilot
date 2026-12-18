@@ -10,6 +10,7 @@ import com.mailpilot.campaign.campaign.application.CampaignViews.Recipients;
 import com.mailpilot.campaign.campaign.application.CampaignViews.SendTime;
 import com.mailpilot.campaign.campaign.application.CampaignViews.Setup;
 import com.mailpilot.campaign.campaign.application.CampaignViews.Subject;
+import com.mailpilot.campaign.campaign.application.CampaignViews.Tracking;
 import com.mailpilot.common.security.RequiresPermission;
 import com.mailpilot.common.web.ApiResponse;
 import com.mailpilot.common.web.query.PageQuery;
@@ -106,6 +107,8 @@ public class CampaignController {
 
     public record ContentRequest(UUID contentId) {}
 
+    public record TrackingRequest(Boolean opens, Boolean clicks) {}
+
     /** The sections to change; leave a section out to keep it. */
     public record UpdateRequest(
             @NotNull @PositiveOrZero Long version,
@@ -114,7 +117,8 @@ public class CampaignController {
             @Valid FromRequest from,
             @Valid SubjectRequest subject,
             @Valid SendTimeRequest sendTime,
-            ContentRequest content) {
+            ContentRequest content,
+            TrackingRequest tracking) {
 
         Changes changes() {
             return new Changes(
@@ -128,7 +132,8 @@ public class CampaignController {
                     sendTime == null
                             ? null
                             : new SendTime(sendTime.mode(), sendTime.scheduledAt(), sendTime.timeZone()),
-                    content == null ? null : new Content(content.contentId()));
+                    content == null ? null : new Content(content.contentId()),
+                    tracking == null ? null : new Tracking(tracking.opens(), tracking.clicks()));
         }
 
         private static AudienceView audience(AudienceRequest a) {
@@ -146,7 +151,7 @@ public class CampaignController {
 
     @PutMapping("/{id}")
     @RequiresPermission(CampaignService.UPDATE)
-    @Operation(summary = "Change sections of a draft: setup, recipients, from, subject, sendTime, content")
+    @Operation(summary = "Change sections of a draft: setup, recipients, from, subject, sendTime, content, tracking")
     public ApiResponse<CampaignView> update(@PathVariable UUID id, @Valid @RequestBody UpdateRequest r) {
         return ApiResponse.of(campaigns.update(id, r.version(), r.changes()));
     }

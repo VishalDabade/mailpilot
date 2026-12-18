@@ -64,6 +64,19 @@ public class SendMessage {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Kept by tracking (T-02), never by this entity. */
+    @Column(name = "opened_at", insertable = false, updatable = false)
+    private Instant openedAt;
+
+    @Column(insertable = false, updatable = false)
+    private Integer opens;
+
+    @Column(name = "clicked_at", insertable = false, updatable = false)
+    private Instant clickedAt;
+
+    @Column(insertable = false, updatable = false)
+    private Integer clicks;
+
     protected SendMessage() {}
 
     public static SendMessage queued(UUID jobId, UUID contactId, String email, String data, Instant now) {
@@ -195,5 +208,21 @@ public class SendMessage {
 
     public Instant getNextAttemptAt() {
         return nextAttemptAt;
+    }
+
+    public Instant getOpenedAt() {
+        return openedAt;
+    }
+
+    public int getOpens() {
+        return opens == null ? 0 : opens;
+    }
+
+    public Instant getClickedAt() {
+        return clickedAt;
+    }
+
+    public int getClicks() {
+        return clicks == null ? 0 : clicks;
     }
 }

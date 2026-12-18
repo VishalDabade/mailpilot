@@ -88,6 +88,17 @@ public class DomainController {
         return ApiResponse.of(domains.sendThrough(id, r.providerId()));
     }
 
+    public record TrackingHostRequest(@Size(max = 253) String host) {}
+
+    @PutMapping("/{id}/tracking-host")
+    @RequiresPermission("deliverability.domain.create")
+    @Operation(
+            summary = "The domain's own tracking host, such as track.example.com (empty clears it); checks the CNAME",
+            description = "Open and click links of emails from the domain then use it, once its CNAME is found")
+    public ApiResponse<DomainView> trackingHost(@PathVariable UUID id, @RequestBody TrackingHostRequest r) {
+        return ApiResponse.of(domains.setTrackingHost(id, r.host()));
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @RequiresPermission("deliverability.domain.delete")

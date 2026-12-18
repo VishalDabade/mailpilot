@@ -26,6 +26,12 @@ export default defineConfig({
         target: process.env.MAILPILOT_GATEWAY ?? 'http://localhost:9080',
         changeOrigin: true,
       },
+      // Open and click tracking of campaign emails (delivery-service, T-02), through the gateway.
+      '/t/': {
+        target: process.env.MAILPILOT_GATEWAY ?? 'http://localhost:9080',
+        changeOrigin: true,
+        xfwd: true,
+      },
       '^/media/[0-9a-fA-F-]{36}/': {
         target: process.env.MAILPILOT_GATEWAY ?? 'http://localhost:9080',
         changeOrigin: true,

@@ -62,4 +62,16 @@ public interface SendingDomainRepository extends JpaRepository<SendingDomain, UU
             value = "update sending_domain set check_problem = :problem, last_checked_at = :at where id = :id",
             nativeQuery = true)
     int recordLookupFailure(@Param("id") UUID id, @Param("problem") String problem, @Param("at") Instant at);
+
+    /** The domain's own tracking host (T-02), once its CNAME was found. */
+    @Query(
+            value = "select tracking_host from sending_domain where name = :name and tracking_ok"
+                    + " and tracking_host is not null",
+            nativeQuery = true)
+    Optional<String> trackingHostFor(@Param("name") String name);
+
+    @Transactional
+    @Modifying
+    @Query(value = "update sending_domain set tracking_ok = :ok where id = :id", nativeQuery = true)
+    int recordTracking(@Param("id") UUID id, @Param("ok") Boolean ok);
 }

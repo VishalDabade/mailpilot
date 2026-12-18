@@ -92,6 +92,7 @@ const PENDING: SendingDomain = {
   },
   dkimSelector: null,
   providerId: null,
+  tracking: { host: null, ok: null, target: 'track.mailpilot.example' },
   version: 0,
 };
 const VERIFIED: SendingDomain = {
@@ -326,6 +327,74 @@ describe('what to fix', () => {
     );
     await waitFor(() =>
       expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ providerId: 'p2' }),
+    );
+  });
+
+  it('gives a domain its own tracking host and shows the CNAME to add', async () => {
+    signIn(ALL);
+    const requests = mockApi({
+      [`GET ${DOMAINS}/d1`]: () => ok(AT_RISK),
+      [`PUT ${DOMAINS}/d1/tracking-host`]: (r) =>
+        ok({
+          ...AT_RISK,
+          tracking: {
+            host: (r.body as { host: string }).host,
+            ok: false,
+            target: 'track.mailpilot.example',
+          },
+        }),
+    });
+    renderRoutes(
+      [{ path: '/deliverability/domains/:id', element: <DomainDetailPage /> }],
+      '/deliverability/domains/d1',
+    );
+    const input = await screen.findByLabelText('Tracking host');
+    expect(input).toHaveValue(`track.${AT_RISK.name}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this host' }));
+    await waitFor(() =>
+      expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({
+        host: `track.${AT_RISK.name}`,
+      }),
+    );
+  });
+
+  it('switches open tracking off for the company', async () => {
+    signIn(ALL);
+    let opens = true;
+    const requests = mockApi({
+      [`GET ${RULES}`]: () =>
+        ok({
+          requireVerifiedDomain: false,
+          sendersAffected: 0,
+          trackOpens: opens,
+          trackClicks: true,
+          version: 1,
+        }),
+      [`PUT ${RULES}`]: (r) => {
+        opens = (r.body as { trackOpens: boolean }).trackOpens;
+        return ok({
+          requireVerifiedDomain: false,
+          sendersAffected: 0,
+          trackOpens: opens,
+          trackClicks: true,
+          version: 2,
+        });
+      },
+      [`GET ${SENDERS}`]: () => ok([]),
+      [`GET ${DOMAINS}`]: () => ok([]),
+    });
+    renderRoutes(
+      [{ path: '/deliverability/senders', element: <SendersPage /> }],
+      '/deliverability/senders',
+    );
+    const sw = await screen.findByRole('switch', { name: 'Track opens' });
+    await waitFor(() => expect(sw).toBeChecked());
+    fireEvent.click(sw);
+    await waitFor(() =>
+      expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ trackOpens: false }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Track opens' })).not.toBeChecked(),
     );
   });
 

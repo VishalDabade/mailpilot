@@ -19,6 +19,8 @@ import com.mailpilot.delivery.sending.domain.SendJob;
 import com.mailpilot.delivery.sending.domain.SendJobRepository;
 import com.mailpilot.delivery.sending.domain.SendMessage;
 import com.mailpilot.delivery.sending.domain.SendMessageRepository;
+import com.mailpilot.delivery.tracking.application.TrackingService;
+import com.mailpilot.delivery.tracking.application.TrackingService.ForSend;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -57,6 +59,7 @@ public class SendingWorker {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final BounceService bounces;
+    private final TrackingService tracking;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public SendingWorker(
@@ -69,7 +72,8 @@ public class SendingWorker {
             ObjectMapper json,
             PlatformTransactionManager transactions,
             Clock clock,
-            BounceService bounces) {
+            BounceService bounces,
+            TrackingService tracking) {
         this.jobs = jobs;
         this.messages = messages;
         this.sending = sending;
@@ -80,6 +84,7 @@ public class SendingWorker {
         this.tx = new TransactionTemplate(transactions);
         this.clock = clock;
         this.bounces = bounces;
+        this.tracking = tracking;
     }
 
     /** One batch of one send. Returns how many emails it tried (0: nothing to do now). */
@@ -139,6 +144,14 @@ public class SendingWorker {
     private void send(SendJob job, SendingProvider provider, List<SendMessage> batch) {
         // signed by MailPilot with the From domain's own key, when its record is in DNS
         DkimKey dkim = sending.dkim(job).orElse(null);
+        // open image and click links (T-02), when the send tracks them
+        ForSend tracked;
+        try {
+            tracked = tracking.forSend(job).orElse(null);
+        } catch (RuntimeException e) {
+            LOG.warn("Tracking could not be prepared for send {}: sent without it", job.getId(), e);
+            tracked = null;
+        }
         List<Outgoing> emails = new ArrayList<>();
         List<SendMessage> sendable = new ArrayList<>();
         List<String> messageIds = new ArrayList<>();
@@ -146,7 +159,7 @@ public class SendingWorker {
         for (SendMessage m : batch) {
             try {
                 String messageId = "<" + m.getId() + "@" + domainOf(job.getFromEmail()) + ">";
-                emails.add(email(job, m, messageId).signedWith(dkim));
+                emails.add(email(job, m, messageId, tracked).signedWith(dkim));
                 sendable.add(m);
                 messageIds.add(messageId);
             } catch (RuntimeException e) {
@@ -205,7 +218,7 @@ public class SendingWorker {
     }
 
     /** The email for one contact. */
-    private Outgoing email(SendJob job, SendMessage m, String messageId) throws RuntimeException {
+    private Outgoing email(SendJob job, SendMessage m, String messageId, ForSend tracked) throws RuntimeException {
         Recipient c;
         try {
             c = json.readValue(m.getData(), Recipient.class);
@@ -215,7 +228,9 @@ public class SendingWorker {
         String link = props.unsubscribeBaseUrl().replaceAll("/+$", "")
                 + "/unsubscribe/"
                 + unsubscribe.create(m.getContactId(), job.getCampaignId());
-        String html = Personalizer.html(job.getHtml(), c, link, job.getPreviewText());
+        String html = tracked == null
+                ? Personalizer.html(job.getHtml(), c, link, job.getPreviewText())
+                : tracked.finish(Personalizer.html(tracked.html(), c, link, job.getPreviewText()), m.getId());
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Message-ID", messageId);
         headers.put("List-Unsubscribe", "<" + link + ">");

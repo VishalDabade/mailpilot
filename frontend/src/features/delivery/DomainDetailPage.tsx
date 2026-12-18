@@ -24,6 +24,7 @@ import { RecordCheck } from './DomainsPage';
 import { InboxReadinessCard } from './InboxReadinessCard';
 import { PROVIDER_PERMS } from './providerApi';
 import { SendsThroughCard } from './SendsThroughCard';
+import { TrackingHostCard } from './TrackingHostCard';
 
 function StatusAlert({ d }: { d: SendingDomain }) {
   if (d.status === 'VERIFIED') {
@@ -130,6 +131,11 @@ export function DomainDetailPage() {
           onChange={() => reload()}
         />
         <DomainRatesCard domain={d.name} />
+        <TrackingHostCard
+          domain={d}
+          canEdit={hasPermission(DOMAIN_PERMS.create)}
+          onChange={() => reload()}
+        />
         <Card title="DNS records" styles={{ body: { padding: 0 } }}>
           <Table<DnsRecord>
             rowKey="key"

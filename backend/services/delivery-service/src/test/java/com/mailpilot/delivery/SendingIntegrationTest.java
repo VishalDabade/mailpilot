@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,6 +49,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "mailpilot.delivery.sending.retry-delays=0s,0s",
             "mailpilot.delivery.sending.unsubscribe-base-url=https://mail.example",
             "mailpilot.unsubscribe.secret=test-unsubscribe-secret",
+            "mailpilot.delivery.tracking.base-url=https://track.example",
+            "mailpilot.delivery.tracking.secret=test-tracking-secret-123",
+            "mailpilot.delivery.tracking.machine-window=0s",
             "spring.flyway.clean-disabled=false",
         })
 @AutoConfigureMockMvc
@@ -204,7 +208,9 @@ class SendingIntegrationTest {
                 "news@shop.example",
                 null,
                 "Hi {{first_name | \"there\"}}, 25% off",
-                "Ends Sunday"));
+                "Ends Sunday",
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(
                 sendId,
                 campaignId,
@@ -311,7 +317,18 @@ class SendingIntegrationTest {
         UUID noLink = UUID.randomUUID();
         UUID campaignId = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                noLink, campaignId, "No link", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                noLink,
+                campaignId,
+                "No link",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(noLink, campaignId, true, "<p>No way out</p>"));
         assertThat(jdbc.queryForObject("select status from send_job where id = ?", String.class, noLink))
                 .isEqualTo("FAILED");
@@ -320,7 +337,18 @@ class SendingIntegrationTest {
         // nobody to send to
         UUID nobody = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                nobody, campaignId, "Nobody", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                nobody,
+                campaignId,
+                "Nobody",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.recipients(new SendingEvents.Recipients(nobody, campaignId, 1, true, 0, null, List.of()));
         assertThat(jdbc.queryForObject("select failure_reason from send_job where id = ?", String.class, nobody))
                 .startsWith("No one receives this campaign");
@@ -328,7 +356,18 @@ class SendingIntegrationTest {
         // one email a second: one per batch
         UUID limited = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                limited, campaignId, "Limited", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                limited,
+                campaignId,
+                "Limited",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(limited, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 limited,
@@ -352,7 +391,18 @@ class SendingIntegrationTest {
         UUID campaignId = UUID.randomUUID();
         UUID paused = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                paused, campaignId, "Paused", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                paused,
+                campaignId,
+                "Paused",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(paused, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 paused, campaignId, 1, true, 1, null, List.of(contact("p@example.com", "P"))));
@@ -369,7 +419,18 @@ class SendingIntegrationTest {
 
         UUID cancelled = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                cancelled, campaignId, "Cancelled", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                cancelled,
+                campaignId,
+                "Cancelled",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(cancelled, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 cancelled,
@@ -407,7 +468,7 @@ class SendingIntegrationTest {
         UUID campaignId = UUID.randomUUID();
         UUID first = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                first, campaignId, "First", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                first, campaignId, "First", null, sender, "Shop", "news@shop.example", null, "Hi", null, false, false));
         sending.emailReady(new SendingEvents.EmailReady(first, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 first, campaignId, 1, true, 1, null, List.of(contact("later@example.com", "L"))));
@@ -437,7 +498,18 @@ class SendingIntegrationTest {
         jdbc.update("update email_provider set is_default = true where id = cast(? as uuid)", backup);
         UUID second = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                second, campaignId, "Second", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                second,
+                campaignId,
+                "Second",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(second, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 second, campaignId, 1, true, 1, null, List.of(contact("now@example.com", "N"))));
@@ -481,7 +553,18 @@ class SendingIntegrationTest {
         UUID sendId = UUID.randomUUID();
         UUID campaignId = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                sendId, campaignId, "Winter sale", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+                sendId,
+                campaignId,
+                "Winter sale",
+                null,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(sendId, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 sendId,
@@ -635,5 +718,185 @@ class SendingIntegrationTest {
         assertThat(summary.path("bounced").asLong()).isEqualTo(2);
         assertThat(summary.path("complained").asLong()).isEqualTo(1);
         call(get("/api/v1/delivery/bounce-mailboxes").header("Authorization", admin), 403);
+    }
+
+    /** The HTML part of a sent email, decoded. */
+    private static String html(String data) throws Exception {
+        jakarta.mail.internet.MimeMessage m = new jakarta.mail.internet.MimeMessage(
+                jakarta.mail.Session.getInstance(new java.util.Properties()),
+                new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        return htmlOf(m);
+    }
+
+    private static String htmlOf(jakarta.mail.Part p) throws Exception {
+        if (p.isMimeType("text/html")) {
+            return (String) p.getContent();
+        }
+        if (p.isMimeType("multipart/*")) {
+            jakarta.mail.Multipart mp = (jakarta.mail.Multipart) p.getContent();
+            for (int i = 0; i < mp.getCount(); i++) {
+                String h = htmlOf(mp.getBodyPart(i));
+                if (h != null) {
+                    return h;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final String CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            + " (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+    @Test
+    void opensAndClicksAreTrackedWithMachinesApart() throws Exception {
+        UUID sender = setUp(null);
+        UUID sendId = UUID.randomUUID();
+        UUID campaignId = UUID.randomUUID();
+        sending.requested(new SendingEvents.SendRequested(
+                sendId,
+                campaignId,
+                "Spring sale",
+                null,
+                sender,
+                "Shop News",
+                "news@shop.example",
+                null,
+                "Sale",
+                null,
+                true,
+                true));
+        sending.emailReady(new SendingEvents.EmailReady(
+                sendId,
+                campaignId,
+                true,
+                "<html><body><a href=\"https://shop.example/sale?u={{email}}\">Sale</a>"
+                        + "<a href=\"https://shop.example/sale?u={{email}}\">Again</a>"
+                        + "<a href=\"mailto:hi@shop.example\">Write</a>"
+                        + "<a href=\"https://shop.example/terms\" data-mp-notrack>Terms</a>"
+                        + UNSUBSCRIBE + "</body></html>"));
+        sending.recipients(new SendingEvents.Recipients(
+                sendId, campaignId, 1, true, 1, null, List.of(contact("ana@example.com", "Ana"))));
+        assertThat(worker.tick()).isEqualTo(1);
+        String body = html(smtp.received.get(0).data());
+
+        Matcher click = Pattern.compile("href=\"https://track\\.example/t/c/([A-Za-z0-9_-]{40})\"")
+                .matcher(body);
+        assertThat(click.find()).as(body).isTrue();
+        String clickToken = click.group(1);
+        assertThat(click.find()).isTrue();
+        assertThat(click.group(1)).as("the same link twice: one number").isEqualTo(clickToken);
+        assertThat(click.find()).isFalse();
+        Matcher open = Pattern.compile("<img src=\"https://track\\.example/t/o/([A-Za-z0-9_-]{40})\"")
+                .matcher(body);
+        assertThat(open.find()).isTrue();
+        assertThat(body)
+                .contains("mailto:hi@shop.example", "https://shop.example/terms", "https://mail.example/unsubscribe/")
+                .doesNotContain("mp-track.invalid");
+
+        // a security scanner checks the link and loads the image first: recorded, not counted
+        call(get("/t/c/" + clickToken).header("User-Agent", "Barracuda Sentinel (EE)"), 302);
+        assertThat(mvc.perform(get("/t/o/" + open.group(1)).header("User-Agent", "Barracuda Sentinel (EE)"))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus())
+                .isEqualTo(200);
+        // the person opens it, then clicks twice
+        MvcResult image = mvc.perform(get("/t/o/" + open.group(1) + ".gif").header("User-Agent", CHROME))
+                .andReturn();
+        assertThat(image.getResponse().getStatus()).isEqualTo(200);
+        assertThat(image.getResponse().getContentType()).isEqualTo("image/gif");
+        assertThat(image.getResponse().getHeader("Cache-Control")).contains("no-store");
+        MvcResult go = mvc.perform(get("/t/c/" + clickToken)
+                        .header("User-Agent", CHROME)
+                        .header("X-Forwarded-For", "81.2.69.160, 10.0.0.1"))
+                .andReturn();
+        assertThat(go.getResponse().getStatus()).isEqualTo(302);
+        assertThat(go.getResponse().getHeader("Location")).isEqualTo("https://shop.example/sale?u=ana%40example.com");
+        call(get("/t/c/" + clickToken).header("User-Agent", CHROME), 302);
+
+        // changed or unknown links lead nowhere; a changed image token still gets the image
+        char[] changed = clickToken.toCharArray();
+        changed[5] = changed[5] == 'A' ? 'B' : 'A';
+        MvcResult nowhere = mvc.perform(get("/t/c/" + new String(changed)).header("User-Agent", CHROME))
+                .andReturn();
+        assertThat(nowhere.getResponse().getStatus()).isEqualTo(404);
+        assertThat(nowhere.getResponse().getContentAsString()).contains("This link does not work");
+        assertThat(mvc.perform(get("/t/o/" + new String(changed)).header("User-Agent", CHROME))
+                        .andReturn()
+                        .getResponse()
+                        .getContentType())
+                .isEqualTo("image/gif");
+
+        Map<String, Object> row = jdbc.queryForMap(
+                "select opens, clicks, opened_at, clicked_at from send_message where email = 'ana@example.com'");
+        assertThat(row.get("opens")).isEqualTo(1);
+        assertThat(row.get("clicks")).isEqualTo(2);
+        assertThat(row.get("opened_at")).isNotNull();
+        assertThat(row.get("clicked_at")).isNotNull();
+
+        JsonNode e = call(
+                        get("/api/v1/delivery/campaigns/" + campaignId + "/engagement")
+                                .header("Authorization", admin),
+                        200)
+                .path("data");
+        assertThat(e.path("trackOpens").asBoolean()).isTrue();
+        assertThat(e.path("sent").asLong()).isEqualTo(1);
+        assertThat(e.path("opened").asLong()).isEqualTo(1);
+        assertThat(e.path("opens").asLong()).isEqualTo(1);
+        assertThat(e.path("clicked").asLong()).isEqualTo(1);
+        assertThat(e.path("clicks").asLong()).isEqualTo(2);
+        assertThat(e.path("machineOpens").asLong()).isEqualTo(1);
+        assertThat(e.path("machineClicks").asLong()).isEqualTo(1);
+        assertThat(e.path("links")).hasSize(1);
+        assertThat(e.path("links").get(0).path("url").asText()).isEqualTo("https://shop.example/sale?u={{email}}");
+        assertThat(e.path("links").get(0).path("people").asLong()).isEqualTo(1);
+        assertThat(e.path("links").get(0).path("clicks").asLong()).isEqualTo(2);
+        assertThat(e.path("devices").get(0).path("name").asText()).isEqualTo("Desktop");
+        assertThat(e.path("browsers").get(0).path("name").asText()).isEqualTo("Chrome");
+
+        JsonNode log = call(
+                        get("/api/v1/delivery/campaigns/" + campaignId + "/messages")
+                                .header("Authorization", admin),
+                        200)
+                .path("data")
+                .get(0);
+        assertThat(log.path("opens").asInt()).isEqualTo(1);
+        assertThat(log.path("clicks").asInt()).isEqualTo(2);
+
+        // the contact's timeline hears of the first open and the first click on the link, once each
+        List<String> engaged = jdbc.queryForList(
+                "select payload->>'kind' from delivery_outbox_event where event_type = ? order by occurred_at, id",
+                String.class,
+                "delivery.contact.engaged.v1");
+        assertThat(engaged).containsExactly("OPEN", "CLICK");
+
+        // with tracking switched off for the company, new sends track nothing
+        String settings = TestJwt.user().perms("deliverability.settings.update").bearer();
+        JsonNode rules = call(
+                        put("/api/v1/delivery/sending-rules")
+                                .header("Authorization", settings)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"trackOpens\":false,\"trackClicks\":false}"),
+                        200)
+                .path("data");
+        assertThat(rules.path("trackOpens").asBoolean()).isFalse();
+        assertThat(rules.path("requireVerifiedDomain").asBoolean()).isFalse();
+        UUID quiet = UUID.randomUUID();
+        sending.requested(new SendingEvents.SendRequested(
+                quiet,
+                UUID.randomUUID(),
+                "Quiet",
+                null,
+                sender,
+                "Shop News",
+                "news@shop.example",
+                null,
+                "Hi",
+                null,
+                true,
+                true));
+        assertThat(jdbc.queryForObject(
+                        "select track_opens or track_clicks from send_job where id = ?", Boolean.class, quiet))
+                .isFalse();
     }
 }

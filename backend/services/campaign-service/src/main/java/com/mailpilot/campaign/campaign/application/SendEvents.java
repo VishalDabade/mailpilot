@@ -49,7 +49,9 @@ public final class SendEvents {
             String subject,
             String previewText,
             Audience audience,
-            UUID ownContactsOf) {}
+            UUID ownContactsOf,
+            boolean trackOpens,
+            boolean trackClicks) {}
 
     /**
      * How far a send is.
