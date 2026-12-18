@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.common.events.EventPublisher;
 import com.mailpilot.common.web.error.MailPilotException;
+import com.mailpilot.delivery.provider.application.FromDomains;
+import com.mailpilot.delivery.provider.application.MailGateway.DkimKey;
 import com.mailpilot.delivery.provider.application.ProviderService;
 import com.mailpilot.delivery.provider.application.ProviderService.SendingProvider;
 import com.mailpilot.delivery.sender.application.DomainViews.From;
@@ -47,6 +49,7 @@ public class SendingService {
     private final SendMessageRepository messages;
     private final ProviderService providers;
     private final SenderService senders;
+    private final FromDomains domains;
     private final EventPublisher events;
     private final ObjectMapper json;
     private final Clock clock;
@@ -57,6 +60,7 @@ public class SendingService {
             SendMessageRepository messages,
             ProviderService providers,
             SenderService senders,
+            FromDomains domains,
             EventPublisher events,
             ObjectMapper json,
             Clock clock) {
@@ -64,6 +68,7 @@ public class SendingService {
         this.messages = messages;
         this.providers = providers;
         this.senders = senders;
+        this.domains = domains;
         this.events = events;
         this.json = json;
         this.clock = clock;
@@ -86,7 +91,8 @@ public class SendingService {
         UUID providerId = null;
         if (problem == null) {
             try {
-                providerId = providers.forSending(null).id();
+                providerId =
+                        providers.forSending(domains.providerFor(from.email())).id();
             } catch (MailPilotException e) {
                 problem = e.getMessage();
             }
@@ -269,10 +275,15 @@ public class SendingService {
     }
 
     /**
-     * The provider a send goes through now: the current default. Changing the default (for example away
-     * from one that cannot connect) moves sends still going on to it.
+     * The provider a send goes through now: the one chosen for the From's domain, else the current default.
+     * Changing either (for example away from one that cannot connect) moves sends still going on to it.
      */
     SendingProvider provider(SendJob job) {
-        return providers.forSending(null);
+        return providers.forSending(domains.providerFor(job.getFromEmail()));
+    }
+
+    /** The key MailPilot signs the send's emails with, when its domain's MailPilot DKIM record is in DNS. */
+    java.util.Optional<DkimKey> dkim(SendJob job) {
+        return domains.dkimFor(job.getFromEmail());
     }
 }

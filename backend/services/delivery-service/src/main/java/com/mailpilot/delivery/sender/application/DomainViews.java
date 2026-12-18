@@ -47,13 +47,20 @@ public final class DomainViews {
      * Will this domain's emails reach the inbox, sent through the provider used now?
      *
      * @param verdict GOOD, AT_RISK, SPAM, NOT_CHECKED or NO_PROVIDER
+     * @param providerChosen the provider was chosen for this domain (false: the default provider)
      */
     public record HealthView(
-            String verdict, String summary, String providerName, String providerHost, List<HealthItem> items) {}
+            String verdict,
+            String summary,
+            String providerName,
+            String providerHost,
+            boolean providerChosen,
+            List<HealthItem> items) {}
 
     /**
      * @param senders how many senders use it
      * @param dkimSelector the provider's DKIM selector name typed for this domain, or null
+     * @param providerId the email provider its emails go through; null: the default provider
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public record DomainView(
@@ -69,6 +76,7 @@ public final class DomainViews {
             long senders,
             HealthView health,
             String dkimSelector,
+            UUID providerId,
             long version) {}
 
     /**

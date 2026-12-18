@@ -213,8 +213,8 @@ export function InboxReadinessCard({
         <Typography.Paragraph type="secondary" style={{ margin: '8px 0 0' }}>
           After changing DNS, press Check now (records can take up to an hour to show). To see what
           an inbox decided, send yourself a test, open it in Gmail and choose ⋮, Show original: SPF,
-          DKIM and DMARC should all say PASS. The MailPilot DKIM record below verifies the domain
-          for MailPilot; your provider signs the emails.
+          DKIM and DMARC should all say PASS. Once the MailPilot DKIM record below is found,
+          MailPilot signs every email from this domain itself, whichever provider sends it.
         </Typography.Paragraph>
       )}
     </Card>

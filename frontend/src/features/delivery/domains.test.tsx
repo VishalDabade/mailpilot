@@ -87,9 +87,11 @@ const PENDING: SendingDomain = {
     summary: 'Not checked yet: click Check now',
     providerName: 'Amazon SES',
     providerHost: 'email-smtp.eu-west-1.amazonaws.com',
+    providerChosen: false,
     items: [],
   },
   dkimSelector: null,
+  providerId: null,
   version: 0,
 };
 const VERIFIED: SendingDomain = {
@@ -120,6 +122,7 @@ const AT_RISK: SendingDomain = {
     summary: 'Emails will go to spam: neither SPF nor DKIM passes and your DMARC says quarantine',
     providerName: 'Microsoft 365',
     providerHost: 'smtp.office365.com',
+    providerChosen: false,
     items: [
       {
         key: 'SPF',
@@ -270,6 +273,59 @@ describe('what to fix', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save and check' }));
     await waitFor(() =>
       expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ selector: 'custom7' }),
+    );
+  });
+
+  it('sends a domain through its own provider', async () => {
+    signIn({ ...ALL, perms: [...ALL.perms, 'deliverability.provider.view'] });
+    const provider = (id: string, name: string, host: string, isDefault: boolean) => ({
+      id,
+      name,
+      kind: 'SMTP',
+      host,
+      port: 587,
+      security: 'STARTTLS',
+      region: null,
+      username: 'news@news.acme.com',
+      hasPassword: true,
+      perSecond: null,
+      perHour: null,
+      perDay: null,
+      enabled: true,
+      isDefault,
+      lastTestAt: null,
+      lastTestOk: null,
+      lastTestMessage: null,
+      version: 0,
+    });
+    const requests = mockApi({
+      [`GET ${DOMAINS}/d1`]: () => ok(AT_RISK),
+      'GET /api/v1/delivery/providers': () =>
+        ok([
+          provider('p1', 'Office', 'smtp.office365.com', true),
+          provider('p2', 'Hostinger', 'smtp.hostinger.com', false),
+        ]),
+      [`PUT ${DOMAINS}/d1/provider`]: () => ok({ ...AT_RISK, providerId: 'p2' }),
+    });
+    renderRoutes(
+      [{ path: '/deliverability/domains/:id', element: <DomainDetailPage /> }],
+      '/deliverability/domains/d1',
+    );
+
+    const select = await screen.findByRole('combobox', { name: 'Email provider for this domain' });
+    await waitFor(() => expect(screen.getByText('Default provider (Office)')).toBeInTheDocument());
+    fireEvent.mouseDown(select);
+    fireEvent.click(
+      await waitFor(() => {
+        const el = document.querySelector<HTMLElement>(
+          '.ant-select-item-option[title="Hostinger (smtp.hostinger.com)"]',
+        );
+        if (!el) throw new Error('option not shown');
+        return el;
+      }),
+    );
+    await waitFor(() =>
+      expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ providerId: 'p2' }),
     );
   });
 

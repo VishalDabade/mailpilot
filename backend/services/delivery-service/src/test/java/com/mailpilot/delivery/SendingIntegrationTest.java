@@ -319,7 +319,7 @@ class SendingIntegrationTest {
                 List.of(contact("a@example.com", "A"), contact("b@example.com", "B"))));
         assertThat(worker.tick()).isEqualTo(1);
         assertThat(worker.tick()).as("the second waits for the next second").isZero();
-        Thread.sleep(1100);
+        Thread.sleep(1500); // past the one-second window, with room for a busy machine
         assertThat(worker.tick()).isEqualTo(1);
         assertThat(jdbc.queryForObject("select status from send_job where id = ?", String.class, limited))
                 .isEqualTo("SENT");

@@ -19,7 +19,10 @@ export type RecordKey = 'OWNERSHIP' | 'DKIM' | 'SPF' | 'DMARC';
 
 export const RECORD_LABELS: Record<RecordKey, { name: string; purpose: string }> = {
   OWNERSHIP: { name: 'Ownership', purpose: 'Proves the domain is yours.' },
-  DKIM: { name: 'DKIM', purpose: 'Publishes the key emails from this domain are signed with.' },
+  DKIM: {
+    name: 'DKIM',
+    purpose: 'MailPilot signs every email from this domain with this key, whatever the provider.',
+  },
   SPF: { name: 'SPF', purpose: 'Says which servers may send email for this domain.' },
   DMARC: {
     name: 'DMARC',
@@ -63,6 +66,8 @@ export interface DomainHealth {
   summary: string;
   providerName: string | null;
   providerHost: string | null;
+  /** The provider was chosen for this domain (false: the default provider). */
+  providerChosen: boolean;
   items: HealthItem[];
 }
 
@@ -88,6 +93,8 @@ export interface SendingDomain {
   health: DomainHealth;
   /** The provider's DKIM selector name typed for this domain. */
   dkimSelector: string | null;
+  /** The email provider its emails go through; null: the default provider. */
+  providerId: string | null;
   version: number;
 }
 
@@ -137,6 +144,9 @@ export const domainsApi = {
   add: (name: string) => api.post<SendingDomain>(DOMAINS, { name }),
   check: (v: string) => api.post<SendingDomain>(`${id(DOMAINS, v)}/check`),
   remove: (v: string) => api.delete<void>(id(DOMAINS, v)),
+  /** The email provider the domain's emails go through; null: the default provider. */
+  sendThrough: (v: string, providerId: string | null) =>
+    api.put<SendingDomain>(`${id(DOMAINS, v)}/provider`, { providerId }),
   /** The provider's DKIM selector name (empty clears it); checks the domain again. */
   setDkimSelector: (v: string, selector: string) =>
     api.put<SendingDomain>(`${id(DOMAINS, v)}/dkim-selector`, { selector }),

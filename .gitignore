@@ -29,7 +29,7 @@ Thumbs.db
 .claude/settings.local.json
 
 # Uploaded and generated files (local file storage, never in git)
-storage/
+/storage/
 
 # Portable local toolchain (JDK, Maven, Node, PostgreSQL) and dev keys
 .tools/

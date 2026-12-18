@@ -77,6 +77,17 @@ public class DomainController {
         return ApiResponse.of(domains.setDkimSelector(id, r.selector()));
     }
 
+    public record ProviderRequest(UUID providerId) {}
+
+    @PutMapping("/{id}/provider")
+    @RequiresPermission("deliverability.domain.create")
+    @Operation(
+            summary = "The email provider this domain's emails go through; empty: the default provider",
+            description = "Campaigns and test emails from senders on the domain go through it")
+    public ApiResponse<DomainView> provider(@PathVariable UUID id, @RequestBody ProviderRequest r) {
+        return ApiResponse.of(domains.sendThrough(id, r.providerId()));
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @RequiresPermission("deliverability.domain.delete")

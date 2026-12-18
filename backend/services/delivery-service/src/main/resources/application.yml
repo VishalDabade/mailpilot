@@ -78,6 +78,12 @@ mailpilot:
       servers: ${DNS_SERVERS:}
       timeout: 3s
     domain-recheck-cron: "0 20 4 * * *"   # every domain's DNS records are checked again each day
+    pre-send:
+      # Checks before sending (D-05): each link and image is opened from the server, never on a private address.
+      timeout: 6s                # per address
+      deadline: 25s              # for all the addresses of one check
+      checks-per-minute: 20      # per person
+      allow-private-addresses: false
     sending:
       batch: 50                  # emails per SMTP connection; the provider's limits come first
       retry-delays: 1m,5m,30m,2h # temporary refusals are tried again after these, then given up

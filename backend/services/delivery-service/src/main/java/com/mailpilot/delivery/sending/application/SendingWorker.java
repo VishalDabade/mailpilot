@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.common.crypto.UnsubscribeTokens;
 import com.mailpilot.common.web.error.MailPilotException;
 import com.mailpilot.delivery.provider.application.MailGateway;
+import com.mailpilot.delivery.provider.application.MailGateway.DkimKey;
 import com.mailpilot.delivery.provider.application.MailGateway.MailFailure;
 import com.mailpilot.delivery.provider.application.MailGateway.Outcome;
 import com.mailpilot.delivery.provider.application.MailGateway.Outgoing;
@@ -132,6 +133,8 @@ public class SendingWorker {
     }
 
     private void send(SendJob job, SendingProvider provider, List<SendMessage> batch) {
+        // signed by MailPilot with the From domain's own key, when its record is in DNS
+        DkimKey dkim = sending.dkim(job).orElse(null);
         List<Outgoing> emails = new ArrayList<>();
         List<SendMessage> sendable = new ArrayList<>();
         List<String> messageIds = new ArrayList<>();
@@ -139,7 +142,7 @@ public class SendingWorker {
         for (SendMessage m : batch) {
             try {
                 String messageId = "<" + m.getId() + "@" + domainOf(job.getFromEmail()) + ">";
-                emails.add(email(job, m, messageId));
+                emails.add(email(job, m, messageId).signedWith(dkim));
                 sendable.add(m);
                 messageIds.add(messageId);
             } catch (RuntimeException e) {

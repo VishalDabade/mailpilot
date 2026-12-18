@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.common.test.db.MailPilotIntegrationTest;
 import com.mailpilot.common.test.security.TestJwt;
 import com.mailpilot.common.test.security.TestJwtConfiguration;
+import com.mailpilot.delivery.precheck.application.LinkProber;
 import com.mailpilot.delivery.sender.application.DnsLookup;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "mailpilot.test.database=mailpilot_delivery_test",
             "mailpilot.events.dispatcher-enabled=false",
             "mailpilot.delivery.domain-recheck-enabled=false",
+            // the test database is shared with SendingIntegrationTest: no background sending to take its work
+            "mailpilot.delivery.sending.enabled=false",
             "spring.flyway.clean-disabled=false",
         })
 @AutoConfigureMockMvc
@@ -54,6 +57,9 @@ class DomainIntegrationTest {
 
     static final Set<String> FAILING = ConcurrentHashMap.newKeySet();
 
+    /** The web addresses the checks before sending opened (a fake: paths with "gone" are broken). */
+    static final List<String> OPENED = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     @TestConfiguration
     static class Setup {
         @Bean
@@ -61,6 +67,17 @@ class DomainIntegrationTest {
             return (Flyway flyway) -> {
                 flyway.clean();
                 flyway.migrate();
+            };
+        }
+
+        @Bean
+        @Primary
+        LinkProber fakeLinks() {
+            return (uri, image) -> {
+                OPENED.add(uri.toString());
+                return uri.getPath().contains("gone")
+                        ? new LinkProber.Probe(LinkProber.Outcome.BROKEN, 404, "text/html", -1)
+                        : new LinkProber.Probe(LinkProber.Outcome.OK, 200, image ? "image/png" : "text/html", 2048);
             };
         }
 
@@ -98,6 +115,7 @@ class DomainIntegrationTest {
                     "deliverability.sender.create",
                     "deliverability.sender.update",
                     "deliverability.sender.delete",
+                    "deliverability.provider.delete",
                     "deliverability.provider.view",
                     "deliverability.provider.create",
                     "deliverability.provider.update",
@@ -115,6 +133,7 @@ class DomainIntegrationTest {
     void clean() throws Exception {
         DNS.clear();
         FAILING.clear();
+        OPENED.clear();
         smtp = new FakeSmtpServer("mailer", "pw");
         jdbc.update("delete from test_email");
         jdbc.update("delete from sender");
@@ -457,6 +476,95 @@ class DomainIntegrationTest {
     }
 
     @Test
+    void eachDomainSendsThroughItsOwnProviderSignedWithItsOwnKey() throws Exception {
+        String name = "signed.example.com";
+        JsonNode added =
+                call(as(admin, post(DOMAINS), Map.of("name", name)), 201).path("data");
+        String id = added.path("id").asText();
+        String dkimRecord = record(added, "DKIM").path("value").asText();
+        DNS.put(
+                "_mailpilot." + name,
+                List.of(record(added, "OWNERSHIP").path("value").asText()));
+        DNS.put("mailpilot._domainkey." + name, List.of(dkimRecord));
+        assertThat(call(as(admin, post(DOMAINS + "/" + id + "/check"), Map.of()), 200)
+                        .path("data")
+                        .path("status")
+                        .asText())
+                .isEqualTo("VERIFIED");
+
+        Map<String, Object> smtpProvider = new HashMap<>(Map.of(
+                "name", "Default",
+                "kind", "SMTP",
+                "host", "127.0.0.1",
+                "port", smtp.port(),
+                "security", "NONE",
+                "username", "mailer",
+                "password", "pw"));
+        call(as(admin, post("/api/v1/delivery/providers"), smtpProvider), 201);
+        try (FakeSmtpServer own = new FakeSmtpServer("own", "pw2")) {
+            smtpProvider.putAll(Map.of("name", "Own", "port", own.port(), "username", "own", "password", "pw2"));
+            String ownId = call(as(admin, post("/api/v1/delivery/providers"), smtpProvider), 201)
+                    .path("data")
+                    .path("id")
+                    .asText();
+
+            JsonNode routed = call(as(admin, put(DOMAINS + "/" + id + "/provider"), Map.of("providerId", ownId)), 200)
+                    .path("data");
+            assertThat(routed.path("providerId").asText()).isEqualTo(ownId);
+            assertThat(routed.path("health").path("providerChosen").asBoolean()).isTrue();
+            assertThat(routed.path("health").path("providerName").asText()).isEqualTo("Own");
+            assertThat(routed.path("health").path("items").toString())
+                    .as("MailPilot's record is in DNS, so MailPilot signs")
+                    .contains("MailPilot signs every email from " + name);
+
+            // a sender on the domain: its test email goes through the domain's provider, signed
+            String sender = call(as(admin, post(SENDERS), Map.of("email", "news@" + name, "name", "News")), 201)
+                    .path("data")
+                    .path("id")
+                    .asText();
+            Map<String, Object> email = new HashMap<>();
+            email.put("senderId", sender);
+            email.put("to", List.of("me@acme.example"));
+            email.put("subject", "Signed");
+            email.put("html", "<p>Hi ✓ there</p>");
+            call(as(admin, post("/api/v1/delivery/test-emails"), email), 200);
+            assertThat(smtp.received).as("not the default provider").isEmpty();
+            String message = DkimVerifier.fromSmtpData(own.received.get(0).data());
+            assertThat(DkimVerifier.signatureTags(message))
+                    .containsEntry("d", name)
+                    .containsEntry("s", "mailpilot");
+            assertThat(DkimVerifier.verify(message, DkimVerifier.keyOf(dkimRecord)))
+                    .as("verifies with the key in DNS")
+                    .isTrue();
+
+            // an address on no added domain: the default provider, not signed
+            email.remove("senderId");
+            email.put("fromEmail", "someone@plain.example");
+            call(as(admin, post("/api/v1/delivery/test-emails"), email), 200);
+            assertThat(smtp.received.get(0).data()).doesNotContain("DKIM-Signature");
+
+            // without MailPilot's record in DNS: not signed (a failing signature would hurt)
+            DNS.remove("mailpilot._domainkey." + name);
+            call(as(admin, post(DOMAINS + "/" + id + "/check"), Map.of()), 200);
+            email.remove("fromEmail");
+            email.put("senderId", sender);
+            call(as(admin, post("/api/v1/delivery/test-emails"), email), 200);
+            assertThat(own.received.get(1).data()).doesNotContain("DKIM-Signature");
+
+            // a provider sending for domains stays until they use another one
+            assertThat(code(call(delete("/api/v1/delivery/providers/" + ownId).header("Authorization", admin), 422)))
+                    .isEqualTo("PROVIDER_IN_USE");
+            Map<String, Object> toDefault = new HashMap<>();
+            toDefault.put("providerId", null);
+            JsonNode back = call(as(admin, put(DOMAINS + "/" + id + "/provider"), toDefault), 200)
+                    .path("data");
+            assertThat(back.path("providerId").isNull()).isTrue();
+            assertThat(back.path("health").path("providerName").asText()).isEqualTo("Default");
+            call(delete("/api/v1/delivery/providers/" + ownId).header("Authorization", admin), 204);
+        }
+    }
+
+    @Test
     void inboxReadinessFollowsTheProviderUsedNow() throws Exception {
         String name = "ready.example.com";
         String id = call(as(admin, post(DOMAINS), Map.of("name", name)), 201)
@@ -526,6 +634,94 @@ class DomainIntegrationTest {
         // the list carries the verdict too
         JsonNode list = call(get(DOMAINS).header("Authorization", admin), 200).path("data");
         assertThat(list.get(0).path("health").path("verdict").asText()).isEqualTo("GOOD");
+    }
+
+    @Test
+    void checksBeforeSendingFindWhatToFix() throws Exception {
+        String name = "news.example.com";
+        JsonNode added =
+                call(as(admin, post(DOMAINS), Map.of("name", name)), 201).path("data");
+        DNS.put(
+                "_mailpilot." + name,
+                List.of(record(added, "OWNERSHIP").path("value").asText()));
+        DNS.put(
+                "mailpilot._domainkey." + name,
+                List.of(record(added, "DKIM").path("value").asText()));
+        call(as(admin, post(DOMAINS + "/" + added.path("id").asText() + "/check"), Map.of()), 200);
+        String sender = call(as(admin, post(SENDERS), Map.of("email", "hello@" + name, "name", "News")), 201)
+                .path("data")
+                .path("id")
+                .asText();
+        String campaigner = TestJwt.user().perms("campaign.campaign.update").bearer();
+        String words = "<p>" + "Here is what changed this spring in the product and the team. ".repeat(8) + "</p>";
+        String footer = "<p><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></p>";
+        String html = words
+                + "<a href=\"https://shop.example.org/spring\">Spring offers</a>"
+                + "<a href=\"https://shop.example.org/gone\">Old offer</a>"
+                + "<img src=\"https://cdn.example.org/logo.png\" alt=\"Logo\">"
+                + footer;
+        Map<String, Object> in = new HashMap<>(
+                Map.of("html", html, "subject", "Spring news", "previewText", "What is new", "senderId", sender));
+
+        // no provider yet: nothing can be sent; the broken link is found
+        JsonNode r = call(as(campaigner, post("/api/v1/delivery/pre-send-checks"), in), 200)
+                .path("data");
+        assertThat(r.path("verdict").asText()).isEqualTo("BLOCKED");
+        assertThat(r.path("linksChecked").asInt()).isEqualTo(3);
+        assertThat(r.path("items").toString())
+                .contains("The link \u201cOld offer\u201d is broken (404)")
+                .contains("There is no email provider to send through")
+                .contains("The image loads");
+        assertThat(OPENED).hasSize(3);
+
+        // what sites answered is kept: checking again opens nothing
+        call(as(campaigner, post("/api/v1/delivery/pre-send-checks"), in), 200);
+        assertThat(OPENED).hasSize(3);
+
+        // with a provider and the link fixed, it may be sent; the domain's missing SPF and DMARC are advice
+        call(
+                as(
+                        admin,
+                        post("/api/v1/delivery/providers"),
+                        Map.of(
+                                "name", "Default",
+                                "kind", "SMTP",
+                                "host", "127.0.0.1",
+                                "port", smtp.port(),
+                                "security", "NONE",
+                                "username", "mailer",
+                                "password", "pw")),
+                201);
+        in.put("html", html.replace("<a href=\"https://shop.example.org/gone\">Old offer</a>", ""));
+        r = call(as(campaigner, post("/api/v1/delivery/pre-send-checks"), in), 200)
+                .path("data");
+        assertThat(r.path("failures").asInt()).as(r.toString()).isZero();
+        assertThat(r.path("verdict").asText()).isEqualTo("WARNINGS");
+        JsonNode senderItem = null;
+        for (JsonNode i : r.path("items")) {
+            if (i.path("group").asText().equals("SENDER")) {
+                senderItem = i;
+            }
+        }
+        assertThat(senderItem).isNotNull();
+        assertThat(senderItem.path("level").asText()).isEqualTo("WARN");
+        assertThat(senderItem.path("title").asText()).contains("spam");
+
+        // an unknown sender cannot send
+        in.put("senderId", "00000000-0000-7000-8000-000000000001");
+        assertThat(call(as(campaigner, post("/api/v1/delivery/pre-send-checks"), in), 200)
+                        .path("data")
+                        .path("items")
+                        .toString())
+                .contains("The sender cannot send");
+
+        // only people who may change campaigns run the checks
+        call(
+                as(
+                        TestJwt.user().perms("deliverability.domain.view").bearer(),
+                        post("/api/v1/delivery/pre-send-checks"),
+                        in),
+                403);
     }
 
     @Test

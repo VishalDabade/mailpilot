@@ -21,6 +21,8 @@ import {
 } from './domainApi';
 import { RecordCheck } from './DomainsPage';
 import { InboxReadinessCard } from './InboxReadinessCard';
+import { PROVIDER_PERMS } from './providerApi';
+import { SendsThroughCard } from './SendsThroughCard';
 
 function StatusAlert({ d }: { d: SendingDomain }) {
   if (d.status === 'VERIFIED') {
@@ -115,6 +117,12 @@ export function DomainDetailPage() {
         {d.checkProblem?.startsWith('DNS could not be asked') && (
           <Alert type="error" showIcon title={d.checkProblem} />
         )}
+        <SendsThroughCard
+          domain={d}
+          canEdit={hasPermission(DOMAIN_PERMS.create)}
+          canSeeProviders={hasPermission(PROVIDER_PERMS.view)}
+          onChange={() => reload()}
+        />
         <InboxReadinessCard
           domain={d}
           canEdit={hasPermission(DOMAIN_PERMS.create)}

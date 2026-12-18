@@ -367,6 +367,86 @@ describe('sending', () => {
     expect(screen.queryByRole('button', { name: /(^|\s)Send$/ })).not.toBeInTheDocument();
   });
 
+  it('checks the email before sending: problems block it, warnings are shown on confirming', async () => {
+    signIn(ALL);
+    const CHECKS = '/api/v1/delivery/pre-send-checks';
+    let report = {
+      verdict: 'BLOCKED',
+      failures: 1,
+      warnings: 1,
+      linksChecked: 2,
+      checkedAt: '2026-12-18T10:00:00Z',
+      items: [
+        {
+          group: 'LINKS',
+          level: 'FAIL',
+          title: 'The link \u201cOld offer\u201d is broken (404)',
+          detail: 'https://shop.example/gone does not exist. Fix the link.',
+        },
+        {
+          group: 'SUBJECT',
+          level: 'WARN',
+          title: 'There is no preview text',
+          detail: 'Inboxes show the first words of the email instead.',
+        },
+        {
+          group: 'SENDER',
+          level: 'OK',
+          title: 'news@shop.example is ready for the inbox',
+          detail: null,
+        },
+      ],
+    };
+    const requests = mockApi({
+      [`GET ${BASE}/c1`]: () => ok(READY),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+      [`POST ${CHECKS}`]: () => ok(report),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    expect(await screen.findByText('One problem to fix before sending')).toBeInTheDocument();
+    expect(screen.getByText('The link \u201cOld offer\u201d is broken (404)')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Sender' })).toHaveTextContent(
+      'news@shop.example is ready for the inbox',
+    );
+    expect(requests.find((r) => r.url.pathname === CHECKS)?.body).toEqual({
+      html: HTML,
+      subject: 'Winter is here',
+      previewText: null,
+      senderId: 's1',
+    });
+    const send = screen.getByRole('button', { name: /(^|\s)Send$/ });
+    expect(send).toBeDisabled();
+
+    // the link is fixed: checking again lets it be sent, and the warning is shown on confirming
+    report = { ...report, verdict: 'WARNINGS', failures: 0, items: report.items.slice(1) };
+    fireEvent.click(screen.getByRole('button', { name: /Check again/ }));
+    expect(
+      await screen.findByText('Ready to send, with one thing worth a look'),
+    ).toBeInTheDocument();
+    expect(requests.filter((r) => r.url.pathname === CHECKS)).toHaveLength(2);
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    const confirm = await dialogTitled('Send Winter sale now?');
+    expect(
+      within(confirm).getByText('One thing under Before you send is worth a look.'),
+    ).toBeInTheDocument();
+  });
+
+  it('previews the email at phone width', async () => {
+    signIn(ALL);
+    mockApi({
+      [`GET ${BASE}/c1`]: () => ok({ ...READY, archived: true }),
+      [`GET ${TEMPLATES}/e1`]: () => ok({ template: EMAIL, project: null, mjml: null, html: HTML }),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+    const frame = await screen.findByTitle('Email of Winter sale');
+    expect(frame.style.width).toBe('640px');
+    fireEvent.click(screen.getByText('Mobile'));
+    await waitFor(() =>
+      expect(screen.getByTitle('Email of Winter sale').style.width).toBe('375px'),
+    );
+  });
+
   it('schedules a finished draft, then unschedules it', async () => {
     signIn(ALL);
     const timed: Campaign = {

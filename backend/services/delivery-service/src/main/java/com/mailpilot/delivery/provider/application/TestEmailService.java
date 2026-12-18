@@ -41,6 +41,7 @@ public class TestEmailService {
 
     private final ProviderService providers;
     private final SenderService senders;
+    private final FromDomains domains;
     private final TestEmailRepository log;
     private final MailGateway mail;
     private final Clock clock;
@@ -49,12 +50,14 @@ public class TestEmailService {
     public TestEmailService(
             ProviderService providers,
             SenderService senders,
+            FromDomains domains,
             TestEmailRepository log,
             MailGateway mail,
             Clock clock,
             @Value("${mailpilot.delivery.test-emails-per-hour:30}") int perHour) {
         this.providers = providers;
         this.senders = senders;
+        this.domains = domains;
         this.log = log;
         this.mail = mail;
         this.clock = clock;
@@ -103,11 +106,14 @@ public class TestEmailService {
         if (SCRIPT.matcher(html).find()) {
             throw ProviderService.rule("SCRIPT_NOT_ALLOWED", "html", "Emails cannot contain scripts");
         }
-        EmailProvider provider = providers.usable(in.providerId());
+        // a chosen provider, else the one of the From's domain, else the default; signed like campaigns
+        EmailProvider provider =
+                providers.usable(in.providerId() != null ? in.providerId() : domains.providerFor(from));
         try {
             mail.send(
                     providers.settings(provider),
-                    new Outgoing(from, empty(fromName), replyTo, to, subject, html, plainText(html), null));
+                    new Outgoing(from, empty(fromName), replyTo, to, subject, html, plainText(html), null)
+                            .signedWith(domains.dkimFor(from).orElse(null)));
         } catch (MailFailure e) {
             log.save(TestEmail.of(me, now, provider.getId(), senderId, String.join(", ", to), subject, e.getMessage()));
             throw new BusinessRuleException("SEND_FAILED", e.getMessage());

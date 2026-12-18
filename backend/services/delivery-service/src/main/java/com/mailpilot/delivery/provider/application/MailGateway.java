@@ -10,9 +10,17 @@ public interface MailGateway {
     record SmtpSettings(String host, int port, SmtpSecurity security, String username, String password) {}
 
     /**
+     * A sending domain's DKIM key: MailPilot signs emails from the domain with it ({@code d=domain;
+     * s=selector}), so DKIM passes for the From's domain whatever the provider.
+     */
+    record DkimKey(String domain, String selector, java.security.PrivateKey key) {}
+
+    /**
      * One email; {@code text} is the plain-text part for mail programs that show no HTML. {@code headers}:
      * extra ones, such as List-Unsubscribe; a Message-ID given here is kept.
+     * {@code dkim}: the key MailPilot signs it with, or null.
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     record Outgoing(
             String fromEmail,
             String fromName,
@@ -21,10 +29,30 @@ public interface MailGateway {
             String subject,
             String html,
             String text,
-            Map<String, String> headers) {
+            Map<String, String> headers,
+            DkimKey dkim) {
 
         public Outgoing {
             headers = headers == null ? Map.of() : Map.copyOf(headers);
+        }
+
+        /** Not signed by MailPilot. */
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public Outgoing(
+                String fromEmail,
+                String fromName,
+                String replyTo,
+                List<String> to,
+                String subject,
+                String html,
+                String text,
+                Map<String, String> headers) {
+            this(fromEmail, fromName, replyTo, to, subject, html, text, headers, null);
+        }
+
+        /** The same email, signed with this key (null: not signed). */
+        public Outgoing signedWith(DkimKey key) {
+            return new Outgoing(fromEmail, fromName, replyTo, to, subject, html, text, headers, key);
         }
     }
 

@@ -16,6 +16,12 @@ public interface EmailProviderRepository extends JpaRepository<EmailProvider, UU
 
     Optional<EmailProvider> findFirstByIsDefaultTrue();
 
+    /** The sending domains that send through this provider, by name. */
+    @Query(
+            value = "select name from sending_domain where provider_id = :id and deleted_at is null order by name",
+            nativeQuery = true)
+    List<String> domainsUsing(@Param("id") UUID id);
+
     @Query("select count(p) > 0 from EmailProvider p where lower(p.name) = lower(:name) and p.id <> :except")
     boolean nameTaken(@Param("name") String name, @Param("except") UUID except);
 

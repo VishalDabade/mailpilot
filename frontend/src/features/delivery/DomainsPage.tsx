@@ -263,6 +263,23 @@ export function DomainsPage() {
                 render: (_: unknown, d) => <StatusBadge status={d.status} />,
               },
               {
+                title: 'Sends through',
+                key: 'provider',
+                render: (_: unknown, d) =>
+                  d.health.providerName ? (
+                    <Flex vertical>
+                      <span>{d.health.providerName}</span>
+                      {!d.health.providerChosen && (
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          Default
+                        </Typography.Text>
+                      )}
+                    </Flex>
+                  ) : (
+                    <Typography.Text type="secondary">No provider</Typography.Text>
+                  ),
+              },
+              {
                 title: 'Inbox',
                 key: 'inbox',
                 render: (_: unknown, d) => <VerdictTag domain={d} />,

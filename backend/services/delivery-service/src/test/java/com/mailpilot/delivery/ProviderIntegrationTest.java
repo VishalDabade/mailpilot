@@ -36,6 +36,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         properties = {
             "mailpilot.test.database=mailpilot_delivery_test",
             "mailpilot.events.dispatcher-enabled=false",
+            // the test database is shared with SendingIntegrationTest: no background sending to take its work
+            "mailpilot.delivery.sending.enabled=false",
             "mailpilot.delivery.test-emails-per-hour=4",
             "mailpilot.delivery.smtp.connect-timeout=3s",
             "mailpilot.delivery.smtp.read-timeout=3s",

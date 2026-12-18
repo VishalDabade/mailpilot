@@ -173,6 +173,14 @@ public class ProviderService {
     @Transactional
     public void delete(UUID id) {
         EmailProvider p = find(id);
+        List<String> domains = providers.domainsUsing(id);
+        if (!domains.isEmpty()) {
+            throw new BusinessRuleException(
+                    "PROVIDER_IN_USE",
+                    p.getName() + " sends for " + String.join(", ", domains)
+                            + ". Choose another provider for " + (domains.size() == 1 ? "it" : "them")
+                            + " first (Domains, the domain, Sends through).");
+        }
         if (p.isDefault() && providers.count() > 1) {
             throw new BusinessRuleException(
                     "DEFAULT_PROVIDER", "Make another provider the default before deleting this one");
@@ -200,15 +208,24 @@ public class ProviderService {
         return providers.findFirstByIsDefaultTrue().map(p -> p.connection().host());
     }
 
-    /** The default provider: what sending-domain advice is about. */
-    public record DefaultProvider(String name, String host, String username) {}
+    /** A provider as sending-domain advice needs it. */
+    public record ProviderBrief(UUID id, String name, String host, String username, boolean enabled) {}
 
+    /** The default provider. */
     @Transactional(readOnly = true)
-    public java.util.Optional<DefaultProvider> defaultProvider() {
-        return providers
-                .findFirstByIsDefaultTrue()
-                .map(p -> new DefaultProvider(
-                        p.getName(), p.connection().host(), p.connection().username()));
+    public java.util.Optional<ProviderBrief> defaultProvider() {
+        return providers.findFirstByIsDefaultTrue().map(ProviderService::brief);
+    }
+
+    /** The provider with this id, if it exists. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<ProviderBrief> brief(UUID id) {
+        return id == null ? java.util.Optional.empty() : providers.findById(id).map(ProviderService::brief);
+    }
+
+    private static ProviderBrief brief(EmailProvider p) {
+        return new ProviderBrief(
+                p.getId(), p.getName(), p.connection().host(), p.connection().username(), p.isEnabled());
     }
 
     /**

@@ -221,7 +221,43 @@ class SmtpMailGateway implements MailGateway {
             }
         }
         m.saveChanges();
-        return m;
+        if (e.dkim() == null) {
+            return m;
+        }
+        // signed on the exact bytes that go out; the signed message writes those bytes unchanged
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try {
+            m.writeTo(bytes);
+        } catch (java.io.IOException ex) {
+            throw new MessagingException("The email could not be written", ex);
+        }
+        return new SignedMessage(session, DkimSigner.sign(bytes.toByteArray(), e.dkim(), java.time.Instant.now()));
+    }
+
+    /** A finished, DKIM-signed message: written exactly as signed (any change would break the signature). */
+    static final class SignedMessage extends MimeMessage {
+
+        private final byte[] raw;
+
+        SignedMessage(Session session, byte[] raw) throws MessagingException {
+            super(session, new java.io.ByteArrayInputStream(raw));
+            this.raw = raw.clone();
+        }
+
+        @Override
+        public void writeTo(java.io.OutputStream os, String[] ignoreList) throws java.io.IOException {
+            os.write(raw);
+        }
+
+        @Override
+        public void writeTo(java.io.OutputStream os) throws java.io.IOException {
+            os.write(raw);
+        }
+
+        @Override
+        protected void updateHeaders() {
+            // signed: nothing may change
+        }
     }
 
     private static MailFailure failure(MessagingException e, SmtpSettings s) {

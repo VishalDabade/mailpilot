@@ -3,7 +3,9 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  DesktopOutlined,
   InboxOutlined,
+  MobileOutlined,
   MoreOutlined,
   RollbackOutlined,
   SaveOutlined,
@@ -20,6 +22,7 @@ import {
   Input,
   Modal,
   Row,
+  Segmented,
   Skeleton,
   Space,
   Tooltip,
@@ -58,6 +61,8 @@ import {
   type SectionKey,
 } from './CampaignSections';
 import { checkContent } from './contentChecks';
+import { preSendApi } from './preSendApi';
+import { PreSendChecks, type CheckState } from './PreSendChecks';
 import { ScheduledPanel } from './ScheduledPanel';
 import { describeInZone } from './sendTime';
 import { SendingPanel } from './SendingPanel';
@@ -89,25 +94,42 @@ function Progress({ done }: { done: number }) {
 
 /** Emails are laid out for about 600 px: shown at that width, scaled down to fit a narrower panel. */
 const EMAIL_WIDTH = 640;
+/** A phone's screen width: emails reflow to it as on a phone. */
+const PHONE_WIDTH = 375;
 
-function FittedEmail({ html, title, height }: { html: string; title: string; height: number }) {
+function FittedEmail({
+  html,
+  title,
+  height,
+  width = EMAIL_WIDTH,
+}: {
+  html: string;
+  title: string;
+  height: number;
+  width?: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => setScale(Math.min(1, el.clientWidth / EMAIL_WIDTH)));
+    const fit = () => setScale(Math.min(1, el.clientWidth / width));
+    fit();
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [width]);
   return (
-    <div ref={box} style={{ width: '100%', height, overflow: 'hidden' }}>
+    <div
+      ref={box}
+      style={{ width: '100%', maxWidth: width, margin: '0 auto', height, overflow: 'hidden' }}
+    >
       <iframe
         title={title}
         sandbox=""
         srcDoc={html}
         style={{
-          width: EMAIL_WIDTH,
+          width,
           height: height / scale,
           border: 0,
           background: '#fff',
@@ -134,9 +156,19 @@ function PreviewPanel({
   canTest: boolean;
 }) {
   const { token } = theme.useToken();
+  const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   return (
     <Card styles={{ body: { padding: 0 } }} style={{ position: 'sticky', top: 16 }}>
-      <Flex justify="center" gap={8} style={{ padding: 12 }}>
+      <Flex justify="center" gap={8} wrap style={{ padding: 12 }}>
+        <Segmented
+          aria-label="Preview size"
+          value={device}
+          onChange={(v) => setDevice(v as 'desktop' | 'mobile')}
+          options={[
+            { value: 'desktop', label: 'Desktop', icon: <DesktopOutlined /> },
+            { value: 'mobile', label: 'Mobile', icon: <MobileOutlined /> },
+          ]}
+        />
         <Button icon={<EyeOutlined />} disabled={!html} onClick={onPreview}>
           Preview
         </Button>
@@ -173,7 +205,12 @@ function PreviewPanel({
         }}
       >
         {html ? (
-          <FittedEmail html={html} title={`Email of ${c.name}`} height={620} />
+          <FittedEmail
+            html={html}
+            title={`Email of ${c.name}`}
+            height={620}
+            width={device === 'mobile' ? PHONE_WIDTH : EMAIL_WIDTH}
+          />
         ) : (
           <Flex align="center" justify="center" style={{ height: '100%', color: '#8c8c8c' }}>
             The email shows here once you choose a design.
@@ -219,6 +256,42 @@ export function CampaignEditorPage() {
   );
   const checks = useMemo(() => (html !== null ? checkContent(html) : []), [html]);
 
+  // Before you send (D-05): run by the server whenever the email, subject or sender changes
+  const [checkState, setCheckState] = useState<CheckState>({
+    running: false,
+    report: null,
+    error: null,
+  });
+  const canCheck =
+    c !== null && c.status === 'DRAFT' && !c.archived && hasPermission(CAMPAIGN_PERMS.update);
+  const checkInput =
+    c && html !== null && c.done === 5
+      ? { html, subject: c.subject, previewText: c.previewText, senderId: c.senderId }
+      : null;
+  const checkKey = checkInput ? JSON.stringify(checkInput) : null;
+  const checkRun = useRef(0);
+  const runChecks = useCallback(async (input: NonNullable<typeof checkInput>) => {
+    const run = ++checkRun.current;
+    setCheckState((s) => ({ ...s, running: true, error: null }));
+    try {
+      const r = await preSendApi.check(input);
+      if (run === checkRun.current) setCheckState({ running: false, report: r.data, error: null });
+    } catch (err) {
+      if (run === checkRun.current)
+        setCheckState({
+          running: false,
+          report: null,
+          error: err instanceof ApiError ? err.message : 'MailPilot could not be reached.',
+        });
+    }
+  }, []);
+  const checkedKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canCheck || !checkKey || checkedKey.current === checkKey) return;
+    checkedKey.current = checkKey;
+    void runChecks(JSON.parse(checkKey) as NonNullable<typeof checkInput>);
+  }, [canCheck, checkKey, runChecks]);
+
   if (loaded.error && !loaded.data)
     return <ErrorState error={loaded.error} onRetry={loaded.reload} />;
   if (!c) return <Skeleton active />;
@@ -231,7 +304,11 @@ export function CampaignEditorPage() {
       ? `Finish the ${5 - c.done} remaining ${c.done === 4 ? 'section' : 'sections'} first.`
       : contentProblem
         ? 'Fix the email first (see Content).'
-        : null;
+        : checkState.running
+          ? 'Checking the email first…'
+          : checkState.report?.verdict === 'BLOCKED'
+            ? 'Fix the problems under Before you send first.'
+            : null;
   const scheduling = c.sendMode === 'SCHEDULED';
 
   const confirmSend = () => {
@@ -252,6 +329,13 @@ export function CampaignEditorPage() {
           </Typography.Text>
           <Typography.Text>Subject: {c.subject}</Typography.Text>
           {when && <Typography.Text strong>When: {when}</Typography.Text>}
+          {(checkState.report?.warnings ?? 0) > 0 && (
+            <Typography.Text type="warning">
+              {checkState.report!.warnings === 1
+                ? 'One thing under Before you send is worth a look.'
+                : `${checkState.report!.warnings} things under Before you send are worth a look.`}
+            </Typography.Text>
+          )}
           <Typography.Text type="secondary" style={{ marginTop: 8 }}>
             {when
               ? 'It goes out by itself then. Until then you can reschedule it, or unschedule it to change it. Who receives it is worked out when it goes.'
@@ -553,11 +637,18 @@ export function CampaignEditorPage() {
               )}
             </Section>
           </Card>
+          {canCheck && (
+            <PreSendChecks
+              state={checkState}
+              complete={checkInput !== null}
+              onRun={() => checkInput && void runChecks(checkInput)}
+            />
+          )}
           <Typography.Paragraph
             type="secondary"
             style={{ marginTop: 12, fontSize: 13, color: token.colorTextTertiary }}
           >
-            Changes are saved per section. Sending and scheduling come with the next steps.
+            Changes are saved per section.
           </Typography.Paragraph>
         </Col>
         <Col xs={24} lg={10}>

@@ -52,6 +52,9 @@ public class DomainService {
 
     public static final int MAX_DOMAINS = 50;
     public static final String DKIM_SELECTOR = "mailpilot";
+    /** The encryption context of a domain's DKIM private key, followed by the domain's id. */
+    static final String DKIM_KEY_CONTEXT = "dkim_key:";
+
     public static final String OWNERSHIP_LABEL = "_mailpilot";
     public static final String TOKEN_PREFIX = "mailpilot-verification=";
 
@@ -133,16 +136,22 @@ public class DomainService {
 
     @Transactional(readOnly = true)
     public List<DomainView> list() {
-        String include = spfInclude();
-        DomainHealth.Provider provider = provider();
-        return domains.findAllByOrderByNameAsc().stream()
-                .map(d -> view(d, include, provider))
-                .toList();
+        return domains.findAllByOrderByNameAsc().stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
     public DomainView get(UUID id) {
-        return view(find(id), spfInclude(), provider());
+        return view(find(id));
+    }
+
+    /** The domain of an email address, when it is one of the sending domains. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<DomainView> forEmail(String email) {
+        if (email == null || email.indexOf('@') < 0) {
+            return java.util.Optional.empty();
+        }
+        String name = email.substring(email.lastIndexOf('@') + 1).trim().toLowerCase(java.util.Locale.ROOT);
+        return domains.findByName(name).map(this::view);
     }
 
     // ---- changing
@@ -173,7 +182,7 @@ public class DomainService {
         SendingDomain saved = domains.saveAndFlush(d);
         // senders added before the domain belong to it now
         senders.link(saved.getId(), name);
-        return view(saved, spfInclude(), provider());
+        return view(saved);
     }
 
     /**
@@ -201,7 +210,7 @@ public class DomainService {
     public DomainView check(UUID id) {
         SendingDomain d = find(id);
         Instant now = Instant.now(clock);
-        String include = spfInclude();
+        String include = spfInclude(d);
         Result r;
         try {
             r = lookUp(d, include);
@@ -510,9 +519,10 @@ public class DomainService {
 
     // ---- helpers
 
-    /** The SPF include of the default provider, when MailPilot knows it. */
-    private String spfInclude() {
-        return SpfIncludes.forHost(providers.defaultHost().orElse(null));
+    /** The SPF include of the provider the domain sends through, when MailPilot knows it. */
+    private String spfInclude(SendingDomain d) {
+        DomainHealth.Provider p = providerOf(d);
+        return p == null ? null : SpfIncludes.forHost(p.host());
     }
 
     private DkimKey newDkimKey(UUID domainId) {
@@ -522,7 +532,7 @@ public class DomainService {
             KeyPair pair = g.generateKeyPair();
             String publicKey =
                     Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
-            String privateKey = crypto.encrypt(pair.getPrivate().getEncoded(), "dkim_key:" + domainId);
+            String privateKey = crypto.encrypt(pair.getPrivate().getEncoded(), DKIM_KEY_CONTEXT + domainId);
             return new DkimKey(DKIM_SELECTOR, publicKey, privateKey);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("RSA is not available", e);
@@ -557,11 +567,35 @@ public class DomainService {
         return n;
     }
 
+    /** The default provider (for addresses on no added domain), or null when there is none. */
     DomainHealth.Provider provider() {
-        return providers
-                .defaultProvider()
-                .map(p -> new DomainHealth.Provider(p.name(), p.host(), p.username()))
-                .orElse(null);
+        return providers.defaultProvider().map(p -> brief(p, false)).orElse(null);
+    }
+
+    /** The provider the domain sends through: its own, or the default. Null when there is none. */
+    DomainHealth.Provider providerOf(SendingDomain d) {
+        if (d != null && d.getProviderId() != null) {
+            var own = providers.brief(d.getProviderId());
+            if (own.isPresent()) {
+                return brief(own.get(), true);
+            }
+        }
+        return provider();
+    }
+
+    private static DomainHealth.Provider brief(ProviderService.ProviderBrief p, boolean chosen) {
+        return new DomainHealth.Provider(p.name(), p.host(), p.username(), chosen, p.enabled());
+    }
+
+    /** Sends the domain's emails through this provider; null: the default provider. */
+    @Transactional
+    public DomainView sendThrough(UUID id, UUID providerId) {
+        SendingDomain d = find(id);
+        if (providerId != null && providers.brief(providerId).isEmpty()) {
+            throw rule("PROVIDER_NOT_FOUND", "providerId", "Choose one of your email providers");
+        }
+        d.sendThrough(providerId);
+        return view(domains.saveAndFlush(d));
     }
 
     static DomainViews.HealthView health(SendingDomain d, DomainHealth.Provider provider) {
@@ -571,11 +605,19 @@ public class DomainService {
                 : List.of(d.getProviderDkimFound().split(","));
         return DomainHealth.of(
                 new DomainHealth.Found(
-                        d.getName(), checked, d.getSpfFound(), d.getDmarcFound(), signing, d.getDkimCustomSelector()),
+                        d.getName(),
+                        checked,
+                        d.getSpfFound(),
+                        d.getDmarcFound(),
+                        signing,
+                        d.getDkimCustomSelector(),
+                        Boolean.TRUE.equals(d.getDkimOk())),
                 provider);
     }
 
-    private DomainView view(SendingDomain d, String include, DomainHealth.Provider provider) {
+    private DomainView view(SendingDomain d) {
+        DomainHealth.Provider provider = providerOf(d);
+        String include = provider == null ? null : SpfIncludes.forHost(provider.host());
         return new DomainView(
                 d.getId(),
                 d.getName(),
@@ -589,6 +631,7 @@ public class DomainService {
                 senders.countByDomainId(d.getId()),
                 health(d, provider),
                 d.getDkimCustomSelector(),
+                d.getProviderId(),
                 d.getVersion() == null ? 0 : d.getVersion());
     }
 

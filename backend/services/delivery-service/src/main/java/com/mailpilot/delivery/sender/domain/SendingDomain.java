@@ -82,6 +82,10 @@ public class SendingDomain extends AuditedEntity {
     private String dmarcFound;
 
     @NotAudited
+    /** The email provider its emails go through; null: the default provider. */
+    @Column(name = "provider_id")
+    private java.util.UUID providerId;
+
     /** Provider DKIM selector names the last check found, comma-separated (kept by the check). */
     @Column(name = "provider_dkim_found", insertable = false, updatable = false, length = 500)
     private String providerDkimFound;
@@ -166,6 +170,15 @@ public class SendingDomain extends AuditedEntity {
 
     public Boolean getDmarcOk() {
         return dmarcOk;
+    }
+
+    public java.util.UUID getProviderId() {
+        return providerId;
+    }
+
+    /** Null: the default provider. */
+    public void sendThrough(java.util.UUID providerId) {
+        this.providerId = providerId;
     }
 
     public String getProviderDkimFound() {

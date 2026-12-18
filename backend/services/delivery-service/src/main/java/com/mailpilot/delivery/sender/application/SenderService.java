@@ -58,9 +58,11 @@ public class SenderService {
         Map<UUID, SendingDomain> byId =
                 domains.findAll().stream().collect(Collectors.toMap(SendingDomain::getId, Function.identity()));
         boolean required = rules.requireVerifiedDomain();
-        DomainHealth.Provider provider = domainService.provider();
         return senders.findAllByOrderByEmailAsc().stream()
-                .map(s -> view(s, s.getDomainId() == null ? null : byId.get(s.getDomainId()), required, provider))
+                .map(s -> {
+                    SendingDomain d = s.getDomainId() == null ? null : byId.get(s.getDomainId());
+                    return view(s, d, required, domainService.providerOf(d));
+                })
                 .toList();
     }
 
@@ -88,7 +90,7 @@ public class SenderService {
         }
         Sender s = Sender.create(email, name(rawName), replyTo(rawReplyTo), domain == null ? null : domain.getId());
         s.makeDefault(senders.count() == 0);
-        return view(senders.saveAndFlush(s), domain, required, domainService.provider());
+        return view(senders.saveAndFlush(s), domain, required, domainService.providerOf(domain));
     }
 
     /** The name and reply-to; the address never changes (add another sender instead). */
@@ -99,7 +101,8 @@ public class SenderService {
             throw new ConflictException(ErrorCodes.VERSION_CONFLICT, "Someone else changed this sender; reload it");
         }
         s.change(name(rawName), replyTo(rawReplyTo));
-        return view(senders.saveAndFlush(s), domainOf(s), rules.requireVerifiedDomain(), domainService.provider());
+        SendingDomain d = domainOf(s);
+        return view(senders.saveAndFlush(s), d, rules.requireVerifiedDomain(), domainService.providerOf(d));
     }
 
     @Transactional
@@ -112,7 +115,8 @@ public class SenderService {
                     senders.saveAndFlush(old);
                 });
         s.makeDefault(true);
-        return view(senders.saveAndFlush(s), domainOf(s), rules.requireVerifiedDomain(), domainService.provider());
+        SendingDomain d = domainOf(s);
+        return view(senders.saveAndFlush(s), d, rules.requireVerifiedDomain(), domainService.providerOf(d));
     }
 
     @Transactional

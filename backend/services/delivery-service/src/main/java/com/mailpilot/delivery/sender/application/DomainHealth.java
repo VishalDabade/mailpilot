@@ -31,13 +31,23 @@ final class DomainHealth {
 
     private DomainHealth() {}
 
-    /** The provider campaigns go through now. {@code username}: what it signs in with (may be no address). */
-    record Provider(String name, String host, String username) {}
+    /**
+     * The provider the domain's emails go through now. {@code username}: what it signs in with (may be no
+     * address); {@code chosen}: chosen for this domain (else the default provider).
+     */
+    record Provider(String name, String host, String username, boolean chosen, boolean enabled) {
+
+        /** The default provider, switched on. */
+        Provider(String name, String host, String username) {
+            this(name, host, username, false, true);
+        }
+    }
 
     /**
      * What the last check found.
      *
      * @param signing DKIM selector names found in DNS (the usual ones and the one typed)
+     * @param mailpilotSigns MailPilot's own DKIM record is in DNS, so MailPilot signs the domain's emails
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
     record Found(
@@ -46,7 +56,21 @@ final class DomainHealth {
             String spfFound,
             String dmarcFound,
             List<String> signing,
-            String customSelector) {}
+            String customSelector,
+            boolean mailpilotSigns) {
+
+        /** MailPilot's own DKIM record not found. */
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        Found(
+                String domain,
+                boolean checked,
+                String spfFound,
+                String dmarcFound,
+                List<String> signing,
+                String customSelector) {
+            this(domain, checked, spfFound, dmarcFound, signing, customSelector, false);
+        }
+    }
 
     static HealthView of(Found f, Provider provider) {
         if (provider == null) {
@@ -55,6 +79,7 @@ final class DomainHealth {
                     "Add an email provider first",
                     null,
                     null,
+                    false,
                     List.of(item(
                             "PROVIDER",
                             FAIL,
@@ -68,9 +93,25 @@ final class DomainHealth {
         String providerName = guide != null ? guide.name() : provider.name();
         if (!f.checked()) {
             return new HealthView(
-                    NOT_CHECKED, "Not checked yet: click Check now", providerName, provider.host(), List.of());
+                    NOT_CHECKED,
+                    "Not checked yet: click Check now",
+                    providerName,
+                    provider.host(),
+                    provider.chosen(),
+                    List.of());
         }
         List<HealthItem> items = new ArrayList<>();
+        if (!provider.enabled()) {
+            items.add(item(
+                    "PROVIDER",
+                    FAIL,
+                    provider.name() + " is turned off",
+                    "Emails from " + f.domain() + " go through " + provider.name() + ", which is turned off, so"
+                            + " they fail. Turn it on under Email providers, or choose another provider for this"
+                            + " domain.",
+                    null,
+                    null));
+        }
         boolean spfRecordOk = spf(f, guide, providerName, items);
         boolean dkimOk = dkim(f, guide, providerName, items);
         // a mailbox service signing in on another domain sends with that domain as the envelope sender:
@@ -97,7 +138,7 @@ final class DomainHealth {
                     ? "Good to send; the tips below make it better"
                     : "Good to send";
         }
-        return new HealthView(verdict, summary, providerName, provider.host(), items);
+        return new HealthView(verdict, summary, providerName, provider.host(), provider.chosen(), items);
     }
 
     // ---- SPF: may the provider's servers send for the domain?
@@ -199,6 +240,18 @@ final class DomainHealth {
                 others.add(s + (of == null ? "" : " (" + of.name() + ")"));
             }
         }
+        if (f.mailpilotSigns()) {
+            items.add(item(
+                    "DKIM",
+                    OK,
+                    "MailPilot signs every email from " + f.domain(),
+                    "With the domain's own key (mailpilot._domainkey, found in DNS), whatever the provider, so"
+                            + " DKIM passes for " + f.domain() + "."
+                            + (mine.isEmpty() ? "" : " " + providerName + " signs as well."),
+                    null,
+                    null));
+            return true;
+        }
         String steps = guide == null
                 ? "Switch DKIM signing on for " + f.domain() + " in " + providerName + " and add the record it gives"
                         + " you at your DNS host, then type its name (the part before ._domainkey) below."
@@ -221,7 +274,14 @@ final class DomainHealth {
                         + " cannot check your emails' signature, and DMARC can only pass through SPF."
                 : "DKIM records were found (" + String.join(", ", others) + "), but not for " + providerName
                         + ", which sends your emails now.";
-        items.add(item("DKIM", FAIL, "No DKIM signature for " + providerName, detail, null, steps));
+        items.add(item(
+                "DKIM",
+                FAIL,
+                "No DKIM signature for " + f.domain(),
+                detail + " Easiest, and the same for every provider: add MailPilot's DKIM record (in DNS records"
+                        + " below); MailPilot then signs every email from " + f.domain() + " itself.",
+                null,
+                "Or switch DKIM on at " + providerName + ": " + steps));
         return false;
     }
 
