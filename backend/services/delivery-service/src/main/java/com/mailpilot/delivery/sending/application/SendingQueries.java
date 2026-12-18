@@ -64,6 +64,7 @@ public class SendingQueries {
                 c.getOrDefault(MessageStatus.DEFERRED, 0L),
                 c.getOrDefault(MessageStatus.FAILED, 0L),
                 c.getOrDefault(MessageStatus.BOUNCED, 0L),
+                c.getOrDefault(MessageStatus.COMPLAINED, 0L),
                 c.getOrDefault(MessageStatus.CANCELLED, 0L),
                 j.getCreatedAt(),
                 j.getStartedAt(),

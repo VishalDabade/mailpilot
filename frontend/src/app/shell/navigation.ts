@@ -27,6 +27,7 @@ export type NavIcon =
   | 'senders'
   | 'providers'
   | 'suppression'
+  | 'bounces'
   | 'apps'
   | 'apiKeys'
   | 'webhooks'
@@ -261,6 +262,14 @@ export const NAV_ITEMS: NavItem[] = [
     section: 'Deliverability',
     anyPermission: ['deliverability.provider.view'],
     step: 'D-02',
+  },
+  {
+    to: '/deliverability/bounces',
+    label: 'Bounces',
+    icon: 'bounces',
+    section: 'Deliverability',
+    anyPermission: ['deliverability.domain.view'],
+    step: 'T-01',
   },
   {
     to: '/deliverability/suppression',

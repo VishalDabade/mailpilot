@@ -12,6 +12,8 @@ public enum MessageStatus {
     DEFERRED,
     FAILED,
     BOUNCED,
+    /** Sent, then marked as spam by the person (T-01). */
+    COMPLAINED,
     /** Not sent: its send was cancelled first (D-06). */
     CANCELLED
 }

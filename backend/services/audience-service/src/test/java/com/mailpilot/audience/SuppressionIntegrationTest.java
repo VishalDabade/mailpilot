@@ -120,6 +120,41 @@ class SuppressionIntegrationTest extends AudienceIntegrationTest {
         assertThat(events.path("data").path(0).path("note").asText()).isEqualTo("Fixed mailbox");
     }
 
+    @Autowired
+    private com.mailpilot.audience.contact.application.BounceSuppressions bounces;
+
+    @Test
+    void bouncesAndComplaintsFromDeliveryAreSuppressed() throws Exception {
+        String hard = email("hard");
+        String spam = email("spam");
+        String hardId = contact(hard);
+        String spamId = contact(spam);
+
+        bounces.suppress(new com.mailpilot.audience.contact.application.BounceSuppressions.SuppressRequested(
+                hard.toUpperCase(), "HARD_BOUNCE", "Hard bounce (5.1.1)", java.util.UUID.randomUUID()));
+        bounces.suppress(new com.mailpilot.audience.contact.application.BounceSuppressions.SuppressRequested(
+                spam, "COMPLAINT", "Marked a campaign email as spam", java.util.UUID.randomUUID()));
+        // the same again, and an address that is not one: nothing changes
+        bounces.suppress(new com.mailpilot.audience.contact.application.BounceSuppressions.SuppressRequested(
+                spam, "HARD_BOUNCE", "later bounce", java.util.UUID.randomUUID()));
+        bounces.suppress(new com.mailpilot.audience.contact.application.BounceSuppressions.SuppressRequested(
+                "not an address", "HARD_BOUNCE", null, java.util.UUID.randomUUID()));
+
+        assertThat(contactById(hardId).path("status").asText()).isEqualTo("BOUNCED");
+        assertThat(contactById(spamId).path("status").asText()).isEqualTo("COMPLAINED");
+        JsonNode h = call(get(SUPPRESSIONS + "?q=" + hard).header("Authorization", token()), 200)
+                .path("data")
+                .path(0);
+        assertThat(h.path("reason").asText()).isEqualTo("HARD_BOUNCE");
+        assertThat(h.path("source").asText()).isEqualTo("BOUNCE");
+        assertThat(h.path("note").asText()).isEqualTo("Hard bounce (5.1.1)");
+        JsonNode c = call(get(SUPPRESSIONS + "?q=" + spam).header("Authorization", token()), 200)
+                .path("data")
+                .path(0);
+        assertThat(c.path("reason").asText()).as("the first reason is kept").isEqualTo("COMPLAINT");
+        assertThat(c.path("source").asText()).isEqualTo("COMPLAINT");
+    }
+
     @Test
     void newRestoredSuppressedAndBulkContactsFollowTheList() throws Exception {
         String address = email("later");

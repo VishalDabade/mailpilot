@@ -16,6 +16,7 @@ export type MessageStatus =
   | 'DEFERRED'
   | 'FAILED'
   | 'BOUNCED'
+  | 'COMPLAINED'
   | 'CANCELLED';
 
 export interface SendSummary {
@@ -33,8 +34,10 @@ export interface SendSummary {
   /** Refused for now; tried again later. */
   deferred: number;
   failed: number;
-  /** Refused at once because of the address. */
+  /** Refused because of the address, at once or reported later (T-01). */
   bounced: number;
+  /** Delivered, then marked as spam by the person. */
+  complained: number;
   /** Not sent because the send was cancelled. */
   cancelled: number;
   createdAt: string;
@@ -64,6 +67,7 @@ export const MESSAGE_STATUS_LABELS: Record<MessageStatus, string> = {
   DEFERRED: 'Trying again',
   FAILED: 'Failed',
   BOUNCED: 'Bounced',
+  COMPLAINED: 'Marked as spam',
   CANCELLED: 'Not sent',
 };
 

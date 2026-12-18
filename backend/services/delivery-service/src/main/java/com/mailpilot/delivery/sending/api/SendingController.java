@@ -42,11 +42,13 @@ public class SendingController {
 
     @GetMapping("/messages")
     @RequiresPermission("campaign.campaign.view")
-    @Operation(summary = "The sending log, last changed first; status QUEUED|SENDING|SENT|DEFERRED|FAILED|BOUNCED")
+    @Operation(
+            summary =
+                    "The sending log, last changed first; status QUEUED|SENDING|SENT|DEFERRED|FAILED|BOUNCED|COMPLAINED")
     public ApiResponse<List<MessageView>> messages(
             @PathVariable UUID campaignId,
             @RequestParam(required = false)
-                    @Pattern(regexp = "(?i)QUEUED|SENDING|SENT|DEFERRED|FAILED|BOUNCED|CANCELLED")
+                    @Pattern(regexp = "(?i)QUEUED|SENDING|SENT|DEFERRED|FAILED|BOUNCED|COMPLAINED|CANCELLED")
                     String status,
             @RequestParam(required = false) @Size(max = 200) String q,
             @RequestParam(defaultValue = "0") @Min(0) int page,

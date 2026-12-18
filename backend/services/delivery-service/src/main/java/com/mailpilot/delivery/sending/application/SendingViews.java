@@ -31,6 +31,7 @@ public final class SendingViews {
             long deferred,
             long failed,
             long bounced,
+            long complained,
             long cancelled,
             Instant createdAt,
             Instant startedAt,

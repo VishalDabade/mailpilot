@@ -54,11 +54,13 @@ mailpilot:
           url: ${DELIVERY_EVENTS_URL:http://localhost:9086/internal/events}
           event-types: [ "audience.campaign-recipients.resolved.v1" ]
           secret: ${EVENTS_SECRET_AUDIENCE:local-dev-audience-events-secret}
-      # POST /internal/events: campaign-service asks for a campaign's recipients when it is sent (D-04)
+      # POST /internal/events: campaign-service asks for a campaign's recipients when it is sent (D-04);
+      # delivery-service asks to suppress addresses that bounced or complained (T-01)
       receiver:
         enabled: true
         secrets:
           campaign-service: ${EVENTS_SECRET_CAMPAIGN:local-dev-campaign-events-secret}
+          delivery-service: ${EVENTS_SECRET_DELIVERY:local-dev-delivery-events-secret}
   security:
     # The unsubscribe page of campaign emails needs no sign-in; events are signed by their sender.
     public-paths: [ "/unsubscribe/**", "/internal/events" ]

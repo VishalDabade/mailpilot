@@ -3,6 +3,7 @@ package com.mailpilot.delivery.precheck.application;
 import com.mailpilot.common.audit.actor.ActorContext;
 import com.mailpilot.common.web.error.Exceptions.BusinessRuleException;
 import com.mailpilot.common.web.error.Exceptions.NotFoundException;
+import com.mailpilot.delivery.bounce.application.BounceQueries;
 import com.mailpilot.delivery.precheck.application.LinkProber.Outcome;
 import com.mailpilot.delivery.precheck.application.LinkProber.Probe;
 import com.mailpilot.delivery.precheck.application.PreSendViews.Group;
@@ -79,6 +80,7 @@ public class PreSendCheckService {
     private final LinkProber prober;
     private final SenderService senders;
     private final DomainService domains;
+    private final BounceQueries rates;
     private final Clock clock;
     private final int perMinute;
     private final Duration deadline;
@@ -89,12 +91,14 @@ public class PreSendCheckService {
             LinkProber prober,
             SenderService senders,
             DomainService domains,
+            BounceQueries rates,
             Clock clock,
             @Value("${mailpilot.delivery.pre-send.checks-per-minute:20}") int perMinute,
             @Value("${mailpilot.delivery.pre-send.deadline:25s}") Duration deadline) {
         this.prober = prober;
         this.senders = senders;
         this.domains = domains;
+        this.rates = rates;
         this.clock = clock;
         this.perMinute = perMinute;
         this.deadline = deadline;
@@ -218,6 +222,19 @@ public class PreSendCheckService {
                         domain + " has not been checked yet",
                         "Open it under Deliverability, Domains and press Check now."));
         }
+        rates.rates(domain)
+                .filter(r -> r.level().equals("WARN") || r.level().equals("FAIL"))
+                .ifPresent(r -> out.add(Item.warn(
+                        Group.SENDER,
+                        String.format(
+                                Locale.ROOT,
+                                "Emails from %s bounce or are marked as spam too often (%.1f%% bounces, %.2f%%"
+                                        + " complaints in %d days)",
+                                domain,
+                                r.bounceRate() * 100,
+                                r.complaintRate() * 100,
+                                r.days()),
+                        r.advice())));
         return out;
     }
 

@@ -3,6 +3,7 @@ package com.mailpilot.delivery.sending.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.common.crypto.UnsubscribeTokens;
 import com.mailpilot.common.web.error.MailPilotException;
+import com.mailpilot.delivery.bounce.application.BounceService;
 import com.mailpilot.delivery.provider.application.MailGateway;
 import com.mailpilot.delivery.provider.application.MailGateway.DkimKey;
 import com.mailpilot.delivery.provider.application.MailGateway.MailFailure;
@@ -55,6 +56,7 @@ public class SendingWorker {
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final BounceService bounces;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public SendingWorker(
@@ -66,7 +68,8 @@ public class SendingWorker {
             @Value("${mailpilot.unsubscribe.secret}") String unsubscribeSecret,
             ObjectMapper json,
             PlatformTransactionManager transactions,
-            Clock clock) {
+            Clock clock,
+            BounceService bounces) {
         this.jobs = jobs;
         this.messages = messages;
         this.sending = sending;
@@ -76,6 +79,7 @@ public class SendingWorker {
         this.json = json;
         this.tx = new TransactionTemplate(transactions);
         this.clock = clock;
+        this.bounces = bounces;
     }
 
     /** One batch of one send. Returns how many emails it tried (0: nothing to do now). */
@@ -170,8 +174,14 @@ public class SendingWorker {
                 Result r = outcome.get(i);
                 switch (r.outcome()) {
                     case SENT -> m.sent(provider.id(), messageIds.get(i), r.reply(), now);
-                    case BOUNCED -> m.refused(provider.id(), MessageStatus.BOUNCED, r.reply(), now);
-                    case PERMANENT -> m.refused(provider.id(), MessageStatus.FAILED, r.reply(), now);
+                    case BOUNCED -> {
+                        m.refused(provider.id(), MessageStatus.BOUNCED, r.reply(), now);
+                        bounces.refusedWhileSending(m, job, provider.id(), r.reply(), true);
+                    }
+                    case PERMANENT -> {
+                        m.refused(provider.id(), MessageStatus.FAILED, r.reply(), now);
+                        bounces.refusedWhileSending(m, job, provider.id(), r.reply(), false);
+                    }
                     default -> m.deferred(provider.id(), r.reply(), retryAt(m.getAttempts(), now), now);
                 }
                 changed.add(m);

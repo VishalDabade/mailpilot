@@ -46,6 +46,13 @@ public interface SendMessageRepository extends JpaRepository<SendMessage, UUID> 
             nativeQuery = true)
     Instant nextRetry(@Param("job") UUID job);
 
+    /** The last email sent to an address since then (a bounce report that does not say which it was). */
+    @Query(
+            value = "select * from send_message where lower(email) = :email and sent_at >= :since"
+                    + " order by sent_at desc limit 1",
+            nativeQuery = true)
+    java.util.Optional<SendMessage> lastSentTo(@Param("email") String email, @Param("since") Instant since);
+
     /** Emails the provider accepted since then (its sending limits). */
     @Query(
             value = "select count(*) from send_message where provider_id = :provider and sent_at >= :since",

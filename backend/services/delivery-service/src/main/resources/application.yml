@@ -47,6 +47,11 @@ mailpilot:
           url: ${CAMPAIGN_EVENTS_URL:http://localhost:9085/internal/events}
           event-types: [ "delivery.campaign-send.progressed.v1" ]
           secret: ${EVENTS_SECRET_DELIVERY:local-dev-delivery-events-secret}
+        # T-01: addresses that bounced or complained go on the suppression list
+        - name: audience-suppressions
+          url: ${AUDIENCE_EVENTS_URL:http://localhost:9083/internal/events}
+          event-types: [ "delivery.address.suppress-requested.v1" ]
+          secret: ${EVENTS_SECRET_DELIVERY:local-dev-delivery-events-secret}
       # POST /internal/events (D-04): the send request, its email and its recipients. Never routed by the gateway.
       receiver:
         enabled: true
@@ -78,6 +83,11 @@ mailpilot:
       servers: ${DNS_SERVERS:}
       timeout: 3s
     domain-recheck-cron: "0 20 4 * * *"   # every domain's DNS records are checked again each day
+    bounces:
+      # Bounce mailboxes (T-01) are read over IMAP, read-only, this often.
+      enabled: true
+      read-every-ms: 300000
+      timeout: 20s
     pre-send:
       # Checks before sending (D-05): each link and image is opened from the server, never on a private address.
       timeout: 6s                # per address

@@ -19,6 +19,7 @@ import {
   type DnsRecord,
   type SendingDomain,
 } from './domainApi';
+import { DomainRatesCard } from './DomainRatesCard';
 import { RecordCheck } from './DomainsPage';
 import { InboxReadinessCard } from './InboxReadinessCard';
 import { PROVIDER_PERMS } from './providerApi';
@@ -128,6 +129,7 @@ export function DomainDetailPage() {
           canEdit={hasPermission(DOMAIN_PERMS.create)}
           onChange={() => reload()}
         />
+        <DomainRatesCard domain={d.name} />
         <Card title="DNS records" styles={{ body: { padding: 0 } }}>
           <Table<DnsRecord>
             rowKey="key"

@@ -115,6 +115,24 @@ public class SendMessage {
         updatedAt = now;
     }
 
+    /** Accepted, then reported bounced by the receiving server (T-01). Only a sent email changes. */
+    public void bouncedLater(String why, Instant now) {
+        if (status == MessageStatus.SENT) {
+            status = MessageStatus.BOUNCED;
+            lastError = cut(why == null ? "Bounced" : why);
+            updatedAt = now;
+        }
+    }
+
+    /** Delivered, then marked as spam by the person (T-01). */
+    public void complained(Instant now) {
+        if (status == MessageStatus.SENT || status == MessageStatus.BOUNCED) {
+            status = MessageStatus.COMPLAINED;
+            lastError = "Marked as spam";
+            updatedAt = now;
+        }
+    }
+
     /** Its send was cancelled before it went out. */
     public void cancelled(String why, Instant now) {
         status = MessageStatus.CANCELLED;
@@ -129,6 +147,10 @@ public class SendMessage {
 
     public UUID getId() {
         return id;
+    }
+
+    public UUID getProviderId() {
+        return providerId;
     }
 
     public UUID getJobId() {

@@ -62,6 +62,9 @@ const EmailProvidersPage = lazy(() =>
     default: m.EmailProvidersPage,
   })),
 );
+const BouncesPage = lazy(() =>
+  import('@/features/delivery/BouncesPage').then((m) => ({ default: m.BouncesPage })),
+);
 const CompanySettingsPage = lazy(() =>
   import('@/features/settings/CompanySettingsPage').then((m) => ({
     default: m.CompanySettingsPage,
@@ -266,6 +269,10 @@ const BUILT: RouteObject[] = [
   {
     path: 'deliverability/providers',
     element: guarded(<EmailProvidersPage />, ['deliverability.provider.view']),
+  },
+  {
+    path: 'deliverability/bounces',
+    element: guarded(<BouncesPage />, ['deliverability.domain.view']),
   },
   {
     path: 'deliverability/suppression',

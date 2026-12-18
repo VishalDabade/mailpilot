@@ -47,6 +47,7 @@ const STATUS_COLORS: Record<MessageStatus, string> = {
   DEFERRED: 'warning',
   FAILED: 'error',
   BOUNCED: 'error',
+  COMPLAINED: 'error',
   CANCELLED: 'default',
 };
 
@@ -140,7 +141,7 @@ export function SendingPanel({
   const s = summary.data;
   const total = s?.total ?? c.sending?.total ?? 0;
   const done = s
-    ? s.sent + s.failed + s.bounced
+    ? s.sent + s.failed + s.bounced + s.complained
     : (c.sending?.sent ?? 0) + (c.sending?.failed ?? 0);
   const percent = total > 0 ? Math.round((done / total) * 100) : c.status === 'SENT' ? 100 : 0;
   const reason = s?.failureReason ?? c.sending?.failureReason;
@@ -249,12 +250,14 @@ export function SendingPanel({
           <Statistic title="Trying again" value={s.deferred} />
           <Statistic title="Failed" value={s.failed} />
           <Statistic title="Bounced" value={s.bounced} />
+          {s.complained > 0 && <Statistic title="Marked as spam" value={s.complained} />}
           {s.cancelled > 0 && <Statistic title="Not sent" value={s.cancelled} />}
         </Flex>
       )}
       <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
-        Sent means your email provider accepted the email. Whether it reached the inbox, and opens
-        and clicks, are shown once tracking is switched on.
+        Sent means your email provider accepted the email. Bounces that the receiving server reports
+        later, and spam complaints, are added as they are read from your bounce mailboxes; opens and
+        clicks are shown once tracking is switched on.
       </Typography.Paragraph>
 
       <Typography.Title level={5} style={{ marginTop: 8 }}>
@@ -274,6 +277,7 @@ export function SendingPanel({
             { value: 'DEFERRED', label: 'Trying again' },
             { value: 'FAILED', label: 'Failed' },
             { value: 'BOUNCED', label: 'Bounced' },
+            { value: 'COMPLAINED', label: 'Marked as spam' },
           ]}
         />
         <Input

@@ -11,6 +11,7 @@ import com.mailpilot.common.crypto.UnsubscribeTokens;
 import com.mailpilot.common.test.db.MailPilotIntegrationTest;
 import com.mailpilot.common.test.security.TestJwt;
 import com.mailpilot.common.test.security.TestJwtConfiguration;
+import com.mailpilot.delivery.bounce.application.MailboxReader;
 import com.mailpilot.delivery.sending.application.SendingEvents;
 import com.mailpilot.delivery.sending.application.SendingService;
 import com.mailpilot.delivery.sending.application.SendingWorker;
@@ -43,6 +44,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "mailpilot.events.dispatcher-enabled=false",
             "mailpilot.delivery.domain-recheck-enabled=false",
             "mailpilot.delivery.sending.enabled=false",
+            "mailpilot.delivery.bounces.enabled=false",
             "mailpilot.delivery.sending.retry-delays=0s,0s",
             "mailpilot.delivery.sending.unsubscribe-base-url=https://mail.example",
             "mailpilot.unsubscribe.secret=test-unsubscribe-secret",
@@ -54,8 +56,24 @@ class SendingIntegrationTest {
 
     private static final String UNSUBSCRIBE = "<a href=\"{{unsubscribe_url}}\">Unsubscribe</a>";
 
+    /** What the fake bounce mailbox holds: the test puts reports in it. */
+    static final List<byte[]> INBOX = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     @TestConfiguration
     static class CleanDatabase {
+        @Bean
+        @org.springframework.context.annotation.Primary
+        MailboxReader fakeMailbox() {
+            return (settings, validity, lastUid, max, firstDays) -> {
+                List<MailboxReader.Fetched> emails = new java.util.ArrayList<>();
+                for (int i = 0; i < INBOX.size(); i++) {
+                    emails.add(new MailboxReader.Fetched(i + 1, INBOX.get(i), java.time.Instant.now()));
+                }
+                // always everything: a report read twice must be counted once
+                return new MailboxReader.Batch(1, INBOX.size(), emails, false);
+            };
+        }
+
         @Bean
         FlywayMigrationStrategy cleanThenMigrate() {
             return (Flyway flyway) -> {
@@ -90,6 +108,9 @@ class SendingIntegrationTest {
     @BeforeEach
     void clean() throws Exception {
         smtp = new FakeSmtpServer("mailer", "pw");
+        INBOX.clear();
+        jdbc.update("delete from bounce_event");
+        jdbc.update("delete from bounce_mailbox");
         jdbc.update("delete from send_message");
         jdbc.update("delete from send_job");
         jdbc.update("delete from test_email");
@@ -433,5 +454,186 @@ class SendingIntegrationTest {
         assertThat(worker.tick()).isEqualTo(1);
         assertThat(jdbc.queryForObject("select provider_id::text from send_job where id = ?", String.class, first))
                 .isEqualTo(backup);
+    }
+
+    @Autowired
+    private com.mailpilot.delivery.bounce.application.BounceService bounces;
+
+    private List<JsonNode> suppressions() throws Exception {
+        List<String> rows = jdbc.queryForList(
+                "select payload::text from delivery_outbox_event where event_type = ? order by occurred_at, id",
+                String.class,
+                "delivery.address.suppress-requested.v1");
+        List<JsonNode> out = new java.util.ArrayList<>();
+        for (String r : rows) {
+            out.add(json.readTree(r));
+        }
+        return out;
+    }
+
+    private UUID messageTo(String email) {
+        return jdbc.queryForObject("select id from send_message where email = ?", UUID.class, email);
+    }
+
+    @Test
+    void bouncesAndComplaintsAreRecordedAndTheAddressesSuppressed() throws Exception {
+        UUID sender = setUp(null);
+        UUID sendId = UUID.randomUUID();
+        UUID campaignId = UUID.randomUUID();
+        sending.requested(new SendingEvents.SendRequested(
+                sendId, campaignId, "Winter sale", null, sender, "Shop", "news@shop.example", null, "Hi", null));
+        sending.emailReady(new SendingEvents.EmailReady(sendId, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
+        sending.recipients(new SendingEvents.Recipients(
+                sendId,
+                campaignId,
+                1,
+                true,
+                3,
+                null,
+                List.of(
+                        contact("ann@example.org", "Ann"),
+                        contact("bob@example.net", "Bob"),
+                        contact("reject@acme.example", "Rex"))));
+        assertThat(worker.tick()).isEqualTo(3);
+
+        // refused while sending: a hard bounce, suppressed at once
+        assertThat(status("reject@acme.example")).isEqualTo("BOUNCED");
+        Map<String, Object> smtpBounce = jdbc.queryForMap(
+                "select kind, source, suppressed, from_domain, campaign_id from bounce_event where email = ?",
+                "reject@acme.example");
+        assertThat(smtpBounce)
+                .containsEntry("kind", "HARD")
+                .containsEntry("source", "SMTP")
+                .containsEntry("suppressed", true)
+                .containsEntry("from_domain", "shop.example")
+                .containsEntry("campaign_id", campaignId);
+        assertThat(suppressions()).hasSize(1);
+        assertThat(suppressions().get(0).path("email").asText()).isEqualTo("reject@acme.example");
+        assertThat(suppressions().get(0).path("reason").asText()).isEqualTo("HARD_BOUNCE");
+
+        // a bounce report and a complaint arrive in the bounce mailbox
+        INBOX.add(com.mailpilot.delivery.bounce.application.ReportParserTest.dsn(
+                        "failed", "5.1.1", "550 5.1.1 The email account that you tried to reach does not exist.")
+                .replace(
+                        com.mailpilot.delivery.bounce.application.ReportParserTest.OURS.toString(),
+                        messageTo("ann@example.org").toString())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        INBOX.add(String.join(
+                        "\r\n",
+                        "From: fbl@isp.example",
+                        "Subject: Abuse report",
+                        "Message-ID: <arf-1@isp.example>",
+                        "MIME-Version: 1.0",
+                        "Content-Type: multipart/report; report-type=feedback-report; boundary=\"b\"",
+                        "",
+                        "--b",
+                        "Content-Type: message/feedback-report",
+                        "",
+                        "Feedback-Type: abuse",
+                        "Version: 1",
+                        "",
+                        "--b",
+                        "Content-Type: text/rfc822-headers",
+                        "",
+                        "To: bob@example.net",
+                        "X-MailPilot-Message: " + messageTo("bob@example.net"),
+                        "",
+                        "--b--",
+                        "")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        INBOX.add("From: dan@example.com\r\nSubject: Thanks\r\n\r\nSee you!\r\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        String boss = TestJwt.user()
+                .name("Ada Admin")
+                .perms(
+                        "deliverability.provider.view",
+                        "deliverability.provider.create",
+                        "deliverability.provider.update",
+                        "deliverability.provider.delete",
+                        "deliverability.domain.view")
+                .bearer();
+        JsonNode box = call(
+                        post("/api/v1/delivery/bounce-mailboxes")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of(
+                                        "name", "Shop bounces",
+                                        "host", "imap.shop.example",
+                                        "port", 993,
+                                        "security", "SSL",
+                                        "username", "news@shop.example",
+                                        "password", "secret-pw"))),
+                        201)
+                .path("data");
+        assertThat(box.path("hasPassword").asBoolean()).isTrue();
+        assertThat(box.toString()).doesNotContain("secret-pw");
+        String boxId = box.path("id").asText();
+
+        JsonNode read = call(
+                        post("/api/v1/delivery/bounce-mailboxes/" + boxId + "/read")
+                                .header("Authorization", boss),
+                        200)
+                .path("data");
+        assertThat(read.path("ok").asBoolean()).as(read.toString()).isTrue();
+        assertThat(read.path("emailsRead").asInt()).isEqualTo(3);
+        assertThat(read.path("reportsFound").asInt()).isEqualTo(2);
+        assertThat(read.path("mailbox").path("reportsFound").asInt()).isEqualTo(2);
+        assertThat(status("ann@example.org")).isEqualTo("BOUNCED");
+        assertThat(status("bob@example.net")).isEqualTo("COMPLAINED");
+        assertThat(suppressions())
+                .extracting(
+                        n -> n.path("email").asText() + " " + n.path("reason").asText())
+                .containsExactly(
+                        "reject@acme.example HARD_BOUNCE", "ann@example.org HARD_BOUNCE", "bob@example.net COMPLAINT");
+
+        // read again: nothing is counted twice
+        read = call(post("/api/v1/delivery/bounce-mailboxes/" + boxId + "/read").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(read.path("reportsFound").asInt()).isZero();
+        assertThat(suppressions()).hasSize(3);
+
+        // soft bounces: suppressed after 3 on different sends within 30 days
+        for (int i = 1; i <= 3; i++) {
+            bounces.fromReport(
+                    UUID.fromString(boxId),
+                    100 + i,
+                    new com.mailpilot.delivery.bounce.application.ReportParser.Report(
+                            com.mailpilot.delivery.bounce.application.ReportParser.Type.BOUNCE,
+                            "<soft-" + i + "@mx.example>",
+                            List.of(new com.mailpilot.delivery.bounce.application.ReportParser.Recipient(
+                                    "carl@example.com",
+                                    "4.2.2",
+                                    "452 4.2.2 Mailbox full",
+                                    com.mailpilot.delivery.bounce.domain.BounceKind.SOFT)),
+                            null),
+                    java.time.Instant.now());
+            assertThat(suppressions()).hasSize(i < 3 ? 3 : 4);
+        }
+
+        // the pages: the latest bounces and each From domain's rates
+        JsonNode hard = call(get("/api/v1/delivery/bounces?kind=hard").header("Authorization", boss), 200);
+        assertThat(hard.path("data").size()).isEqualTo(2);
+        JsonNode rates = call(get("/api/v1/delivery/bounces/rates").header("Authorization", boss), 200)
+                .path("data");
+        JsonNode shop = null;
+        for (JsonNode r : rates) {
+            if (r.path("domain").asText().equals("shop.example")) {
+                shop = r;
+            }
+        }
+        assertThat(shop).as(rates.toString()).isNotNull();
+        assertThat(shop.path("sent").asLong()).isEqualTo(2);
+        assertThat(shop.path("hard").asLong()).isEqualTo(2);
+        assertThat(shop.path("complaints").asLong()).isEqualTo(1);
+        assertThat(shop.path("level").asText()).isEqualTo("FAIL");
+        JsonNode summary = call(
+                        get("/api/v1/delivery/campaigns/" + campaignId + "/send")
+                                .header("Authorization", admin),
+                        200)
+                .path("data");
+        assertThat(summary.path("bounced").asLong()).isEqualTo(2);
+        assertThat(summary.path("complained").asLong()).isEqualTo(1);
+        call(get("/api/v1/delivery/bounce-mailboxes").header("Authorization", admin), 403);
     }
 }

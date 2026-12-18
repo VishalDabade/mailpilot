@@ -575,6 +575,7 @@ describe('sending', () => {
           deferred: 0,
           failed: 0,
           bounced: 1,
+          complained: 0,
           createdAt: '2026-12-16T11:00:00Z',
           startedAt: '2026-12-16T11:00:05Z',
           finishedAt: '2026-12-16T11:01:00Z',
