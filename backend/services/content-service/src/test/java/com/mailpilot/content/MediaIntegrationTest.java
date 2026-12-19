@@ -513,4 +513,53 @@ class MediaIntegrationTest {
     private static String code(JsonNode error) {
         return error.path("error").path("code").asText();
     }
+
+    @Test
+    void ownScopedPeopleSeeAndChangeOnlyTheirOwnImages() throws Exception {
+        String run = UUID.randomUUID().toString().substring(0, 6);
+        String[] perms = {"design.media.view", "design.media.create", "design.media.update", "design.media.delete"};
+        String[] own = java.util.Arrays.stream(perms).map(p -> p + "@OWN").toArray(String[]::new);
+        String ann = TestJwt.user().name("Ann Own").perms(perms).scopes(own).bearer();
+        String bob = TestJwt.user().name("Bob Own").perms(perms).scopes(own).bearer();
+
+        String annImage = upload(ann, file("ann-" + run + ".png", image("png", 300, 200)))
+                .path("uploaded")
+                .path(0)
+                .path("id")
+                .asText();
+        upload(bob, file("bob-" + run + ".png", image("png", 300, 200)));
+
+        // each lists only their own; an ALL-scoped designer sees both
+        JsonNode bobList = call(get(BASE + "?q=" + run).header("Authorization", bob), 200);
+        assertThat(bobList.path("data").size()).isEqualTo(1);
+        assertThat(bobList.path("data").path(0).path("name").asText()).startsWith("bob-");
+        assertThat(call(get(BASE + "?q=" + run).header("Authorization", token()), 200)
+                        .path("data")
+                        .size())
+                .isEqualTo(2);
+
+        // someone else's image is "not found", for reading and for changing
+        call(get(BASE + "/" + annImage).header("Authorization", bob), 404);
+        call(delete(BASE + "/" + annImage).header("Authorization", bob), 404);
+        call(get(BASE + "/" + annImage).header("Authorization", ann), 200);
+
+        // folder names are each person's own: both may have "Brand"
+        String folders = BASE + "/folders";
+        call(
+                post(folders)
+                        .header("Authorization", ann)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("name", "Brand " + run))),
+                201);
+        call(
+                post(folders)
+                        .header("Authorization", bob)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("name", "Brand " + run))),
+                201);
+        assertThat(call(get(folders).header("Authorization", bob), 200)
+                        .path("data")
+                        .toString())
+                .contains("Brand " + run);
+    }
 }

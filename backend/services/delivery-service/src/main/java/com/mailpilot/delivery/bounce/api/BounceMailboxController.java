@@ -49,10 +49,14 @@ public class BounceMailboxController {
             @Size(max = 600) String password,
             @Size(max = 300) String folder,
             Boolean enabled,
+            @Size(max = 20) String authMethod,
+            @Size(max = 200) String tenantId,
+            @Size(max = 200) String clientId,
             @PositiveOrZero Long version) {
 
         MailboxInput input() {
-            return new MailboxInput(name, host, port, security, username, password, folder, enabled);
+            return new MailboxInput(
+                    name, host, port, security, username, password, folder, enabled, authMethod, tenantId, clientId);
         }
     }
 
@@ -73,7 +77,7 @@ public class BounceMailboxController {
 
     @PutMapping("/{id}")
     @RequiresPermission("deliverability.provider.update")
-    @Operation(summary = "Change a bounce mailbox; an empty password keeps the saved one")
+    @Operation(summary = "Change a bounce mailbox; an empty password (or client secret) keeps the saved one")
     public ApiResponse<MailboxView> update(@PathVariable UUID id, @Valid @RequestBody MailboxRequest r) {
         if (r.version() == null) {
             throw new BadRequestException(ErrorCodes.VALIDATION_FAILED, "version is required");

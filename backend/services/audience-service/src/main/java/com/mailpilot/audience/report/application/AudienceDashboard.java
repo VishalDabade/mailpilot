@@ -30,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class AudienceDashboard {
 
     public static final String CONTACT_VIEW = "audience.contact.view";
+    /** The dashboard; with the OWN scope its figures count only the caller's own records. */
+    static final String DASHBOARD_VIEW = "dashboard.overview.view";
+
     public static final int RECENT = 8;
 
     /** Written out (not bound) so the partial index on these types is used. */
@@ -70,21 +73,24 @@ public class AudienceDashboard {
 
     @Transactional(readOnly = true)
     public Overview overview(ReportPeriod p) {
-        ContactReport r = reports.contacts(p, new Filter(null, null, null));
+        UUID owner = MailPilotSecurity.ownerLimit(DASHBOARD_VIEW).orElse(null);
+        ContactReport r = reports.contacts(p, new Filter(null, null, null), owner);
         Optional<MailPilotPrincipal> me = MailPilotSecurity.currentUser();
         List<Recent> recent = me.filter(u -> u.hasPermission(CONTACT_VIEW))
                 .map(u -> recent(u.ownRecordsOnly(CONTACT_VIEW) ? u.userId() : null))
                 .orElse(null);
-        return new Overview(r.from(), r.to(), r.timeZone(), r.summary(), r.days(), recent, counts());
+        return new Overview(r.from(), r.to(), r.timeZone(), r.summary(), r.days(), recent, counts(owner));
     }
 
-    private Counts counts() {
+    /** {@code owner}: only what that person created (OWN-scoped dashboard), or null for all. */
+    private Counts counts(UUID owner) {
+        String mine = " and (cast(:owner as uuid) is null or created_by = cast(:owner as uuid))";
         return jdbc.queryForObject(
-                "select (select count(*) from contact_list where deleted_at is null),"
-                        + " (select count(*) from contact_group where deleted_at is null),"
-                        + " (select count(*) from segment where deleted_at is null),"
-                        + " (select count(*) from contact where source = 'IMPORT' and deleted_at is null)",
-                new MapSqlParameterSource(),
+                "select (select count(*) from contact_list where deleted_at is null" + mine + "),"
+                        + " (select count(*) from contact_group where deleted_at is null" + mine + "),"
+                        + " (select count(*) from segment where deleted_at is null" + mine + "),"
+                        + " (select count(*) from contact where source = 'IMPORT' and deleted_at is null" + mine + ")",
+                new MapSqlParameterSource("owner", owner == null ? null : owner.toString()),
                 (rs, i) -> new Counts(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)));
     }
 

@@ -14,8 +14,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface ContactListRepository extends JpaRepository<ContactList, UUID>, JpaSpecificationExecutor<ContactList> {
 
-    @Query("select l from ContactList l where lower(l.name) = lower(:name)")
-    Optional<ContactList> findByName(@Param("name") String name);
+    /** A list of {@code owner} with this name: names are unique per person (user-level isolation). */
+    @Query("select l from ContactList l where lower(l.name) = lower(:name) and l.createdBy = :owner")
+    Optional<ContactList> findByName(@Param("name") String name, @Param("owner") UUID owner);
 
     /** Live lists by name, for pickers; {@code owner} limits them to one creator. */
     @Query("select l from ContactList l where (:owner is null or l.createdBy = :owner) order by lower(l.name)")

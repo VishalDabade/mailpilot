@@ -75,6 +75,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SegmentService {
 
     static final String VIEW = "audience.segment.view";
+    static final String UPDATE = "audience.segment.update";
+    static final String DELETE = "audience.segment.delete";
     static final String CONTACT_VIEW = "audience.contact.view";
     static final String LIST_VIEW = "audience.list.view";
     static final String GROUP_VIEW = "audience.group.view";
@@ -127,16 +129,24 @@ public class SegmentService {
         return SegmentFields.all(fields.findAllByOrderByPositionAscLabelAsc());
     }
 
-    /** Campaigns sent, latest first, to choose from in engagement conditions (T-04). */
+    /**
+     * Campaigns sent, latest first, to choose from in engagement conditions (T-04). With an OWN-scoped segment
+     * permission, only campaigns sent to the caller's own contacts (so their own campaigns) are offered.
+     */
     @Transactional(readOnly = true)
     public List<CampaignOption> campaigns() {
+        UUID owner = owner(VIEW);
         return jdbc.query(
-                "select id, name, sent_at from engagement_campaign order by sent_at desc, id limit "
-                        + MAX_CAMPAIGN_OPTIONS,
+                "select e.id, e.name, e.sent_at from engagement_campaign e where cast(? as uuid) is null"
+                        + " or exists (select 1 from contact_campaign cc join contact k on k.id = cc.contact_id"
+                        + " where cc.campaign_id = e.id and k.created_by = cast(? as uuid))"
+                        + " order by e.sent_at desc, e.id limit " + MAX_CAMPAIGN_OPTIONS,
                 (rs, i) -> new CampaignOption(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
-                        rs.getTimestamp("sent_at").toInstant()));
+                        rs.getTimestamp("sent_at").toInstant()),
+                owner,
+                owner);
     }
 
     @Transactional(readOnly = true)
@@ -164,7 +174,7 @@ public class SegmentService {
 
     @Transactional(readOnly = true)
     public List<SegmentOption> options() {
-        return segments.findAllByName().stream()
+        return segments.findAllByName(owner(VIEW)).stream()
                 .map(s -> new SegmentOption(s.getId(), s.getName(), s.getKind()))
                 .toList();
     }
@@ -215,7 +225,7 @@ public class SegmentService {
         String d = description(description);
         SegmentKind k = kind(kind, SegmentKind.DYNAMIC);
         SegmentRule r = checked(rules);
-        nameFree(n, null);
+        nameFree(n, null, ActorContext.currentOrSystem());
         Segment s = Segment.create(n, d, k, toMap(r), actorName());
         if (k == SegmentKind.STATIC) {
             s.snapshotTaken(Instant.now(clock));
@@ -232,7 +242,7 @@ public class SegmentService {
     @Transactional
     public SegmentView update(
             UUID id, long expectedVersion, String name, String description, String kind, SegmentRule rules) {
-        Segment s = find(id);
+        Segment s = findToChange(id, UPDATE);
         if (!Objects.equals(s.getVersion(), expectedVersion)) {
             throw new ConflictException(
                     ErrorCodes.VERSION_CONFLICT, "Someone else changed this segment; reload and try again");
@@ -242,7 +252,7 @@ public class SegmentService {
         SegmentKind k = kind(kind, s.getKind());
         SegmentRule r = checked(rules);
         if (!n.equalsIgnoreCase(s.getName())) {
-            nameFree(n, id);
+            nameFree(n, id, s.getCreatedBy());
         }
         boolean wasStatic = s.getKind() == SegmentKind.STATIC;
         List<String> changed = s.update(n, d, k, toMap(r));
@@ -267,7 +277,7 @@ public class SegmentService {
     /** Removes the segment for good; contacts stay as they are. */
     @Transactional
     public void delete(UUID id) {
-        Segment s = find(id);
+        Segment s = findToChange(id, DELETE);
         activity.removeFor(SubjectType.SEGMENT, List.of(id));
         segments.delete(s);
         segments.flush();
@@ -305,7 +315,7 @@ public class SegmentService {
     /** Works out a static segment's contacts again from its rules. */
     @Transactional
     public SegmentView refresh(UUID id) {
-        Segment s = find(id);
+        Segment s = findToChange(id, UPDATE);
         if (s.getKind() != SegmentKind.STATIC) {
             throw new BusinessRuleException("NOT_STATIC", "Only a static segment keeps a snapshot to refresh");
         }
@@ -579,14 +589,31 @@ public class SegmentService {
                 s.getVersion() == null ? 0 : s.getVersion());
     }
 
+    /** A segment the caller may see: with an OWN view permission only their own; others are "not found". */
     private Segment find(UUID id) {
-        return segments.findById(id).orElseThrow(() -> NotFoundException.of("Segment"));
+        UUID owner = owner(VIEW);
+        return segments.findById(id)
+                .filter(s -> owner == null || owner.equals(s.getCreatedBy()))
+                .orElseThrow(() -> NotFoundException.of("Segment"));
     }
 
-    private void nameFree(String name, UUID self) {
-        segments.findByName(name).filter(other -> !other.getId().equals(self)).ifPresent(other -> {
-            throw new ConflictException("SEGMENT_NAME_TAKEN", "There is already a segment called " + name);
-        });
+    /** A segment the caller may change with {@code permission}: with OWN scope, their own only. */
+    private Segment findToChange(UUID id, String permission) {
+        Segment s = find(id);
+        UUID owner = owner(permission);
+        if (owner != null && !owner.equals(s.getCreatedBy())) {
+            throw NotFoundException.of("Segment");
+        }
+        return s;
+    }
+
+    /** No other segment of {@code owner} has this name (names are unique per person). */
+    private void nameFree(String name, UUID self, UUID owner) {
+        segments.findByName(name, owner)
+                .filter(other -> !other.getId().equals(self))
+                .ifPresent(other -> {
+                    throw new ConflictException("SEGMENT_NAME_TAKEN", "There is already a segment called " + name);
+                });
     }
 
     private String freeCopyName(String original) {
@@ -595,7 +622,8 @@ public class SegmentService {
             base = base.substring(0, 95).trim();
         }
         String name = base;
-        for (int i = 2; segments.findByName(name).isPresent(); i++) {
+        UUID me = ActorContext.currentOrSystem();
+        for (int i = 2; segments.findByName(name, me).isPresent(); i++) {
             name = base + " (" + i + ")";
         }
         return name;
@@ -623,6 +651,10 @@ public class SegmentService {
                 .filter(s -> !s.isEmpty())
                 .ifPresent(text -> parts.add((root, cq, cb) ->
                         cb.like(cb.lower(root.get("name")), "%" + escape(text.toLowerCase(Locale.ROOT)) + "%", '\\')));
+        UUID owner = owner(VIEW);
+        if (owner != null) {
+            parts.add((root, cq, cb) -> cb.equal(root.get("createdBy"), owner));
+        }
         return Specification.allOf(parts);
     }
 

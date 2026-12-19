@@ -22,12 +22,13 @@ public interface MediaFolderRepository extends JpaRepository<MediaFolder, UUID> 
         return parentId == null ? findByParentIdIsNull() : findByParentId(parentId);
     }
 
-    /** Live images directly in each folder. */
+    /** Live images directly in each folder; of {@code owner} only when not null (OWN scope). */
     @Query(
             value = "select folder_id as folderId, count(*) as images from media_asset"
-                    + " where deleted_at is null and folder_id is not null group by folder_id",
+                    + " where deleted_at is null and folder_id is not null"
+                    + " and (cast(:owner as uuid) is null or created_by = :owner) group by folder_id",
             nativeQuery = true)
-    List<FolderCount> imageCounts();
+    List<FolderCount> imageCounts(@Param("owner") UUID owner);
 
     interface FolderCount {
         UUID getFolderId();
@@ -36,9 +37,10 @@ public interface MediaFolderRepository extends JpaRepository<MediaFolder, UUID> 
     }
 
     @Query(
-            value = "select count(*) from media_asset where deleted_at is null and folder_id is null",
+            value = "select count(*) from media_asset where deleted_at is null and folder_id is null"
+                    + " and (cast(:owner as uuid) is null or created_by = :owner)",
             nativeQuery = true)
-    long countUnfiled();
+    long countUnfiled(@Param("owner") UUID owner);
 
     /** Images, deleted ones included, moved to another folder (null: none). */
     @Modifying

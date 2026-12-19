@@ -1,10 +1,14 @@
 package com.mailpilot.delivery.bounce.application;
 
+import com.mailpilot.common.security.MailPilotSecurity;
 import com.mailpilot.delivery.bounce.application.BounceViews.BounceView;
 import com.mailpilot.delivery.bounce.application.BounceViews.DomainRates;
 import com.mailpilot.delivery.bounce.domain.BounceEvent;
 import com.mailpilot.delivery.bounce.domain.BounceEventRepository;
 import com.mailpilot.delivery.bounce.domain.BounceKind;
+import com.mailpilot.delivery.sending.domain.SendJob;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -67,6 +72,14 @@ public class BounceQueries {
             parts.add((root, cq, cb) ->
                     cb.or(cb.like(root.get("email"), like, '\\'), cb.like(root.get("fromDomain"), like, '\\')));
         }
+        // with campaigns limited to one's own (OWN), only bounces of one's own sends are listed
+        MailPilotSecurity.ownerLimit("campaign.campaign.view")
+                .ifPresent(me -> parts.add((root, cq, cb) -> {
+                    Subquery<UUID> mine = cq.subquery(UUID.class);
+                    Root<SendJob> job = mine.from(SendJob.class);
+                    mine.select(job.get("id")).where(cb.equal(job.get("ownerId"), me));
+                    return root.get("jobId").in(mine);
+                }));
         return bounces.findAll(
                         Specification.allOf(parts),
                         PageRequest.of(page, size, Sort.by(Sort.Order.desc("occurredAt"), Sort.Order.desc("id"))))

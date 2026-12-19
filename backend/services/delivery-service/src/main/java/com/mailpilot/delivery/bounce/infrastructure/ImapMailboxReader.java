@@ -10,16 +10,19 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Store;
 import jakarta.mail.UIDFolder;
+import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.search.ComparisonTerm;
 import jakarta.mail.search.ReceivedDateTerm;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,7 +30,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads a mailbox over IMAP with Jakarta Mail. The folder is opened read-only (EXAMINE), so reading marks
- * nothing as read. Emails over {@link #MAX_BYTES} are skipped: reports are small.
+ * nothing as read. Of emails over {@link #MAX_BYTES} only the headers are read: reports are small, and a
+ * large reply is shown with a note to open it in the mailbox.
  */
 @Component
 public class ImapMailboxReader implements MailboxReader {
@@ -43,21 +47,7 @@ public class ImapMailboxReader implements MailboxReader {
     @Override
     public Batch read(Settings s, Long uidValidity, Long lastUid, int max, int firstDays) throws MailboxFailure {
         String protocol = s.security() == SmtpSecurity.SSL ? "imaps" : "imap";
-        Properties p = new Properties();
-        String k = "mail." + protocol + ".";
-        p.put(k + "host", s.host());
-        p.put(k + "port", String.valueOf(s.port()));
-        p.put(k + "connectiontimeout", String.valueOf(timeout.toMillis()));
-        p.put(k + "timeout", String.valueOf(timeout.toMillis()));
-        p.put(k + "writetimeout", String.valueOf(timeout.toMillis()));
-        if (s.security() == SmtpSecurity.STARTTLS) {
-            p.put(k + "starttls.enable", "true");
-            p.put(k + "starttls.required", "true");
-        }
-        if (s.security() != SmtpSecurity.NONE) {
-            p.put(k + "ssl.checkserveridentity", "true");
-        }
-        Session session = Session.getInstance(p);
+        Session session = Session.getInstance(properties(s, protocol));
         Store store = null;
         Folder folder = null;
         try {
@@ -93,14 +83,7 @@ public class ImapMailboxReader implements MailboxReader {
             long last = first ? 0 : lastUid;
             for (Message m : now) {
                 long uid = uids.getUID(m);
-                byte[] raw = null;
-                if (m.getSize() >= 0 && m.getSize() <= MAX_BYTES) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream(Math.max(m.getSize(), 1024));
-                    m.writeTo(bytes);
-                    raw = bytes.toByteArray();
-                }
-                Date received = m.getReceivedDate();
-                out.add(new Fetched(uid, raw, received == null ? null : received.toInstant()));
+                out.add(fetched(m, uid));
                 last = Math.max(last, uid);
             }
             if (first && !more) {
@@ -110,6 +93,14 @@ public class ImapMailboxReader implements MailboxReader {
             }
             return new Batch(validity, last, out, more);
         } catch (AuthenticationFailedException e) {
+            if (s.xoauth2()) {
+                throw new MailboxFailure(
+                        "Microsoft gave MailPilot a token, but the mailbox refused it. In Exchange Online the app needs"
+                                + " access to this mailbox: register its service principal (New-ServicePrincipal) and"
+                                + " give it FullAccess to the mailbox (Add-MailboxPermission). Check too that the"
+                                + " username is the mailbox's address and that IMAP is on for it.",
+                        e);
+            }
             throw new MailboxFailure(
                     "The mailbox refused the sign-in. Check the username and password (Microsoft 365 and Gmail may"
                             + " need an app password, or do not allow IMAP sign-in with a password).",
@@ -119,6 +110,57 @@ public class ImapMailboxReader implements MailboxReader {
         } finally {
             close(folder, store);
         }
+    }
+
+    /** How to connect: server, timeouts, TLS and, for Microsoft 365, XOAUTH2. */
+    private Properties properties(Settings s, String protocol) {
+        Properties p = new Properties();
+        String k = "mail." + protocol + ".";
+        p.put(k + "host", s.host());
+        p.put(k + "port", String.valueOf(s.port()));
+        p.put(k + "connectiontimeout", String.valueOf(timeout.toMillis()));
+        p.put(k + "timeout", String.valueOf(timeout.toMillis()));
+        p.put(k + "writetimeout", String.valueOf(timeout.toMillis()));
+        if (s.security() == SmtpSecurity.STARTTLS) {
+            p.put(k + "starttls.enable", "true");
+            p.put(k + "starttls.required", "true");
+        }
+        if (s.security() != SmtpSecurity.NONE) {
+            p.put(k + "ssl.checkserveridentity", "true");
+        }
+        if (s.xoauth2()) {
+            // Microsoft 365: the "password" is an access token, sent with SASL XOAUTH2
+            p.put(k + "auth.mechanisms", "XOAUTH2");
+        }
+        return p;
+    }
+
+    /** The whole email, or only its headers when it is over {@link #MAX_BYTES}. */
+    private static Fetched fetched(Message m, long uid) throws MessagingException, IOException {
+        byte[] raw;
+        boolean headersOnly = m.getSize() < 0 || m.getSize() > MAX_BYTES;
+        if (headersOnly) {
+            raw = headers(m);
+        } else {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(Math.max(m.getSize(), 1024));
+            m.writeTo(bytes);
+            raw = bytes.toByteArray();
+        }
+        Date received = m.getReceivedDate();
+        return new Fetched(uid, raw, received == null ? null : received.toInstant(), headersOnly);
+    }
+
+    /** Only the headers of an email too large to read whole. */
+    private static byte[] headers(Message m) throws MessagingException {
+        if (!(m instanceof MimeMessage mime)) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        Enumeration<String> lines = mime.getAllHeaderLines();
+        while (lines.hasMoreElements()) {
+            b.append(lines.nextElement()).append("\r\n");
+        }
+        return b.append("\r\n").toString().getBytes(StandardCharsets.ISO_8859_1);
     }
 
     private static long uid(UIDFolder uids, Message m) {

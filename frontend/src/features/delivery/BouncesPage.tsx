@@ -159,7 +159,7 @@ function Mailboxes() {
 
   return (
     <Card
-      title="Bounce mailboxes"
+      title="Mailboxes (bounces and replies)"
       extra={
         canCreate && (
           <Button icon={<PlusOutlined />} onClick={() => setEditing('new')}>
@@ -170,9 +170,10 @@ function Mailboxes() {
     >
       {holder}
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        Receiving servers send most bounces back later, as emails to the From address. MailPilot
-        reads these mailboxes every 5 minutes, read-only, and also catches complaint reports from
-        Outlook.com, Yahoo and others that send them. Add each mailbox that receives them.
+        Receiving servers send most bounces back later, as emails to the From address, and people
+        reply to it too. MailPilot reads these mailboxes every 5 minutes, read-only: it catches
+        bounce and complaint reports (from Outlook.com, Yahoo and others that send them) and keeps
+        replies to your campaign emails on the Replies page. Add each From address’s mailbox.
       </Typography.Paragraph>
       {list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
@@ -186,9 +187,10 @@ function Mailboxes() {
           scroll={{ x: 'max-content' }}
           locale={{
             emptyText: (
-              <EmptyState title="No bounce mailboxes yet.">
+              <EmptyState title="No mailboxes yet.">
                 <Typography.Text type="secondary">
-                  Only bounces refused while sending are counted until you add one.
+                  Until you add one, only bounces refused while sending are counted, and replies are
+                  not shown in MailPilot.
                 </Typography.Text>
               </EmptyState>
             ),
@@ -204,15 +206,27 @@ function Mailboxes() {
                   </Typography.Text>
                   <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     {m.username} · {m.host}:{m.port} · {m.folder}
+                    {m.authMethod === 'MICROSOFT' && (
+                      <Tag color="blue" style={{ marginInlineStart: 6 }}>
+                        Microsoft 365
+                      </Tag>
+                    )}
                   </Typography.Text>
                 </Flex>
               ),
             },
             { title: 'Last read', key: 'read', render: (_: unknown, m) => <ReadStatus m={m} /> },
             {
-              title: 'Found',
+              title: 'Bounces found',
               dataIndex: 'reportsFound',
               key: 'found',
+              align: 'right',
+              render: (n: number) => <span className="tabular">{n.toLocaleString()}</span>,
+            },
+            {
+              title: 'Replies found',
+              dataIndex: 'repliesFound',
+              key: 'replies',
               align: 'right',
               render: (n: number) => <span className="tabular">{n.toLocaleString()}</span>,
             },

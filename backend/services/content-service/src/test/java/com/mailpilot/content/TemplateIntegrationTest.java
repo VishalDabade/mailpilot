@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.common.test.db.MailPilotIntegrationTest;
 import com.mailpilot.common.test.security.TestJwt;
 import com.mailpilot.common.test.security.TestJwtConfiguration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -304,7 +305,12 @@ class TemplateIntegrationTest {
         String run = UUID.randomUUID().toString().substring(0, 6);
         UUID meId = UUID.randomUUID();
         String me = TestJwt.user().user(meId).name("Mia Maker").perms(ALL_PERMS).bearer();
-        String other = TestJwt.user().name("Oli Other").perms(ALL_PERMS).bearer();
+        // Oli holds the template permissions on their own records only (OWN), like a Manager
+        String other = TestJwt.user()
+                .name("Oli Other")
+                .perms(ALL_PERMS)
+                .scopes(Arrays.stream(ALL_PERMS).map(p -> p + "@OWN").toArray(String[]::new))
+                .bearer();
         String admin = TestJwt.user().roles("SUPER_ADMIN").perms(ALL_PERMS).bearer();
         String viewer = TestJwt.user().perms("design.template.view").bearer();
 
@@ -338,7 +344,10 @@ class TemplateIntegrationTest {
         assertThat(created.path("mjml").asText()).isEqualTo(MJML);
         assertThat(created.path("project").isNull()).isTrue();
         assertThat(created.path("template").path("categoryName").asText()).isEqualTo("Sales " + run);
-        assertThat(created.path("template").path("shared").asBoolean()).isTrue();
+        // new templates are private ("Only me") until their maker shares them
+        assertThat(created.path("template").path("shared").asBoolean()).isFalse();
+        call(get(BASE + "/" + id).header("Authorization", other), 404);
+        call(by(me, put(BASE + "/" + id + "/sharing"), Map.of("shared", true)), 200);
         starter.put("mjml", "<mjml><mj-body><mj-raw><script>x</script></mj-raw></mj-body></mjml>");
         assertThat(code(call(by(me, post(BASE), starter), 422))).isEqualTo("SCRIPT_NOT_ALLOWED");
         starter.put("mjml", MJML);
@@ -358,20 +367,28 @@ class TemplateIntegrationTest {
         call(get(q + "&filter=category:eq:abc").header("Authorization", other), 400);
         call(get(q + "&filter=scope:eq:everything").header("Authorization", other), 400);
 
+        // only its maker (or someone holding ALL scope) files it; a shared template is not others' to change
+        assertThat(code(call(by(other, put(BASE + "/" + id + "/category"), new HashMap<>(Map.of())), 403)))
+                .isEqualTo("TEMPLATE_NOT_YOURS");
         // moving it and changing who sees it leave the version the builder saves with alone
-        JsonNode moved = call(by(other, put(BASE + "/" + id + "/category"), new HashMap<>(Map.of())), 200)
+        JsonNode moved = call(by(me, put(BASE + "/" + id + "/category"), new HashMap<>(Map.of())), 200)
                 .path("data");
         assertThat(moved.path("categoryId").isNull()).isTrue();
         assertThat(moved.path("version").asLong()).isEqualTo(version);
-        call(by(other, put(BASE + "/" + id + "/category"), Map.of("categoryId", promoId)), 200);
+        call(by(admin, put(BASE + "/" + id + "/category"), Map.of("categoryId", promoId)), 200);
         assertThat(code(call(by(other, put(BASE + "/" + id + "/sharing"), Map.of("shared", false)), 403)))
                 .isEqualTo("TEMPLATE_NOT_YOURS");
         JsonNode privateOne = call(by(me, put(BASE + "/" + id + "/sharing"), Map.of("shared", false)), 200)
                 .path("data");
         assertThat(privateOne.path("shared").asBoolean()).isFalse();
         assertThat(privateOne.path("version").asLong()).isEqualTo(version);
-        // to anyone else it does not exist
-        save(id, version, PROJECT, HTML, false, 404);
+        // to anyone else on their own records it does not exist
+        call(
+                by(
+                        other,
+                        put(BASE + "/" + id + "/content"),
+                        Map.of("version", version, "project", PROJECT, "mjml", MJML, "html", HTML)),
+                404);
         call(get(BASE + "/" + id).header("Authorization", other), 404);
         call(get(BASE + "/" + id + "/html").header("Authorization", other), 404);
         call(by(other, post(BASE + "/" + id + "/copy"), Map.of()), 404);
@@ -395,13 +412,13 @@ class TemplateIntegrationTest {
         assertThat(autosaved.path("version").asLong()).isEqualTo(version + 1);
         call(by(admin, put(BASE + "/" + id + "/sharing"), Map.of("shared", true)), 200);
 
-        // a copy keeps the category, belongs to whoever copied it and is shared
+        // a copy keeps the category, belongs to whoever copied it and starts private
         JsonNode copy = call(by(other, post(BASE + "/" + id + "/copy"), Map.of()), 201)
                 .path("data")
                 .path("template");
         assertThat(copy.path("categoryId").asText()).isEqualTo(promoId);
         assertThat(copy.path("ownerName").asText()).isEqualTo("Oli Other");
-        assertThat(copy.path("shared").asBoolean()).isTrue();
+        assertThat(copy.path("shared").asBoolean()).isFalse();
 
         // scopes, and stars (each person's own) sorted first
         assertThat(call(get(q + "&filter=scope:eq:mine").header("Authorization", other), 200)

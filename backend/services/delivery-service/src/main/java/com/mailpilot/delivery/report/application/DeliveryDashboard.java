@@ -1,11 +1,13 @@
 package com.mailpilot.delivery.report.application;
 
+import com.mailpilot.common.security.MailPilotSecurity;
 import com.mailpilot.delivery.report.application.CampaignReports.CampaignReport;
 import com.mailpilot.delivery.report.application.CampaignReports.Day;
 import com.mailpilot.delivery.report.application.CampaignReports.Metrics;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -39,11 +41,15 @@ public class DeliveryDashboard {
 
     @Transactional(readOnly = true)
     public Overview overview(ReportPeriod p) {
-        CampaignReport r = reports.report(p, null);
+        // with an OWN-scoped dashboard permission, only the caller's own campaigns are counted
+        UUID owner = MailPilotSecurity.ownerLimit("dashboard.overview.view").orElse(null);
+        CampaignReport r = reports.report(p, null, owner);
         ZonedDateTime monthStart = LocalDate.now(p.zone()).withDayOfMonth(1).atStartOfDay(p.zone());
         Long sent = jdbc.queryForObject(
-                "select count(*) from send_message m where m.sent_at >= :start",
-                new MapSqlParameterSource("start", java.sql.Timestamp.from(monthStart.toInstant())),
+                "select count(*) from send_message m join send_job j on j.id = m.job_id where m.sent_at >= :start"
+                        + " and (cast(:owner as uuid) is null or j.owner_id = cast(:owner as uuid))",
+                new MapSqlParameterSource("start", java.sql.Timestamp.from(monthStart.toInstant()))
+                        .addValue("owner", owner == null ? null : owner.toString()),
                 Long.class);
         return new Overview(
                 r.from(),

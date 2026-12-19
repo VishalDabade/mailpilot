@@ -12,7 +12,7 @@ public final class TemplateViews {
      * A template in a list, without its content.
      *
      * @param categoryId null when it has none
-     * @param shared false: only the person who made it (and a Super Admin) sees it
+     * @param shared false: only the person who made it (and those who may see every template) sees it
      * @param favorite the person asking starred it
      * @param campaignId the campaign whose email this is (D-03); null for templates
      */

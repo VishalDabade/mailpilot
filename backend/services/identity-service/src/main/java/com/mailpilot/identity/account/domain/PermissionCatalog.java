@@ -146,29 +146,32 @@ public final class PermissionCatalog {
                     "Export suppression list",
                     "Download the suppression list as a CSV file"),
             // A-06: segments
-            p("audience.segment.view", "View segments", "See segments, their rules and the contacts they match"),
-            p("audience.segment.create", "Add segments", "Create segments and copy them"),
-            p(
+            own("audience.segment.view", "View segments", "See segments, their rules and the contacts they match"),
+            own("audience.segment.create", "Add segments", "Create segments and copy them"),
+            own(
                     "audience.segment.update",
                     "Edit segments",
                     "Change the rules of segments and refresh the contacts of static segments"),
-            p("audience.segment.delete", "Delete segments", "Delete segments; their contacts stay"),
+            own("audience.segment.delete", "Delete segments", "Delete segments; their contacts stay"),
             // C-01: media library
-            p(
+            own(
                     "design.media.view",
                     "View media library",
                     "See the images in the media library, copy their links and pin images and folders"),
-            p("design.media.create", "Upload images", "Upload images, make resized copies and create folders"),
-            p("design.media.update", "Edit images", "Rename and move images, change their alt text and rename folders"),
-            p("design.media.delete", "Delete images", "Delete images and folders, and restore deleted images"),
+            own("design.media.create", "Upload images", "Upload images, make resized copies and create folders"),
+            own(
+                    "design.media.update",
+                    "Edit images",
+                    "Rename and move images, change their alt text and rename folders"),
+            own("design.media.delete", "Delete images", "Delete images and folders, and restore deleted images"),
             // C-02: email templates (builder and own HTML)
-            p("design.template.view", "View templates", "See saved email templates, preview them and their versions"),
-            p(
+            own("design.template.view", "View templates", "See saved email templates, preview them and their versions"),
+            own(
                     "design.template.create",
                     "Create templates",
                     "Create templates in the builder or from own HTML, and copy templates"),
-            p("design.template.update", "Edit templates", "Change, rename and restore earlier versions of templates"),
-            p("design.template.delete", "Delete templates", "Delete templates for good"),
+            own("design.template.update", "Edit templates", "Change, rename and restore earlier versions of templates"),
+            own("design.template.delete", "Delete templates", "Delete templates for good"),
             p(
                     "design.template.test",
                     "Send test emails",
@@ -181,6 +184,10 @@ public final class PermissionCatalog {
                     "Edit campaigns",
                     "Change draft campaigns: recipients, sender, subject, send time and email; archive and restore"),
             own("campaign.campaign.delete", "Delete campaigns", "Delete draft campaigns for good"),
+            own(
+                    "campaign.reply.view",
+                    "View replies",
+                    "Read replies to campaign emails, found in the senders' mailboxes, and mark them read"),
             // D-02: email providers
             p(
                     "deliverability.provider.view",
@@ -217,13 +224,13 @@ public final class PermissionCatalog {
                     "Change sending rules",
                     "Choose whether senders need a verified domain, and switch open and click tracking on or off"),
             // T-03: reports
-            p(
+            own(
                     "analytics.report.view",
                     "View reports",
                     "See campaign, contact, list and group reports: sends, opens, clicks, bounces and growth"),
-            p("analytics.report.export", "Export reports", "Download reports as CSV files"),
+            own("analytics.report.export", "Export reports", "Download reports as CSV files"),
             // T-04: dashboard
-            p(
+            own(
                     "dashboard.overview.view",
                     "View the dashboard",
                     "See the dashboard figures: contacts, emails sent, open, click, bounce and unsubscribe rates"),

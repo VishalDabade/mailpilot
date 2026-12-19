@@ -615,6 +615,12 @@ describe('sending', () => {
         ),
       ).toBe(true),
     );
+
+    // The numbers and the email are on tabs of their own; the email's sections show only on its tab.
+    expect(screen.getByRole('tab', { name: 'Metrics', selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'To' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Email' }));
+    expect(await screen.findByRole('region', { name: 'To' })).toBeVisible();
   });
 
   it('switches click tracking off for one campaign', async () => {

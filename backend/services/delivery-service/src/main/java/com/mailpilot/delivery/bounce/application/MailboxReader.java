@@ -7,10 +7,33 @@ import java.util.List;
 /** Reads new emails from a mailbox, read-only: nothing in it is marked, moved or deleted (T-01). */
 public interface MailboxReader {
 
-    record Settings(String host, int port, SmtpSecurity security, String username, String password, String folder) {}
+    /**
+     * @param password the password, or with {@code xoauth2} a Microsoft access token
+     * @param xoauth2 sign in with an OAuth 2.0 token (XOAUTH2) instead of a password
+     */
+    record Settings(
+            String host,
+            int port,
+            SmtpSecurity security,
+            String username,
+            String password,
+            String folder,
+            boolean xoauth2) {
 
-    /** One email: its IMAP UID, its bytes (null when too large to be a report) and when it arrived. */
-    record Fetched(long uid, byte[] raw, Instant receivedAt) {}
+        public Settings(String host, int port, SmtpSecurity security, String username, String password, String folder) {
+            this(host, port, security, username, password, folder, false);
+        }
+    }
+
+    /**
+     * One email: its IMAP UID, its bytes and when it arrived. {@code headersOnly}: it was too large to read
+     * whole, so {@code raw} holds only its headers (enough to tell a reply, never a report).
+     */
+    record Fetched(long uid, byte[] raw, Instant receivedAt, boolean headersOnly) {
+        public Fetched(long uid, byte[] raw, Instant receivedAt) {
+            this(uid, raw, receivedAt, false);
+        }
+    }
 
     /**
      * @param uidValidity the folder's UIDVALIDITY now

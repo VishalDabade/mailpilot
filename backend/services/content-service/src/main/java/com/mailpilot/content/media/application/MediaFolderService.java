@@ -50,10 +50,13 @@ public class MediaFolderService {
     /** Every folder, by name, with its depth, its images (not those in folders inside it) and whether you pinned it. */
     @Transactional(readOnly = true)
     public FolderTree tree() {
-        List<MediaFolder> all = folders.findAllByOrderByNameAsc();
+        UUID owner = MediaService.owner(MediaService.VIEW);
+        List<MediaFolder> all = folders.findAllByOrderByNameAsc().stream()
+                .filter(f -> owner == null || owner.equals(f.getCreatedBy()))
+                .toList();
         Map<UUID, MediaFolder> byId = all.stream().collect(Collectors.toMap(MediaFolder::getId, Function.identity()));
         Map<UUID, Long> counts = new HashMap<>();
-        folders.imageCounts().forEach(c -> counts.put(c.getFolderId(), c.getImages()));
+        folders.imageCounts(owner).forEach(c -> counts.put(c.getFolderId(), c.getImages()));
         Set<UUID> pinned = new HashSet<>(folders.pinnedBy(currentUser()));
         List<FolderView> views = all.stream()
                 .map(f -> new FolderView(
@@ -65,7 +68,7 @@ public class MediaFolderService {
                         pinned.contains(f.getId()),
                         f.getVersion() == null ? 0 : f.getVersion()))
                 .toList();
-        return new FolderTree(views, folders.countUnfiled());
+        return new FolderTree(views, folders.countUnfiled(owner));
     }
 
     @Transactional
@@ -73,7 +76,7 @@ public class MediaFolderService {
         String name = name(rawName);
         int depth = 1;
         if (parentId != null) {
-            depth = depth(find(parentId), byId()) + 1;
+            depth = depth(findToChange(parentId, MediaService.CREATE), byId()) + 1;
         }
         if (depth > MAX_DEPTH) {
             throw rule("FOLDER_TOO_DEEP", "parentId", "Folders can go at most " + MAX_DEPTH + " levels deep");
@@ -88,7 +91,7 @@ public class MediaFolderService {
 
     @Transactional
     public FolderView rename(UUID id, long expectedVersion, String rawName) {
-        MediaFolder f = find(id);
+        MediaFolder f = findToChange(id, MediaService.UPDATE);
         if (!Objects.equals(f.getVersion(), expectedVersion)) {
             throw new ConflictException(
                     ErrorCodes.VERSION_CONFLICT, "Someone else changed this folder; reload and try again");
@@ -115,7 +118,7 @@ public class MediaFolderService {
      */
     @Transactional
     public FolderDeleted delete(UUID id) {
-        MediaFolder f = find(id);
+        MediaFolder f = findToChange(id, MediaService.DELETE);
         UUID parent = f.getParentId();
         // free the folder's name first: a folder inside it may have the same name
         f.rename(f.getId().toString());
@@ -154,19 +157,25 @@ public class MediaFolderService {
         folders.unpin(currentUser(), List.of(id));
     }
 
-    /** The folder exists (null, the top, always does). */
+    /**
+     * The folder exists and the caller may put images in it with {@code permission}: with OWN scope only their
+     * own folders (null, the top, always does).
+     */
     @Transactional(readOnly = true)
-    public void requireExists(UUID id) {
-        if (id != null && !folders.existsById(id)) {
-            throw NotFoundException.of("Folder");
+    public void requireExists(UUID id, String permission) {
+        if (id != null) {
+            findToChange(id, permission);
         }
     }
 
     // ---- helpers
 
     private void requireFree(String name, UUID parentId, UUID except) {
+        UUID me = currentUser();
         boolean taken = folders.findChildren(parentId).stream()
-                .anyMatch(s -> !s.getId().equals(except) && s.getName().equalsIgnoreCase(name));
+                .anyMatch(s -> !s.getId().equals(except)
+                        && me.equals(s.getCreatedBy())
+                        && s.getName().equalsIgnoreCase(name));
         if (taken) {
             throw new ConflictException("FOLDER_NAME_TAKEN", "There is already a folder named " + name + " here");
         }
@@ -206,8 +215,22 @@ public class MediaFolderService {
         return depth;
     }
 
+    /** A folder the caller may see; with an OWN view permission only their own, others are "not found". */
     private MediaFolder find(UUID id) {
-        return folders.findById(id).orElseThrow(() -> NotFoundException.of("Folder"));
+        UUID owner = MediaService.owner(MediaService.VIEW);
+        return folders.findById(id)
+                .filter(f -> owner == null || owner.equals(f.getCreatedBy()))
+                .orElseThrow(() -> NotFoundException.of("Folder"));
+    }
+
+    /** A folder the caller may change with {@code permission}: with OWN scope, their own only. */
+    private MediaFolder findToChange(UUID id, String permission) {
+        MediaFolder f = find(id);
+        UUID owner = MediaService.owner(permission);
+        if (owner != null && !owner.equals(f.getCreatedBy())) {
+            throw NotFoundException.of("Folder");
+        }
+        return f;
     }
 
     private static String name(String raw) {

@@ -4,6 +4,15 @@ import type { SmtpSecurity } from './providerApi';
 
 export type BounceKind = 'HARD' | 'SOFT' | 'BLOCKED' | 'COMPLAINT';
 export type RateLevel = 'OK' | 'WARN' | 'FAIL' | 'NONE';
+/** PASSWORD, or MICROSOFT: an app registered in Microsoft Entra signs in with OAuth (XOAUTH2). */
+export type MailboxAuth = 'PASSWORD' | 'MICROSOFT';
+
+/** Microsoft 365's IMAP server, used for every MICROSOFT mailbox. */
+export const MICROSOFT_IMAP = {
+  host: 'outlook.office365.com',
+  port: 993,
+  security: 'SSL' as SmtpSecurity,
+};
 
 export interface BounceMailbox {
   id: string;
@@ -14,12 +23,18 @@ export interface BounceMailbox {
   username: string;
   folder: string;
   enabled: boolean;
+  authMethod: MailboxAuth;
+  /** With MICROSOFT: the Directory (tenant) ID and the Application (client) ID. */
+  tenantId: string | null;
+  clientId: string | null;
+  /** A password, or with MICROSOFT the app's client secret, is saved. */
   hasPassword: boolean;
   checkedAt: string | null;
   /** The last read worked; null: not read yet. */
   checkOk: boolean | null;
   checkMessage: string | null;
   reportsFound: number;
+  repliesFound: number;
   version: number;
 }
 
@@ -29,16 +44,20 @@ export interface MailboxInput {
   port: number | null;
   security: SmtpSecurity;
   username: string;
-  /** Empty when changing: keep the saved one. */
+  /** The password, or with MICROSOFT the client secret. Empty when changing: keep the saved one. */
   password: string;
   folder: string;
   enabled: boolean;
+  authMethod: MailboxAuth;
+  tenantId: string;
+  clientId: string;
 }
 
 export interface ReadResult {
   ok: boolean;
   emailsRead: number;
   reportsFound: number;
+  repliesFound: number;
   message: string;
   mailbox: BounceMailbox;
 }

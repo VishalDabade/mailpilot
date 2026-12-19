@@ -8,14 +8,18 @@ Format `module.submodule.action`. Scopes: `ALL` (every record) or `OWN` (records
 only on permissions marked "OWN allowed". Each build step adds the permissions of its feature.
 
 The default roles are rules over the catalog (`RoleTemplates`), so they pick up new permissions on
-their own:
+their own. Manager and Campaign manager hold every "OWN allowed" permission with the `OWN` scope, so each
+of their users works only on records they created (user-level data isolation); the others hold `ALL`.
+Seeing everyone's records comes from holding a permission with `ALL` (a role or a user's own permissions),
+never from a role's name. Company setup (custom fields, tags, email providers, domains, senders, the
+suppression list, company settings) is shared by everyone:
 
 | Role | Rule |
 |---|---|
 | Super Admin | Every permission. At least one active Super Admin always exists |
 | Admin | Everything except the `system` module |
-| Manager | Modules dashboard, audience (except `audience.contact.assign`), campaign, design, automation, growth, analytics, deliverability, plus `audit.log.view` and `settings.company.view` |
-| Campaign manager | Modules dashboard, campaign, design; `analytics.report.view/export`; audience view, create, update; `settings.company.view` |
+| Manager (`OWN` where allowed) | Modules dashboard, audience (except `audience.contact.assign`), campaign, design, automation, growth, analytics, deliverability, plus `settings.company.view` (no audit log: it shows everyone's actions) |
+| Campaign manager (`OWN` where allowed) | Modules dashboard, campaign, design; `analytics.report.view/export`; audience view, create, update; `settings.company.view` |
 | Viewer | Every `view` permission outside access, audit and system |
 
 ## Permissions
@@ -39,7 +43,7 @@ their own:
 | `access.session.revoke` | End sessions | Sign other users out | no | Super Admin, Admin | F-02 |
 | `audit.sign_in.view` | View sign-in history | See the sign-ins and failed attempts of every user | no | Super Admin, Admin | F-02 |
 | `audit.access.view` | View access log | See refused requests and every change to roles, user exceptions and permissions | no | Super Admin, Admin | F-03 |
-| `audit.log.view` | View audit log | See who changed what, and when, across MailPilot | no | Super Admin, Admin, Manager | F-05 |
+| `audit.log.view` | View audit log | See who changed what, and when, across MailPilot | no | Super Admin, Admin | F-05 |
 | `audit.log.export` | Export audit log | Download the audit log as a CSV file | no | Super Admin, Admin | F-05 |
 | `audience.contact.view` | View contacts | See contacts, their custom values, tags, status history and activity | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | A (part 1) |
 | `audience.contact.create` | Add contacts | Add contacts by hand | yes | Super Admin, Admin, Manager, Campaign manager | A (part 1) |
@@ -70,23 +74,24 @@ their own:
 | `deliverability.suppression.delete` | Lift suppressions | Take addresses off the suppression list; their contacts become unsubscribed | no | Super Admin, Admin, Manager | A-02 |
 | `deliverability.suppression.import` | Import suppressions | Import files of addresses to suppress and see past imports | no | Super Admin, Admin, Manager | A-02 |
 | `deliverability.suppression.export` | Export suppression list | Download the suppression list as a CSV file | no | Super Admin, Admin, Manager | A-02 |
-| `audience.segment.view` | View segments | See segments, their rules and the contacts they match | no | Super Admin, Admin, Manager, Campaign manager, Viewer | A-06 |
-| `audience.segment.create` | Add segments | Create segments and copy them | no | Super Admin, Admin, Manager, Campaign manager | A-06 |
-| `audience.segment.update` | Edit segments | Change the rules of segments and refresh the contacts of static segments | no | Super Admin, Admin, Manager, Campaign manager | A-06 |
-| `audience.segment.delete` | Delete segments | Delete segments; their contacts stay | no | Super Admin, Admin, Manager | A-06 |
-| `design.media.view` | View media library | See the images in the media library, copy their links and pin images and folders | no | Super Admin, Admin, Manager, Campaign manager, Viewer | C-01 |
-| `design.media.create` | Upload images | Upload images, make resized copies and create folders | no | Super Admin, Admin, Manager, Campaign manager | C-01 |
-| `design.media.update` | Edit images | Rename and move images, change their alt text and rename folders | no | Super Admin, Admin, Manager, Campaign manager | C-01 |
-| `design.media.delete` | Delete images | Delete images and folders, and restore deleted images | no | Super Admin, Admin, Manager, Campaign manager | C-01 |
-| `design.template.view` | View templates | See saved email templates, preview them and their versions | no | Super Admin, Admin, Manager, Campaign manager, Viewer | C-02 |
-| `design.template.create` | Create templates | Create templates in the builder or from own HTML, and copy templates | no | Super Admin, Admin, Manager, Campaign manager | C-02 |
-| `design.template.update` | Edit templates | Change, rename and restore earlier versions of templates | no | Super Admin, Admin, Manager, Campaign manager | C-02 |
-| `design.template.delete` | Delete templates | Delete templates for good | no | Super Admin, Admin, Manager, Campaign manager | C-02 |
+| `audience.segment.view` | View segments | See segments, their rules and the contacts they match | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | A-06 |
+| `audience.segment.create` | Add segments | Create segments and copy them | yes | Super Admin, Admin, Manager, Campaign manager | A-06 |
+| `audience.segment.update` | Edit segments | Change the rules of segments and refresh the contacts of static segments | yes | Super Admin, Admin, Manager, Campaign manager | A-06 |
+| `audience.segment.delete` | Delete segments | Delete segments; their contacts stay | yes | Super Admin, Admin, Manager | A-06 |
+| `design.media.view` | View media library | See the images in the media library, copy their links and pin images and folders | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | C-01 |
+| `design.media.create` | Upload images | Upload images, make resized copies and create folders | yes | Super Admin, Admin, Manager, Campaign manager | C-01 |
+| `design.media.update` | Edit images | Rename and move images, change their alt text and rename folders | yes | Super Admin, Admin, Manager, Campaign manager | C-01 |
+| `design.media.delete` | Delete images | Delete images and folders, and restore deleted images | yes | Super Admin, Admin, Manager, Campaign manager | C-01 |
+| `design.template.view` | View templates | See saved email templates, preview them and their versions | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | C-02 |
+| `design.template.create` | Create templates | Create templates in the builder or from own HTML, and copy templates | yes | Super Admin, Admin, Manager, Campaign manager | C-02 |
+| `design.template.update` | Edit templates | Change, rename and restore earlier versions of templates | yes | Super Admin, Admin, Manager, Campaign manager | C-02 |
+| `design.template.delete` | Delete templates | Delete templates for good | yes | Super Admin, Admin, Manager, Campaign manager | C-02 |
 | `design.template.test` | Send test emails | Send an email to up to five addresses to check it, through an email provider | no | Super Admin, Admin, Manager, Campaign manager | D-02 |
 | `campaign.campaign.view` | View campaigns | See campaigns, their settings, recipients and email | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | D-03 |
 | `campaign.campaign.create` | Create campaigns | Start campaigns and duplicate them | yes | Super Admin, Admin, Manager, Campaign manager | D-03 |
 | `campaign.campaign.update` | Edit campaigns | Change draft campaigns: recipients, sender, subject, send time and email; archive and restore | yes | Super Admin, Admin, Manager, Campaign manager | D-03 |
 | `campaign.campaign.delete` | Delete campaigns | Delete draft campaigns for good | yes | Super Admin, Admin, Manager, Campaign manager | D-03 |
+| `campaign.reply.view` | View replies | Read replies to campaign emails, found in the senders' mailboxes, and mark them read | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | T-01 |
 | `deliverability.provider.view` | View email providers | See the SMTP servers and Amazon SES accounts emails are sent through (never their passwords) | no | Super Admin, Admin, Manager, Viewer | D-02 |
 | `deliverability.provider.create` | Add email providers | Add SMTP servers and Amazon SES accounts to send through | no | Super Admin, Admin, Manager | D-02 |
 | `deliverability.provider.update` | Edit email providers | Change providers and their passwords, test them, turn them on or off and choose the default | no | Super Admin, Admin, Manager | D-02 |
@@ -99,9 +104,9 @@ their own:
 | `deliverability.sender.update` | Edit senders | Change senders' names and reply-to addresses and choose the default sender | no | Super Admin, Admin, Manager | D-01 |
 | `deliverability.sender.delete` | Delete senders | Delete senders | no | Super Admin, Admin, Manager | D-01 |
 | `deliverability.settings.update` | Change sending rules | Choose whether senders need a verified domain, and switch open and click tracking on or off | no | Super Admin, Admin, Manager | D-01 |
-| `analytics.report.view` | View reports | See campaign, contact, list and group reports: sends, opens, clicks, bounces and growth | no | Super Admin, Admin, Manager, Campaign manager, Viewer | T-03 |
-| `analytics.report.export` | Export reports | Download reports as CSV files | no | Super Admin, Admin, Manager, Campaign manager | T-03 |
-| `dashboard.overview.view` | View the dashboard | See the dashboard figures: contacts, emails sent, open, click, bounce and unsubscribe rates | no | Super Admin, Admin, Manager, Campaign manager, Viewer | T-04 |
+| `analytics.report.view` | View reports | See campaign, contact, list and group reports: sends, opens, clicks, bounces and growth | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | T-03 |
+| `analytics.report.export` | Export reports | Download reports as CSV files | yes | Super Admin, Admin, Manager, Campaign manager | T-03 |
+| `dashboard.overview.view` | View the dashboard | See the dashboard figures: contacts, emails sent, open, click, bounce and unsubscribe rates | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | T-04 |
 | `settings.company.view` | View company settings | See the company profile and its display defaults | no | Super Admin, Admin, Manager, Campaign manager, Viewer | F-04 |
 | `settings.company.update` | Change company settings | Change the company profile, logo and display defaults | no | Super Admin, Admin | F-04 |
 | `system.monitoring.view` | View system health | See the health of the MailPilot services | no | Super Admin | F-02 |

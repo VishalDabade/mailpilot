@@ -1,5 +1,6 @@
 package com.mailpilot.audience.report.application;
 
+import com.mailpilot.common.security.MailPilotSecurity;
 import java.io.IOException;
 import java.io.Writer;
 import java.sql.Timestamp;
@@ -71,7 +72,12 @@ public class ContactReports {
             + " and (cast(:list as uuid) is null or exists (select 1 from list_member lm where lm.contact_id = c.id"
             + " and lm.list_id = cast(:list as uuid)))"
             + " and (cast(:grp as uuid) is null or exists (select 1 from group_member gm where gm.contact_id = c.id"
-            + " and gm.group_id = cast(:grp as uuid)))";
+            + " and gm.group_id = cast(:grp as uuid)))"
+            + " and (cast(:owner as uuid) is null or c.created_by = cast(:owner as uuid))";
+
+    /** Seeing reports; with the OWN scope only one's own contacts, lists and groups are counted. */
+    static final String REPORT_VIEW = "analytics.report.view";
+
     private static final String DAY = "to_char(%s at time zone :tz, 'YYYY-MM-DD')";
     private static final String ENGAGED = "select subject_id as contact_id,"
             + " count(*) filter (where type = 'EMAIL_OPENED') as opened,"
@@ -85,9 +91,16 @@ public class ContactReports {
         this.jdbc = jdbc;
     }
 
+    /** The contact report, of the caller's own contacts when their report permission is OWN-scoped. */
     @Transactional(readOnly = true)
     public ContactReport contacts(ReportPeriod p, Filter f) {
-        MapSqlParameterSource a = args(p, f);
+        return contacts(p, f, MailPilotSecurity.ownerLimit(REPORT_VIEW).orElse(null));
+    }
+
+    /** The contact report; {@code owner}: only contacts that person created, or null for all. */
+    @Transactional(readOnly = true)
+    public ContactReport contacts(ReportPeriod p, Filter f, UUID owner) {
+        MapSqlParameterSource a = args(p, f, owner);
         Map<String, Long> byStatus = new LinkedHashMap<>();
         jdbc.query(
                 "select c.status, count(*) from contact c where c.deleted_at is null and " + KEPT
@@ -192,8 +205,13 @@ public class ContactReports {
                         + " coalesce(sum(e.clicked) filter (where c.deleted_at is null), 0) as clicked"
                         + " from " + table + " x left join " + members + " m on m." + key + " = x.id"
                         + " left join contact c on c.id = m.contact_id left join e on e.contact_id = m.contact_id"
-                        + " where x.deleted_at is null group by x.id order by members desc, lower(x.name)",
-                args(p, new Filter(null, null, null)),
+                        + " where x.deleted_at is null"
+                        + " and (cast(:owner as uuid) is null or x.created_by = cast(:owner as uuid))"
+                        + " group by x.id order by members desc, lower(x.name)",
+                args(
+                        p,
+                        new Filter(null, null, null),
+                        MailPilotSecurity.ownerLimit(REPORT_VIEW).orElse(null)),
                 (rs, i) -> new AudienceRow(
                         rs.getObject("id", UUID.class),
                         rs.getString("name"),
@@ -242,8 +260,9 @@ public class ContactReports {
         return n == null ? 0 : n;
     }
 
-    private static MapSqlParameterSource args(ReportPeriod p, Filter f) {
+    private static MapSqlParameterSource args(ReportPeriod p, Filter f, UUID owner) {
         return new MapSqlParameterSource()
+                .addValue("owner", owner == null ? null : owner.toString())
                 .addValue("start", Timestamp.from(p.start()))
                 .addValue("end", Timestamp.from(p.end()))
                 .addValue("tz", p.zone().getId())

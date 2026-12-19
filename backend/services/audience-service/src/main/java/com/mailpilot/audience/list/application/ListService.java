@@ -147,7 +147,7 @@ public class ListService {
     public ListView create(String name, String description) {
         String n = name(name);
         String d = description(description);
-        nameFree(n, null);
+        nameFree(n, null, ActorContext.currentOrSystem());
         ContactList l = ContactList.create(n, d, ActorContext.currentName().orElse("Someone"));
         lists.saveAndFlush(l);
         activity.record(SubjectType.LIST, l.getId(), CREATED, Map.of());
@@ -164,7 +164,7 @@ public class ListService {
         String n = name(name);
         String d = description(description);
         if (!n.equalsIgnoreCase(l.getName())) {
-            nameFree(n, id);
+            nameFree(n, id, l.getCreatedBy());
         }
         List<String> changed = l.update(n, d);
         if (!changed.isEmpty()) {
@@ -187,7 +187,7 @@ public class ListService {
     public ListView restore(UUID id) {
         ContactList l = lists.findDeleted(id).orElseThrow(() -> NotFoundException.of("List"));
         ListAccess.check(l, ListAccess.DELETE);
-        lists.findByName(l.getName()).ifPresent(other -> {
+        lists.findByName(l.getName(), l.getCreatedBy()).ifPresent(other -> {
             throw new ConflictException(
                     "LIST_NAME_TAKEN",
                     "Another list is now called " + l.getName() + "; rename or delete that one first");
@@ -412,10 +412,13 @@ public class ListService {
         return ListAccess.check(lists.findById(id).orElseThrow(() -> NotFoundException.of("List")), permission);
     }
 
-    private void nameFree(String name, UUID self) {
-        lists.findByName(name).filter(other -> !other.getId().equals(self)).ifPresent(other -> {
-            throw new ConflictException("LIST_NAME_TAKEN", "There is already a list called " + name);
-        });
+    /** No other list of {@code owner} has this name (names are unique per person). */
+    private void nameFree(String name, UUID self, UUID owner) {
+        lists.findByName(name, owner)
+                .filter(other -> !other.getId().equals(self))
+                .ifPresent(other -> {
+                    throw new ConflictException("LIST_NAME_TAKEN", "There is already a list called " + name);
+                });
     }
 
     private ListView view(ContactList l) {

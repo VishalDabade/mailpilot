@@ -51,8 +51,9 @@ import org.springframework.transaction.annotation.Transactional;
  * turns into HTML) or as own HTML. The editor saves on its own as people work; an earlier version is kept
  * at most every {@link #AUTO_REVISION_EVERY} and at each explicit save, the newest {@link #KEEP_REVISIONS}.
  *
- * <p>C-03: a template may have one category, may be kept to its maker ("only me"; a Super Admin still sees
- * it) and may be starred by each person; starred ones come first in the list.
+ * <p>C-03: a template may have one category, may be kept to its maker ("only me", the default; those whose
+ * view permission reaches every record still see it) and may be starred by each person; starred ones come
+ * first in the list. With OWN-scoped editing, only one's own templates change (user-level isolation).
  */
 @Service
 public class TemplateService {
@@ -135,7 +136,7 @@ public class TemplateService {
     /** Puts a template in a category, or takes it out of its category ({@code categoryId} null). */
     @Transactional
     public TemplateSummary file(UUID id, UUID categoryId) {
-        find(id);
+        findToChange(id, UPDATE);
         if (categoryId != null && !categories.existsById(categoryId)) {
             throw rule("CATEGORY_NOT_FOUND", "categoryId", "This category no longer exists; reload");
         }
@@ -143,7 +144,10 @@ public class TemplateService {
         return summary(find(id));
     }
 
-    /** Shared with the team, or kept to the person who made it. Only that person or a Super Admin decides. */
+    /**
+     * Shared with the team, or kept to the person who made it. Only that person decides, or someone whose view
+     * and edit permissions reach every template.
+     */
     @Transactional
     public TemplateSummary share(UUID id, boolean shared) {
         EmailTemplate t = find(id);
@@ -229,7 +233,7 @@ public class TemplateService {
 
     @Transactional
     public TemplateSummary rename(UUID id, long expectedVersion, String name) {
-        EmailTemplate t = find(id);
+        EmailTemplate t = findToChange(id, UPDATE);
         checkVersion(t, expectedVersion);
         String n = name(name, null);
         if (!n.equals(t.getName())) {
@@ -246,7 +250,7 @@ public class TemplateService {
     @Transactional
     @SuppressWarnings("checkstyle:ParameterNumber")
     public Saved save(UUID id, long expectedVersion, String project, String mjml, String html, boolean checkpoint) {
-        EmailTemplate t = find(id);
+        EmailTemplate t = findToChange(id, UPDATE);
         checkVersion(t, expectedVersion);
         Content content = t.getEditor() == TemplateEditor.BUILDER
                 ? new Content(checkedProject(project), mjml, checkedHtml(html))
@@ -295,13 +299,13 @@ public class TemplateService {
     /** Removed for good, with its earlier versions. */
     @Transactional
     public void delete(UUID id) {
-        templates.delete(find(id));
+        templates.delete(findToChange(id, DELETE));
     }
 
     /** Puts an earlier version back; what was there is kept as a version first. */
     @Transactional
     public TemplateDetail restore(UUID id, UUID revisionId, long expectedVersion) {
-        EmailTemplate t = find(id);
+        EmailTemplate t = findToChange(id, UPDATE);
         checkVersion(t, expectedVersion);
         TemplateRevision r = revision(id, revisionId);
         revisions
@@ -337,6 +341,23 @@ public class TemplateService {
 
     private TemplateRevision revision(UUID id, UUID revisionId) {
         return revisions.findByIdAndTemplateId(revisionId, id).orElseThrow(() -> NotFoundException.of("Version"));
+    }
+
+    private static final String UPDATE = "design.template.update";
+    private static final String DELETE = "design.template.delete";
+
+    /**
+     * A template the asker may change with {@code permission}: one they see, and their own unless the permission
+     * reaches every record. A shared template of someone else is read-only for OWN-scoped users.
+     */
+    private EmailTemplate findToChange(UUID id, String permission) {
+        EmailTemplate t = find(id);
+        if (!Viewer.current().mayChange(permission, t.getCreatedBy())) {
+            throw new PermissionDeniedException(
+                    "TEMPLATE_NOT_YOURS",
+                    "Only the person who made this template can change it. Copy it to make your own");
+        }
+        return t;
     }
 
     /** Templates the asker may not see are "not found", so their existence is never revealed. */

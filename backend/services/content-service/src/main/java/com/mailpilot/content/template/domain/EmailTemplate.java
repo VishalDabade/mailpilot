@@ -58,10 +58,13 @@ public class EmailTemplate extends AuditedEntity {
     @Column(name = "category_id", updatable = false)
     private UUID categoryId;
 
-    /** false: only the person who made it (and a Super Admin) sees it. */
+    /**
+     * false (the default for new templates): only the person who made it, and those whose view permission
+     * reaches every record, see it. true: shared with the team, read-only for others with OWN-scoped editing.
+     */
     @NotAudited
     @Column(nullable = false, updatable = false)
-    private boolean shared = true;
+    private boolean shared = false;
 
     /** A campaign's own email (D-03): kept out of the template list. Null for templates. */
     @NotAudited

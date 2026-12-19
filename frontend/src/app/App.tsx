@@ -62,6 +62,9 @@ const EmailProvidersPage = lazy(() =>
     default: m.EmailProvidersPage,
   })),
 );
+const RepliesPage = lazy(() =>
+  import('@/features/replies/RepliesPage').then((m) => ({ default: m.RepliesPage })),
+);
 const BouncesPage = lazy(() =>
   import('@/features/delivery/BouncesPage').then((m) => ({ default: m.BouncesPage })),
 );
@@ -267,6 +270,7 @@ const BUILT: RouteObject[] = [
   },
   { path: 'campaigns/new', element: guarded(<NewCampaignPage />, ['campaign.campaign.create']) },
   { path: 'campaigns/:id', element: guarded(<CampaignEditorPage />, ['campaign.campaign.view']) },
+  { path: 'replies', element: guarded(<RepliesPage />, ['campaign.reply.view']) },
   {
     path: 'deliverability/domains',
     element: guarded(<DomainsPage />, ['deliverability.domain.view']),

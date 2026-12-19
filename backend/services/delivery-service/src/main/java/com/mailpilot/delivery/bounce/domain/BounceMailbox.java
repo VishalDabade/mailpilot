@@ -20,8 +20,21 @@ import java.time.Instant;
 @Table(name = "bounce_mailbox")
 public class BounceMailbox extends AuditedEntity {
 
-    /** Where and how to connect. */
-    public record Connection(String host, int port, SmtpSecurity security, String username, String folder) {}
+    /**
+     * Where and how to connect.
+     *
+     * @param tenant with MICROSOFT: the Directory (tenant) id or domain
+     * @param clientId with MICROSOFT: the Application (client) id
+     */
+    public record Connection(
+            String host,
+            int port,
+            SmtpSecurity security,
+            String username,
+            String folder,
+            MailboxAuth auth,
+            String tenant,
+            String clientId) {}
 
     @Column(nullable = false, length = 100)
     private String name;
@@ -49,6 +62,16 @@ public class BounceMailbox extends AuditedEntity {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auth_method", nullable = false, length = 10)
+    private MailboxAuth auth = MailboxAuth.PASSWORD;
+
+    @Column(name = "ms_tenant", length = 100)
+    private String tenant;
+
+    @Column(name = "ms_client_id", length = 100)
+    private String clientId;
+
     @NotAudited
     @Column(name = "uid_validity", insertable = false, updatable = false)
     private Long uidValidity;
@@ -73,6 +96,10 @@ public class BounceMailbox extends AuditedEntity {
     @Column(name = "reports_found", insertable = false, updatable = false)
     private int reportsFound;
 
+    @NotAudited
+    @Column(name = "replies_found", insertable = false, updatable = false)
+    private int repliesFound;
+
     protected BounceMailbox() {}
 
     public static BounceMailbox create(String name, Connection c) {
@@ -88,6 +115,9 @@ public class BounceMailbox extends AuditedEntity {
         security = c.security();
         username = c.username();
         folder = c.folder();
+        auth = c.auth();
+        tenant = c.tenant();
+        clientId = c.clientId();
     }
 
     public void storePassword(String encrypted) {
@@ -130,6 +160,18 @@ public class BounceMailbox extends AuditedEntity {
         return enabled;
     }
 
+    public MailboxAuth getAuth() {
+        return auth;
+    }
+
+    public String getTenant() {
+        return tenant;
+    }
+
+    public String getClientId() {
+        return clientId;
+    }
+
     public Long getUidValidity() {
         return uidValidity;
     }
@@ -152,5 +194,9 @@ public class BounceMailbox extends AuditedEntity {
 
     public int getReportsFound() {
         return reportsFound;
+    }
+
+    public int getRepliesFound() {
+        return repliesFound;
     }
 }

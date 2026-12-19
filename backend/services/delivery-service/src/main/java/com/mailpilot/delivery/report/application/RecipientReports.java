@@ -1,5 +1,6 @@
 package com.mailpilot.delivery.report.application;
 
+import com.mailpilot.common.security.MailPilotSecurity;
 import com.mailpilot.common.web.error.Exceptions.NotFoundException;
 import java.io.IOException;
 import java.io.Writer;
@@ -86,6 +87,7 @@ public class RecipientReports {
 
     @Transactional(readOnly = true)
     public Overview overview(UUID campaignId) {
+        requireReach(campaignId);
         MapSqlParameterSource a = new MapSqlParameterSource("campaign", campaignId);
         List<String> names = jdbc.queryForList(
                 "select campaign_name from send_job where campaign_id = :campaign"
@@ -112,6 +114,7 @@ public class RecipientReports {
 
     @Transactional(readOnly = true)
     public Page<RecipientRow> recipients(UUID campaignId, Show show, String q, String link, int page, int size) {
+        requireReach(campaignId);
         MapSqlParameterSource a = args(campaignId, q, link);
         String where = FROM + condition(show);
         Long total = jdbc.queryForObject("select count(*)" + where, a, Long.class);
@@ -122,6 +125,7 @@ public class RecipientReports {
 
     /** One line per recipient and link clicked (a recipient with no clicks gets one line with no link). */
     public void csv(UUID campaignId, Show show, String q, String link, ZoneId zone, Writer out) throws IOException {
+        requireReach(campaignId);
         DateTimeFormatter time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone);
         Csv.row(
                 out,
@@ -251,5 +255,21 @@ public class RecipientReports {
 
     private static Instant instant(Timestamp t) {
         return t == null ? null : t.toInstant();
+    }
+
+    /**
+     * With an OWN-scoped report permission only the caller's own campaigns are reported; another person's is
+     * "not found", so its existence is never revealed.
+     */
+    private void requireReach(UUID campaignId) {
+        MailPilotSecurity.ownerLimit(CampaignReports.REPORT_VIEW).ifPresent(me -> {
+            Boolean mine = jdbc.queryForObject(
+                    "select exists (select 1 from send_job where campaign_id = :campaign and owner_id = :owner)",
+                    new MapSqlParameterSource("campaign", campaignId).addValue("owner", me),
+                    Boolean.class);
+            if (!Boolean.TRUE.equals(mine)) {
+                throw NotFoundException.of("Campaign");
+            }
+        });
     }
 }

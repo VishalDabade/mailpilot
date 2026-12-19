@@ -174,7 +174,7 @@ public class GroupService {
     @Transactional
     public GroupView create(GroupInput in) {
         ContactGroup.Settings s = settings(in);
-        nameFree(s.name(), null);
+        nameFree(s.name(), null, ActorContext.currentOrSystem());
         ContactGroup g = ContactGroup.create(s, actorName());
         groups.saveAndFlush(g);
         activity.record(SubjectType.GROUP, g.getId(), CREATED, Map.of());
@@ -190,7 +190,7 @@ public class GroupService {
         }
         ContactGroup.Settings s = settings(in);
         if (!s.name().equalsIgnoreCase(g.getName())) {
-            nameFree(s.name(), id);
+            nameFree(s.name(), id, g.getCreatedBy());
         }
         List<String> changed = g.update(s);
         if (!changed.isEmpty()) {
@@ -211,7 +211,7 @@ public class GroupService {
         ContactGroup.Settings old = source.settings();
         ContactGroup.Settings s =
                 new ContactGroup.Settings(name(name), old.description(), old.category(), old.color(), old.status());
-        nameFree(s.name(), null);
+        nameFree(s.name(), null, ActorContext.currentOrSystem());
         GroupCount current = counts(List.of(id)).get(id);
         long size = current == null ? 0 : current.getContacts();
         tooMany(size, "The group has more than " + MAX_BULK + " contacts; it cannot be duplicated at once");
@@ -252,7 +252,7 @@ public class GroupService {
     public GroupView restore(UUID id) {
         ContactGroup g = groups.findDeleted(id).orElseThrow(() -> NotFoundException.of("Group"));
         GroupAccess.check(g, GroupAccess.DELETE);
-        groups.findByName(g.getName()).ifPresent(other -> {
+        groups.findByName(g.getName(), g.getCreatedBy()).ifPresent(other -> {
             throw new ConflictException(
                     "GROUP_NAME_TAKEN",
                     "Another group is now called " + g.getName() + "; rename or delete that one first");
@@ -572,10 +572,13 @@ public class GroupService {
         return GroupAccess.check(groups.findById(id).orElseThrow(() -> NotFoundException.of("Group")), permission);
     }
 
-    private void nameFree(String name, UUID self) {
-        groups.findByName(name).filter(other -> !other.getId().equals(self)).ifPresent(other -> {
-            throw new ConflictException("GROUP_NAME_TAKEN", "There is already a group called " + name);
-        });
+    /** No other group of {@code owner} has this name (names are unique per person). */
+    private void nameFree(String name, UUID self, UUID owner) {
+        groups.findByName(name, owner)
+                .filter(other -> !other.getId().equals(self))
+                .ifPresent(other -> {
+                    throw new ConflictException("GROUP_NAME_TAKEN", "There is already a group called " + name);
+                });
     }
 
     private GroupView view(ContactGroup g) {

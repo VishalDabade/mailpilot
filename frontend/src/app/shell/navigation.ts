@@ -14,6 +14,7 @@ export type NavIcon =
   | 'create'
   | 'scheduled'
   | 'drafts'
+  | 'replies'
   | 'abtest'
   | 'builder'
   | 'templates'
@@ -145,6 +146,14 @@ export const NAV_ITEMS: NavItem[] = [
     section: 'Campaigns',
     anyPermission: ['campaign.campaign.view'],
     step: 'D-03',
+  },
+  {
+    to: '/replies',
+    label: 'Replies',
+    icon: 'replies',
+    section: 'Campaigns',
+    anyPermission: ['campaign.reply.view'],
+    step: 'T-01',
   },
   {
     to: '/ab-tests',

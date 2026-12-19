@@ -2,6 +2,7 @@ package com.mailpilot.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -63,18 +64,35 @@ class SendingIntegrationTest {
     /** What the fake bounce mailbox holds: the test puts reports in it. */
     static final List<byte[]> INBOX = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    /** How the fake mailbox was last asked to sign in. */
+    static final java.util.concurrent.atomic.AtomicReference<MailboxReader.Settings> SIGNED_IN =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
     @TestConfiguration
     static class CleanDatabase {
         @Bean
         @org.springframework.context.annotation.Primary
         MailboxReader fakeMailbox() {
             return (settings, validity, lastUid, max, firstDays) -> {
+                SIGNED_IN.set(settings);
                 List<MailboxReader.Fetched> emails = new java.util.ArrayList<>();
                 for (int i = 0; i < INBOX.size(); i++) {
                     emails.add(new MailboxReader.Fetched(i + 1, INBOX.get(i), java.time.Instant.now()));
                 }
                 // always everything: a report read twice must be counted once
                 return new MailboxReader.Batch(1, INBOX.size(), emails, false);
+            };
+        }
+
+        /** Microsoft Entra: a token per app; the secret "wrong" is refused. */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        com.mailpilot.delivery.bounce.application.MicrosoftTokens fakeMicrosoft() {
+            return (tenant, clientId, secret) -> {
+                if (secret.equals("wrong")) {
+                    throw new MailboxReader.MailboxFailure("Microsoft refused the client secret", null);
+                }
+                return "token-for-" + clientId + "@" + tenant;
             };
         }
 
@@ -114,6 +132,7 @@ class SendingIntegrationTest {
         smtp = new FakeSmtpServer("mailer", "pw");
         INBOX.clear();
         jdbc.update("delete from campaign_unsubscribe");
+        jdbc.update("delete from reply");
         jdbc.update("delete from bounce_event");
         jdbc.update("delete from bounce_mailbox");
         jdbc.update("delete from send_message");
@@ -546,6 +565,327 @@ class SendingIntegrationTest {
 
     private UUID messageTo(String email) {
         return jdbc.queryForObject("select id from send_message where email = ?", UUID.class, email);
+    }
+
+    /** Starts a send of one campaign, owned by {@code owner}, to these addresses, and sends it. */
+    private void sendCampaign(UUID sender, UUID campaignId, String name, UUID owner, String... emails) {
+        UUID sendId = UUID.randomUUID();
+        sending.requested(new SendingEvents.SendRequested(
+                sendId, campaignId, name, owner, sender, "Shop", "news@shop.example", null, "Hi", null, false, false));
+        sending.emailReady(new SendingEvents.EmailReady(sendId, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
+        sending.recipients(new SendingEvents.Recipients(
+                sendId,
+                campaignId,
+                1,
+                true,
+                emails.length,
+                null,
+                java.util.Arrays.stream(emails).map(e -> contact(e, "X")).toList()));
+        assertThat(worker.tick()).isEqualTo(emails.length);
+    }
+
+    private static byte[] mail(String... lines) {
+        return String.join("\r\n", lines).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void microsoft365MailboxesSignInWithAnAppToken() throws Exception {
+        String boss = TestJwt.user()
+                .name("Ada Admin")
+                .perms(
+                        "deliverability.provider.view",
+                        "deliverability.provider.create",
+                        "deliverability.provider.update")
+                .bearer();
+        String app = "11111111-2222-3333-4444-555555555555";
+        Map<String, Object> body = new java.util.HashMap<>(Map.of(
+                "name", "HNT",
+                "authMethod", "MICROSOFT",
+                "tenantId", "hareandturtle.onmicrosoft.com",
+                "clientId", app,
+                "username", "hntapps@hareandturtle.ai",
+                "password", "app-secret"));
+        String mailboxes = "/api/v1/delivery/bounce-mailboxes";
+
+        // what it needs, in words
+        Map<String, Object> noApp = new java.util.HashMap<>(body);
+        noApp.remove("clientId");
+        assertThat(call(
+                                post(mailboxes)
+                                        .header("Authorization", boss)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(json.writeValueAsString(noApp)),
+                                422)
+                        .path("error")
+                        .path("code")
+                        .asText())
+                .isEqualTo("CLIENT_ID_REQUIRED");
+        Map<String, Object> noSecret = new java.util.HashMap<>(body);
+        noSecret.remove("password");
+        assertThat(call(
+                                post(mailboxes)
+                                        .header("Authorization", boss)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(json.writeValueAsString(noSecret)),
+                                422)
+                        .path("error")
+                        .path("code")
+                        .asText())
+                .isEqualTo("SECRET_REQUIRED");
+
+        // Microsoft 365's IMAP server, port and security are filled in
+        JsonNode box = call(
+                        post(mailboxes)
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(body)),
+                        201)
+                .path("data");
+        assertThat(box.path("authMethod").asText()).isEqualTo("MICROSOFT");
+        assertThat(box.path("host").asText()).isEqualTo("outlook.office365.com");
+        assertThat(box.path("port").asInt()).isEqualTo(993);
+        assertThat(box.path("security").asText()).isEqualTo("SSL");
+        assertThat(box.path("clientId").asText()).isEqualTo(app);
+        assertThat(box.toString()).doesNotContain("app-secret");
+        String id = box.path("id").asText();
+
+        JsonNode read = call(post(mailboxes + "/" + id + "/read").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(read.path("ok").asBoolean()).as(read.toString()).isTrue();
+        MailboxReader.Settings used = SIGNED_IN.get();
+        assertThat(used.xoauth2()).isTrue();
+        assertThat(used.password()).isEqualTo("token-for-" + app + "@hareandturtle.onmicrosoft.com");
+        assertThat(used.username()).isEqualTo("hntapps@hareandturtle.ai");
+
+        // a refused secret is the mailbox's last read, in words
+        Map<String, Object> wrong = new java.util.HashMap<>(body);
+        wrong.put("password", "wrong");
+        wrong.put("version", box.path("version").asLong());
+        JsonNode changed = call(
+                        put(mailboxes + "/" + id)
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(wrong)),
+                        200)
+                .path("data");
+        read = call(post(mailboxes + "/" + id + "/read").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(read.path("ok").asBoolean()).isFalse();
+        assertThat(read.path("message").asText()).isEqualTo("Microsoft refused the client secret");
+        assertThat(read.path("mailbox").path("checkOk").asBoolean()).isFalse();
+
+        // back to a password needs the password
+        Map<String, Object> toPassword = new java.util.HashMap<>(Map.of(
+                "name", "HNT",
+                "authMethod", "PASSWORD",
+                "host", "imap.example.com",
+                "port", 993,
+                "security", "SSL",
+                "username", "hntapps@hareandturtle.ai",
+                "version", changed.path("version").asLong()));
+        assertThat(call(
+                                put(mailboxes + "/" + id)
+                                        .header("Authorization", boss)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(json.writeValueAsString(toPassword)),
+                                422)
+                        .path("error")
+                        .path("code")
+                        .asText())
+                .isEqualTo("PASSWORD_REQUIRED");
+    }
+
+    @Test
+    void repliesAreFoundInTheMailboxesAndSeenByTheCampaignOwner() throws Exception {
+        UUID sender = setUp(null);
+        UUID ana = UUID.randomUUID();
+        UUID ben = UUID.randomUUID();
+        UUID winter = UUID.randomUUID();
+        UUID spring = UUID.randomUUID();
+        sendCampaign(sender, winter, "Winter sale", ana, "ann@example.org");
+        sendCampaign(sender, spring, "Spring news", ben, "bob@example.net");
+        UUID toAnn = messageTo("ann@example.org");
+
+        // a reply naming our email, a reply by address only, an out-of-office, a stranger and our own copy
+        INBOX.add(mail(
+                "From: Ann Example <ann@example.org>",
+                "To: news@shop.example",
+                "Subject: Re: Hi",
+                "Message-ID: <reply-1@example.org>",
+                "In-Reply-To: <" + toAnn + "@shop.example>",
+                "MIME-Version: 1.0",
+                "Content-Type: multipart/mixed; boundary=\"m\"",
+                "",
+                "--m",
+                "Content-Type: multipart/alternative; boundary=\"a\"",
+                "",
+                "--a",
+                "Content-Type: text/plain; charset=UTF-8",
+                "",
+                "Yes please, send me the price list.",
+                "",
+                "On Mon, 1 Dec 2026, Shop wrote:",
+                "> Hi",
+                "--a",
+                "Content-Type: text/html; charset=UTF-8",
+                "",
+                "<p>Yes please, send me the <b>price list</b>.</p><script>alert(1)</script>",
+                "--a--",
+                "--m",
+                "Content-Type: application/pdf; name=\"order.pdf\"",
+                "Content-Disposition: attachment; filename=\"order.pdf\"",
+                "Content-Transfer-Encoding: base64",
+                "",
+                "JVBERi0xLjQK",
+                "--m--",
+                ""));
+        INBOX.add(mail(
+                "From: bob@example.net",
+                "Subject: Question",
+                "Message-ID: <reply-2@example.net>",
+                "",
+                "Do you ship to Pune?",
+                ""));
+        INBOX.add(mail(
+                "From: ann@example.org",
+                "Subject: Automatic reply: Hi",
+                "Message-ID: <ooo-1@example.org>",
+                "Auto-Submitted: auto-replied",
+                "In-Reply-To: <" + toAnn + "@shop.example>",
+                "",
+                "I am away until Monday.",
+                ""));
+        INBOX.add(mail("From: dan@example.com", "Subject: Hello", "Message-ID: <x@example.com>", "", "Hi", ""));
+        INBOX.add(mail("From: news@shop.example", "Subject: Hi", "Message-ID: <own@shop.example>", "", "Hi", ""));
+
+        String boss = TestJwt.user()
+                .name("Ada Admin")
+                .perms(
+                        "deliverability.provider.view",
+                        "deliverability.provider.create",
+                        "deliverability.provider.update",
+                        "campaign.reply.view")
+                .bearer();
+        String boxId = call(
+                        post("/api/v1/delivery/bounce-mailboxes")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of(
+                                        "name", "Shop inbox",
+                                        "host", "imap.shop.example",
+                                        "port", 993,
+                                        "security", "SSL",
+                                        "username", "news@shop.example",
+                                        "password", "secret-pw"))),
+                        201)
+                .path("data")
+                .path("id")
+                .asText();
+        JsonNode read = call(
+                        post("/api/v1/delivery/bounce-mailboxes/" + boxId + "/read")
+                                .header("Authorization", boss),
+                        200)
+                .path("data");
+        assertThat(read.path("ok").asBoolean()).as(read.toString()).isTrue();
+        assertThat(read.path("emailsRead").asInt()).isEqualTo(5);
+        assertThat(read.path("reportsFound").asInt()).isZero();
+        assertThat(read.path("repliesFound").asInt()).isEqualTo(3);
+        assertThat(read.path("mailbox").path("repliesFound").asInt()).isEqualTo(3);
+        // read again: nothing kept twice
+        read = call(post("/api/v1/delivery/bounce-mailboxes/" + boxId + "/read").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(read.path("repliesFound").asInt()).isZero();
+
+        String replies = "/api/v1/delivery/replies";
+        JsonNode all = call(get(replies).header("Authorization", boss), 200).path("data");
+        assertThat(all.size()).isEqualTo(3);
+        assertThat(call(get(replies + "?auto=false").header("Authorization", boss), 200)
+                        .path("data")
+                        .size())
+                .isEqualTo(2);
+        assertThat(call(get(replies + "/summary").header("Authorization", boss), 200)
+                        .path("data")
+                        .path("unread")
+                        .asLong())
+                .isEqualTo(2);
+        assertThat(call(get(replies + "?q=pune").header("Authorization", boss), 200)
+                        .path("data")
+                        .path(0)
+                        .path("campaignName")
+                        .asText())
+                .as("matched by the address it came from")
+                .isEqualTo("Spring news");
+
+        // the reply to Ann's email: text without the quote in the preview, HTML kept for a sandboxed frame
+        String annReply = null;
+        for (JsonNode r : all) {
+            if (r.path("subject").asText().equals("Re: Hi")) {
+                annReply = r.path("id").asText();
+                assertThat(r.path("snippet").asText()).isEqualTo("Yes please, send me the price list.");
+                assertThat(r.path("hasAttachments").asBoolean()).isTrue();
+                assertThat(r.path("fromName").asText()).isEqualTo("Ann Example");
+                assertThat(r.path("read").asBoolean()).isFalse();
+            }
+        }
+        assertThat(annReply).isNotNull();
+        JsonNode detail = call(get(replies + "/" + annReply).header("Authorization", boss), 200)
+                .path("data");
+        assertThat(detail.path("matchedBy").asText()).isEqualTo("HEADER");
+        assertThat(detail.path("reply").path("campaignName").asText()).isEqualTo("Winter sale");
+        assertThat(detail.path("text").asText()).contains("price list");
+        assertThat(detail.path("html").asText()).contains("<b>price list</b>");
+        assertThat(detail.path("attachments").path(0).path("name").asText()).isEqualTo("order.pdf");
+        assertThat(detail.path("answeredSubject").asText()).isEqualTo("Hi");
+        assertThat(detail.path("mailboxAddress").asText()).isEqualTo("news@shop.example");
+
+        // read and unread again
+        assertThat(call(put(replies + "/" + annReply + "/read").header("Authorization", boss), 200)
+                        .path("data")
+                        .path("read")
+                        .asBoolean())
+                .isTrue();
+        assertThat(call(get(replies + "/summary").header("Authorization", boss), 200)
+                        .path("data")
+                        .path("unread")
+                        .asLong())
+                .isEqualTo(1);
+        assertThat(call(get(replies + "?unread=true").header("Authorization", boss), 200)
+                        .path("data")
+                        .size())
+                .isEqualTo(2);
+        call(delete(replies + "/" + annReply + "/read").header("Authorization", boss), 200);
+
+        // each campaign owner on OWN sees only replies to their own campaigns
+        String anaToken = TestJwt.user()
+                .user(ana)
+                .name("Ana Owner")
+                .perms("campaign.reply.view")
+                .scopes("campaign.reply.view@OWN")
+                .bearer();
+        String benToken = TestJwt.user()
+                .user(ben)
+                .name("Ben Owner")
+                .perms("campaign.reply.view")
+                .scopes("campaign.reply.view@OWN")
+                .bearer();
+        assertThat(call(get(replies).header("Authorization", anaToken), 200)
+                        .path("data")
+                        .size())
+                .isEqualTo(2);
+        JsonNode bens =
+                call(get(replies).header("Authorization", benToken), 200).path("data");
+        assertThat(bens.size()).isEqualTo(1);
+        assertThat(bens.path(0).path("fromEmail").asText()).isEqualTo("bob@example.net");
+        call(get(replies + "/" + annReply).header("Authorization", benToken), 404);
+        call(put(replies + "/" + annReply + "/read").header("Authorization", benToken), 404);
+        JsonNode benFilters = call(get(replies + "/filters").header("Authorization", benToken), 200)
+                .path("data");
+        assertThat(benFilters.path("campaigns").size()).isEqualTo(1);
+        assertThat(benFilters.path("campaigns").path(0).path("name").asText()).isEqualTo("Spring news");
+        assertThat(benFilters.path("mailboxes").path(0).path("name").asText()).isEqualTo("Shop inbox");
+
+        // without the permission
+        call(get(replies).header("Authorization", admin), 403);
     }
 
     @Test

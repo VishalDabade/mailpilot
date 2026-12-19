@@ -1,5 +1,6 @@
 package com.mailpilot.delivery.report.application;
 
+import com.mailpilot.common.security.MailPilotSecurity;
 import java.io.IOException;
 import java.io.Writer;
 import java.sql.ResultSet;
@@ -117,7 +118,11 @@ public class CampaignReports {
 
     private static final String IN_PERIOD =
             "coalesce(j.started_at, j.created_at) >= :start" + " and coalesce(j.started_at, j.created_at) < :end";
-    private static final String CHOSEN = "(cast(:campaign as uuid) is null or j.campaign_id = cast(:campaign as uuid))";
+    /** The chosen campaign (all for null) and, with an OWN-scoped report permission, the caller's own only. */
+    private static final String CHOSEN = "(cast(:campaign as uuid) is null or j.campaign_id = cast(:campaign as uuid))"
+            + " and (cast(:owner as uuid) is null or j.owner_id = cast(:owner as uuid))";
+
+    static final String REPORT_VIEW = "analytics.report.view";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -125,9 +130,16 @@ public class CampaignReports {
         this.jdbc = jdbc;
     }
 
+    /** The report, of the caller's own campaigns when their report permission is OWN-scoped. */
     @Transactional(readOnly = true)
     public CampaignReport report(ReportPeriod p, UUID campaignId) {
-        MapSqlParameterSource args = args(p, campaignId);
+        return report(p, campaignId, MailPilotSecurity.ownerLimit(REPORT_VIEW).orElse(null));
+    }
+
+    /** The report; {@code owner}: only campaigns that person owns, or null for all. */
+    @Transactional(readOnly = true)
+    public CampaignReport report(ReportPeriod p, UUID campaignId, UUID owner) {
+        MapSqlParameterSource args = args(p, campaignId, owner);
         List<CampaignRow> rows = jdbc.query(
                 "select j.campaign_id, j.campaign_name, coalesce(j.started_at, j.created_at) as at, j.status,"
                         + " j.track_opens, j.track_clicks,"
@@ -163,6 +175,7 @@ public class CampaignReports {
                                 rs.getLong("clicks"))));
         List<Option> options = jdbc.query(
                 "select j.campaign_id, j.campaign_name from send_job j where " + IN_PERIOD
+                        + " and (cast(:owner as uuid) is null or j.owner_id = cast(:owner as uuid))"
                         + " order by coalesce(j.started_at, j.created_at) desc",
                 args,
                 (rs, i) -> new Option(rs.getObject("campaign_id", UUID.class), rs.getString("campaign_name")));
@@ -254,8 +267,8 @@ public class CampaignReports {
 
     private List<Day> days(ReportPeriod p, MapSqlParameterSource args) {
         String day = "to_char(%s at time zone :tz, 'YYYY-MM-DD')";
-        String jobs = "(cast(:campaign as uuid) is null or %s in (select j.id from send_job j where j.campaign_id ="
-                + " cast(:campaign as uuid)))";
+        String jobs = "((cast(:campaign as uuid) is null and cast(:owner as uuid) is null)"
+                + " or %s in (select j.id from send_job j where " + CHOSEN + "))";
         Map<String, long[]> by = new HashMap<>();
         jdbc.query(
                 "select " + day.formatted("m.sent_at") + " as d, count(*) from send_message m"
@@ -305,8 +318,9 @@ public class CampaignReports {
         return by.computeIfAbsent(rs.getString(1), k -> new long[7]);
     }
 
-    private static MapSqlParameterSource args(ReportPeriod p, UUID campaignId) {
+    private static MapSqlParameterSource args(ReportPeriod p, UUID campaignId, UUID owner) {
         return new MapSqlParameterSource()
+                .addValue("owner", owner == null ? null : owner.toString())
                 .addValue("start", Timestamp.from(p.start()))
                 .addValue("end", Timestamp.from(p.end()))
                 .addValue("tz", p.zone().getId())

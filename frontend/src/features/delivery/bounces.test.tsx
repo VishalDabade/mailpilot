@@ -29,11 +29,15 @@ const RETURNS: BounceMailbox = {
   username: 'news@example.com',
   folder: 'INBOX',
   enabled: true,
+  authMethod: 'PASSWORD',
+  tenantId: null,
+  clientId: null,
   hasPassword: true,
   checkedAt: null,
   checkOk: null,
   checkMessage: null,
   reportsFound: 0,
+  repliesFound: 0,
   version: 0,
 };
 const HARD: Bounce = {
@@ -102,6 +106,7 @@ describe('bounces page', () => {
           ok: true,
           emailsRead: 12,
           reportsFound: 2,
+          repliesFound: 0,
           message: '12 emails read, 2 bounces found',
           mailbox: mailboxes[0],
         });
@@ -111,14 +116,17 @@ describe('bounces page', () => {
     });
     renderPage(<BouncesPage />, '/deliverability/bounces');
 
-    expect(await screen.findByText('No bounce mailboxes yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No mailboxes yet.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Add mailbox/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Add a bounce mailbox')).toBeInTheDocument();
+    expect(within(dialog).getByText('Add a mailbox')).toBeInTheDocument();
     type(within(dialog).getByLabelText('Name'), 'Returns');
     type(within(dialog).getByLabelText('IMAP server'), 'imap.example.com');
     type(within(dialog).getByLabelText('Sign-in name'), 'news@example.com');
-    type(within(dialog).getByLabelText('Password'), 'secret');
+    type(
+      within(dialog).getByLabelText('Password', { selector: 'input[type="password"]' }),
+      'secret',
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add and read' }));
 
     expect(await screen.findByText('Read')).toBeInTheDocument();
@@ -134,7 +142,76 @@ describe('bounces page', () => {
       password: 'secret',
       folder: 'INBOX',
       enabled: true,
+      authMethod: 'PASSWORD',
     });
+  });
+
+  it('adds a Microsoft 365 mailbox that signs in with an app (OAuth)', async () => {
+    signIn(ALL);
+    let mailboxes: BounceMailbox[] = [];
+    const requests = mockApi({
+      [`GET ${MAILBOXES}`]: () => ok(mailboxes),
+      [`POST ${MAILBOXES}`]: (r) => {
+        mailboxes = [
+          {
+            ...RETURNS,
+            ...(r.body as object),
+            id: 'm2',
+            host: 'outlook.office365.com',
+            hasPassword: true,
+          } as BounceMailbox,
+        ];
+        return { status: 201, body: { data: mailboxes[0], traceId: 't' } };
+      },
+      [`POST ${MAILBOXES}/m2/read`]: () =>
+        ok({
+          ok: false,
+          emailsRead: 0,
+          reportsFound: 0,
+          repliesFound: 0,
+          message: 'Microsoft refused the client secret',
+          mailbox: { ...mailboxes[0], checkOk: false, checkedAt: '2026-12-19T09:00:00Z' },
+        }),
+      [`GET ${BOUNCES}/rates`]: () => ok([]),
+      [`GET ${BOUNCES}`]: () => ok([], { totalElements: 0 }),
+    });
+    renderPage(<BouncesPage />, '/deliverability/bounces');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Add mailbox/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Microsoft 365 (OAuth)'));
+    expect(await within(dialog).findByLabelText('Directory (tenant) ID')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('IMAP server')).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/How to set up Microsoft 365/)).toBeInTheDocument();
+    type(within(dialog).getByLabelText('Name'), 'HNT');
+    type(within(dialog).getByLabelText('Directory (tenant) ID'), 'hareandturtle.onmicrosoft.com');
+    type(within(dialog).getByLabelText('Application (client) ID'), 'not-a-guid');
+    type(within(dialog).getByLabelText('Mailbox address'), 'hntapps@hareandturtle.ai');
+    type(within(dialog).getByLabelText('Client secret'), 'app-secret');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add and read' }));
+    expect(await within(dialog).findByText(/It looks like/)).toBeInTheDocument();
+    type(
+      within(dialog).getByLabelText('Application (client) ID'),
+      '11111111-2222-3333-4444-555555555555',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add and read' }));
+
+    await waitFor(() =>
+      expect(requests.some((r) => r.method === 'POST' && r.url.pathname === MAILBOXES)).toBe(true),
+    );
+    const body = requests.find((r) => r.method === 'POST' && r.url.pathname === MAILBOXES)
+      ?.body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      authMethod: 'MICROSOFT',
+      host: 'outlook.office365.com',
+      port: 993,
+      security: 'SSL',
+      tenantId: 'hareandturtle.onmicrosoft.com',
+      clientId: '11111111-2222-3333-4444-555555555555',
+      username: 'hntapps@hareandturtle.ai',
+      password: 'app-secret',
+    });
+    expect(await screen.findByText('Microsoft 365')).toBeInTheDocument();
   });
 
   it('shows domain rates and bounces, and filters by kind', async () => {
@@ -173,7 +250,7 @@ describe('bounces page', () => {
     renderPage(<BouncesPage />, '/deliverability/bounces');
 
     expect(await screen.findByText('No bounces or complaints.')).toBeInTheDocument();
-    expect(screen.queryByText('Bounce mailboxes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mailboxes (bounces and replies)')).not.toBeInTheDocument();
     expect(requests.some((r) => r.url.pathname === MAILBOXES)).toBe(false);
   });
 });

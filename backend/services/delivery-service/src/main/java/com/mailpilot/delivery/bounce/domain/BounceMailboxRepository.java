@@ -27,7 +27,8 @@ public interface BounceMailboxRepository extends JpaRepository<BounceMailbox, UU
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "update bounce_mailbox set uid_validity = :validity, last_uid = :uid, checked_at = :at,"
-                    + " check_ok = true, check_message = :message, reports_found = reports_found + :found"
+                    + " check_ok = true, check_message = :message, reports_found = reports_found + :found,"
+                    + " replies_found = replies_found + :replies"
                     + " where id = :id",
             nativeQuery = true)
     int recordRead(
@@ -36,7 +37,8 @@ public interface BounceMailboxRepository extends JpaRepository<BounceMailbox, UU
             @Param("uid") Long uid,
             @Param("at") Instant at,
             @Param("message") String message,
-            @Param("found") int found);
+            @Param("found") int found,
+            @Param("replies") int replies);
 
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)

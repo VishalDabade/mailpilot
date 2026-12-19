@@ -15,8 +15,9 @@ import org.springframework.data.repository.query.Param;
 public interface ContactGroupRepository
         extends JpaRepository<ContactGroup, UUID>, JpaSpecificationExecutor<ContactGroup> {
 
-    @Query("select g from ContactGroup g where lower(g.name) = lower(:name)")
-    Optional<ContactGroup> findByName(@Param("name") String name);
+    /** A group of {@code owner} with this name: names are unique per person (user-level isolation). */
+    @Query("select g from ContactGroup g where lower(g.name) = lower(:name) and g.createdBy = :owner")
+    Optional<ContactGroup> findByName(@Param("name") String name, @Param("owner") UUID owner);
 
     /** Live groups by name, for pickers; {@code owner} limits them to one creator. */
     @Query("select g from ContactGroup g where (:owner is null or g.createdBy = :owner) order by lower(g.name)")

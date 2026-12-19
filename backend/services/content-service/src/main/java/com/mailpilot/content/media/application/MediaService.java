@@ -5,6 +5,7 @@ import com.mailpilot.common.audit.event.AuditAction;
 import com.mailpilot.common.audit.event.AuditEvent;
 import com.mailpilot.common.audit.event.AuditEventPublisher;
 import com.mailpilot.common.audit.event.FieldChange;
+import com.mailpilot.common.security.MailPilotSecurity;
 import com.mailpilot.common.storage.FileStorage;
 import com.mailpilot.common.storage.StoredFile;
 import com.mailpilot.common.web.error.ApiFieldError;
@@ -115,7 +116,12 @@ public class MediaService {
     @Transactional(readOnly = true)
     public Page<MediaView> list(PageQuery query) {
         Set<UUID> pinned = pinned();
-        return assets.findAll(spec(query, pinned), query.toPageable()).map(m -> view(m, pinned));
+        Specification<MediaAsset> spec = spec(query, pinned);
+        UUID owner = owner(VIEW);
+        if (owner != null) {
+            spec = spec.and((root, cq, cb) -> cb.equal(root.get("createdBy"), owner));
+        }
+        return assets.findAll(spec, query.toPageable()).map(m -> view(m, pinned));
     }
 
     @Transactional(readOnly = true)
@@ -125,13 +131,13 @@ public class MediaService {
 
     @Transactional(readOnly = true)
     public Usage usage() {
-        MediaAssetRepository.Usage u = assets.usage();
+        MediaAssetRepository.Usage u = assets.usage(owner(VIEW));
         return new Usage(u.getImages(), u.getBytes());
     }
 
     @Transactional(readOnly = true)
     public Page<DeletedMedia> deleted(int page, int size) {
-        return assets.findAllDeleted(PageRequest.of(page, size))
+        return assets.findAllDeleted(owner(VIEW), PageRequest.of(page, size))
                 .map(m -> new DeletedMedia(
                         m.getId(),
                         m.getName(),
@@ -166,7 +172,7 @@ public class MediaService {
 
     /** Takes each file that is a fitting image and reports the others; one bad file does not stop the rest. */
     public UploadResult upload(List<Upload> files, UUID folderId) {
-        folders.requireExists(folderId);
+        folders.requireExists(folderId, CREATE);
         if (files == null || files.isEmpty()) {
             throw rule("NO_FILES", "files", "Choose at least one image");
         }
@@ -243,7 +249,7 @@ public class MediaService {
 
     @Transactional
     public MediaView update(UUID id, long expectedVersion, String name, String altText) {
-        MediaAsset m = find(id);
+        MediaAsset m = findToChange(id, UPDATE);
         if (!Objects.equals(m.getVersion(), expectedVersion)) {
             throw new ConflictException(
                     ErrorCodes.VERSION_CONFLICT, "Someone else changed this image; reload and try again");
@@ -261,7 +267,7 @@ public class MediaService {
 
     /** A copy {@code width} pixels wide, in proportion; the image itself stays as it is. */
     public MediaView resize(UUID id, int width) {
-        MediaAsset m = find(id);
+        MediaAsset m = findToChange(id, CREATE);
         Kind kind = Kind.ofContentType(m.getContentType());
         if (!kind.decodable()) {
             throw new BusinessRuleException("NOT_RESIZABLE", "WebP images cannot be resized here");
@@ -301,7 +307,7 @@ public class MediaService {
     /** Hidden from the library at once; its links keep working until it is removed for good. */
     @Transactional
     public void delete(UUID id) {
-        MediaAsset m = find(id);
+        MediaAsset m = findToChange(id, DELETE);
         m.markDeleted(Instant.now(clock));
         assets.saveAndFlush(m);
     }
@@ -309,7 +315,7 @@ public class MediaService {
     /** Deletes each chosen image that is still in the library. */
     @Transactional
     public BulkResult deleteAll(List<UUID> ids) {
-        List<MediaAsset> found = assets.findAllById(bulk(ids));
+        List<MediaAsset> found = mine(assets.findAllById(bulk(ids)), DELETE);
         Instant now = Instant.now(clock);
         found.forEach(m -> m.markDeleted(now));
         assets.saveAllAndFlush(found);
@@ -320,8 +326,8 @@ public class MediaService {
     @Transactional
     public BulkResult move(List<UUID> ids, UUID folderId) {
         List<UUID> chosen = bulk(ids);
-        folders.requireExists(folderId);
-        List<MediaAsset> moved = assets.findAllById(chosen).stream()
+        folders.requireExists(folderId, UPDATE);
+        List<MediaAsset> moved = mine(assets.findAllById(chosen), UPDATE).stream()
                 .filter(m -> m.moveTo(folderId))
                 .toList();
         assets.saveAllAndFlush(moved);
@@ -336,6 +342,11 @@ public class MediaService {
         if (!pin) {
             return new BulkResult(assets.unpin(user, chosen));
         }
+        if (owner(VIEW) != null) {
+            chosen = mine(assets.findAllById(chosen), VIEW).stream()
+                    .map(MediaAsset::getId)
+                    .toList();
+        }
         Set<UUID> mine = new HashSet<>(assets.pinnedBy(user));
         long adding = chosen.stream().filter(id -> !mine.contains(id)).count();
         if (mine.size() + adding > MAX_PINNED) {
@@ -348,7 +359,10 @@ public class MediaService {
     /** Back in the library, in the folder it was in (or the one that folder's contents moved to). */
     @Transactional
     public MediaView restore(UUID id) {
-        MediaAsset m = assets.findDeleted(id).orElseThrow(() -> NotFoundException.of("Image"));
+        UUID owner = owner(DELETE);
+        MediaAsset m = assets.findDeleted(id)
+                .filter(a -> owner == null || owner.equals(a.getCreatedBy()))
+                .orElseThrow(() -> NotFoundException.of("Image"));
         m.restore();
         assets.saveAndFlush(m);
         return view(m, pinned());
@@ -435,8 +449,42 @@ public class MediaService {
         return links.url(m.getId(), MediaLinks.THUMBNAIL, MediaLinks.fileName(m.getName(), ext));
     }
 
+    static final String VIEW = "design.media.view";
+    static final String CREATE = "design.media.create";
+    static final String UPDATE = "design.media.update";
+    static final String DELETE = "design.media.delete";
+
+    /** The uploader the caller is limited to with {@code permission} (OWN scope), or null for all. */
+    static UUID owner(String permission) {
+        return MailPilotSecurity.ownerLimit(permission).orElse(null);
+    }
+
+    /** An image the caller may see; with an OWN view permission only their own, others are "not found". */
     private MediaAsset find(UUID id) {
-        return assets.findById(id).orElseThrow(() -> NotFoundException.of("Image"));
+        UUID owner = owner(VIEW);
+        return assets.findById(id)
+                .filter(m -> owner == null || owner.equals(m.getCreatedBy()))
+                .orElseThrow(() -> NotFoundException.of("Image"));
+    }
+
+    /** An image the caller may change with {@code permission}: with OWN scope, their own only. */
+    private MediaAsset findToChange(UUID id, String permission) {
+        MediaAsset m = find(id);
+        UUID owner = owner(permission);
+        if (owner != null && !owner.equals(m.getCreatedBy())) {
+            throw NotFoundException.of("Image");
+        }
+        return m;
+    }
+
+    /** Of {@code found}, those the caller may change with {@code permission}. */
+    private static List<MediaAsset> mine(List<MediaAsset> found, String permission) {
+        UUID owner = owner(permission);
+        UUID viewer = owner(VIEW);
+        return found.stream()
+                .filter(m -> (owner == null || owner.equals(m.getCreatedBy()))
+                        && (viewer == null || viewer.equals(m.getCreatedBy())))
+                .toList();
     }
 
     private Specification<MediaAsset> spec(PageQuery query, Set<UUID> pinned) {

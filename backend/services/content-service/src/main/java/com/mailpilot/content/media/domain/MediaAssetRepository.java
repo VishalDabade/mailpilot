@@ -22,18 +22,21 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID>, J
     @Query(value = "select * from media_asset where id = :id and deleted_at is not null", nativeQuery = true)
     Optional<MediaAsset> findDeleted(@Param("id") UUID id);
 
+    /** Deleted images, of {@code owner} only when not null (OWN scope). */
     @Query(
-            value = "select * from media_asset where deleted_at is not null order by deleted_at desc, id desc",
-            countQuery = "select count(*) from media_asset where deleted_at is not null",
+            value = "select * from media_asset where deleted_at is not null"
+                    + " and (cast(:owner as uuid) is null or created_by = :owner) order by deleted_at desc, id desc",
+            countQuery = "select count(*) from media_asset where deleted_at is not null"
+                    + " and (cast(:owner as uuid) is null or created_by = :owner)",
             nativeQuery = true)
-    Page<MediaAsset> findAllDeleted(Pageable page);
+    Page<MediaAsset> findAllDeleted(@Param("owner") UUID owner, Pageable page);
 
-    /** Live images and the bytes they take, originals only. */
+    /** Live images and the bytes they take, originals only; of {@code owner} only when not null (OWN scope). */
     @Query(
             value = "select count(*) as images, coalesce(sum(size_bytes), 0) as bytes from media_asset"
-                    + " where deleted_at is null",
+                    + " where deleted_at is null and (cast(:owner as uuid) is null or created_by = :owner)",
             nativeQuery = true)
-    Usage usage();
+    Usage usage(@Param("owner") UUID owner);
 
     interface Usage {
         long getImages();

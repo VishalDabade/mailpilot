@@ -22,6 +22,7 @@ import {
   Input,
   Modal,
   Row,
+  Tabs,
   Segmented,
   Skeleton,
   Space,
@@ -31,7 +32,7 @@ import {
   type MenuProps,
 } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
@@ -224,6 +225,7 @@ function PreviewPanel({
 
 /** A campaign draft (D-03): To, From, Subject, Send time and Content, with the email beside them. */
 export function CampaignEditorPage() {
+  const [params, setParams] = useSearchParams();
   const { id = '' } = useParams();
   const { token } = theme.useToken();
   const { hasPermission, user } = useAuth();
@@ -493,6 +495,118 @@ export function CampaignEditorPage() {
     </Section>
   );
   const close = () => setOpen(null);
+  /** Sent (or sending) campaigns: the numbers and the email on tabs of their own. */
+  const sent = c.status !== 'DRAFT' && c.status !== 'SCHEDULED';
+  const tab = params.get('tab') === 'email' ? 'email' : 'metrics';
+  const emailView = (
+    <Row gutter={[16, 16]}>
+      <Col xs={24} lg={14}>
+        <Card styles={{ body: { padding: 0 } }}>
+          <Progress done={c.done} />
+          {section(
+            'to',
+            'To',
+            'Who are you sending this email to?',
+            <ToSummary c={c} />,
+            <ToForm c={c} save={save} close={close} />,
+          )}
+          {section(
+            'from',
+            'From',
+            'Who is sending this email?',
+            <FromSummary c={c} />,
+            <FromForm c={c} save={save} close={close} />,
+          )}
+          {section(
+            'subject',
+            'Subject',
+            "What's the subject line for this email?",
+            <SubjectSummary c={c} />,
+            <SubjectForm c={c} save={save} close={close} />,
+          )}
+          {section(
+            'sendTime',
+            'Send time',
+            'When should this email go out?',
+            <SendTimeSummary c={c} />,
+            <SendTimeForm c={c} save={save} close={close} />,
+          )}
+          <Section
+            title="Content"
+            question="Design the email."
+            summary={null}
+            done={c.checklist.content && !contentProblem}
+            problem={c.checklist.content && contentProblem}
+            open
+            editable={false}
+            onToggle={() => undefined}
+          >
+            {c.contentId ? (
+              <Flex vertical gap={12}>
+                {content.isLoading ? (
+                  <Skeleton active paragraph={{ rows: 2 }} />
+                ) : (
+                  <ContentChecks checks={checks} />
+                )}
+                {editable && content.data && (
+                  <Space wrap>
+                    <Button
+                      type="primary"
+                      icon={<EditOutlined />}
+                      onClick={() => navigate(editorPath(content.data!.template))}
+                    >
+                      Edit design
+                    </Button>
+                    <Button icon={<SwapOutlined />} onClick={() => setChoosing(true)}>
+                      Replace design
+                    </Button>
+                    {hasPermission('design.template.create') && (
+                      <Button
+                        icon={<SaveOutlined />}
+                        onClick={() =>
+                          void act(
+                            () => templatesApi.copyTo(c.contentId!, null, c.name),
+                            `Saved to Templates as ${c.name}.`,
+                          )
+                        }
+                      >
+                        Save as template
+                      </Button>
+                    )}
+                  </Space>
+                )}
+              </Flex>
+            ) : (
+              <NoContent editable={editable} onChoose={() => setChoosing(true)} />
+            )}
+          </Section>
+        </Card>
+        <TrackingCard c={c} editable={editable} save={save} />
+        {canCheck && (
+          <PreSendChecks
+            state={checkState}
+            complete={checkInput !== null}
+            onRun={() => checkInput && void runChecks(checkInput)}
+          />
+        )}
+        <Typography.Paragraph
+          type="secondary"
+          style={{ marginTop: 12, fontSize: 13, color: token.colorTextTertiary }}
+        >
+          Changes are saved per section.
+        </Typography.Paragraph>
+      </Col>
+      <Col xs={24} lg={10}>
+        <PreviewPanel
+          c={c}
+          html={shown}
+          canTest={hasPermission(TEST_EMAIL_PERM)}
+          onPreview={() => setPreviewing(true)}
+          onTest={() => setTesting(true)}
+        />
+      </Col>
+    </Row>
+  );
 
   return (
     <>
@@ -548,121 +662,45 @@ export function CampaignEditorPage() {
       {c.status === 'SCHEDULED' && (
         <ScheduledPanel c={c} canChange={hasPermission(CAMPAIGN_PERMS.update)} onChanged={setC} />
       )}
-      {c.status !== 'DRAFT' && c.status !== 'SCHEDULED' && (
-        <SendingPanel
-          c={c}
-          onTick={refresh}
-          canControl={hasPermission(CAMPAIGN_PERMS.update)}
-          onChanged={setC}
+      {sent ? (
+        <Tabs
+          activeKey={tab}
+          tabBarExtraContent={
+            hasPermission('campaign.reply.view') ? (
+              <Button
+                size="small"
+                icon={<InboxOutlined />}
+                onClick={() => navigate(`/replies?campaignId=${encodeURIComponent(c.id)}`)}
+              >
+                Replies
+              </Button>
+            ) : undefined
+          }
+          onChange={(key) => {
+            const next = new URLSearchParams(params);
+            if (key === 'metrics') next.delete('tab');
+            else next.set('tab', key);
+            setParams(next, { replace: true });
+          }}
+          items={[
+            {
+              key: 'metrics',
+              label: 'Metrics',
+              children: (
+                <SendingPanel
+                  c={c}
+                  onTick={refresh}
+                  canControl={hasPermission(CAMPAIGN_PERMS.update)}
+                  onChanged={setC}
+                />
+              ),
+            },
+            { key: 'email', label: 'Email', children: emailView },
+          ]}
         />
+      ) : (
+        emailView
       )}
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={14}>
-          <Card styles={{ body: { padding: 0 } }}>
-            <Progress done={c.done} />
-            {section(
-              'to',
-              'To',
-              'Who are you sending this email to?',
-              <ToSummary c={c} />,
-              <ToForm c={c} save={save} close={close} />,
-            )}
-            {section(
-              'from',
-              'From',
-              'Who is sending this email?',
-              <FromSummary c={c} />,
-              <FromForm c={c} save={save} close={close} />,
-            )}
-            {section(
-              'subject',
-              'Subject',
-              "What's the subject line for this email?",
-              <SubjectSummary c={c} />,
-              <SubjectForm c={c} save={save} close={close} />,
-            )}
-            {section(
-              'sendTime',
-              'Send time',
-              'When should this email go out?',
-              <SendTimeSummary c={c} />,
-              <SendTimeForm c={c} save={save} close={close} />,
-            )}
-            <Section
-              title="Content"
-              question="Design the email."
-              summary={null}
-              done={c.checklist.content && !contentProblem}
-              problem={c.checklist.content && contentProblem}
-              open
-              editable={false}
-              onToggle={() => undefined}
-            >
-              {c.contentId ? (
-                <Flex vertical gap={12}>
-                  {content.isLoading ? (
-                    <Skeleton active paragraph={{ rows: 2 }} />
-                  ) : (
-                    <ContentChecks checks={checks} />
-                  )}
-                  {editable && content.data && (
-                    <Space wrap>
-                      <Button
-                        type="primary"
-                        icon={<EditOutlined />}
-                        onClick={() => navigate(editorPath(content.data!.template))}
-                      >
-                        Edit design
-                      </Button>
-                      <Button icon={<SwapOutlined />} onClick={() => setChoosing(true)}>
-                        Replace design
-                      </Button>
-                      {hasPermission('design.template.create') && (
-                        <Button
-                          icon={<SaveOutlined />}
-                          onClick={() =>
-                            void act(
-                              () => templatesApi.copyTo(c.contentId!, null, c.name),
-                              `Saved to Templates as ${c.name}.`,
-                            )
-                          }
-                        >
-                          Save as template
-                        </Button>
-                      )}
-                    </Space>
-                  )}
-                </Flex>
-              ) : (
-                <NoContent editable={editable} onChoose={() => setChoosing(true)} />
-              )}
-            </Section>
-          </Card>
-          <TrackingCard c={c} editable={editable} save={save} />
-          {canCheck && (
-            <PreSendChecks
-              state={checkState}
-              complete={checkInput !== null}
-              onRun={() => checkInput && void runChecks(checkInput)}
-            />
-          )}
-          <Typography.Paragraph
-            type="secondary"
-            style={{ marginTop: 12, fontSize: 13, color: token.colorTextTertiary }}
-          >
-            Changes are saved per section.
-          </Typography.Paragraph>
-        </Col>
-        <Col xs={24} lg={10}>
-          <PreviewPanel
-            c={c}
-            html={shown}
-            canTest={hasPermission(TEST_EMAIL_PERM)}
-            onPreview={() => setPreviewing(true)}
-            onTest={() => setTesting(true)}
-          />
-        </Col>
-      </Row>
       {choosing && <ChooseDesignDialog onChoose={applyDesign} onClose={() => setChoosing(false)} />}
       {renaming && (
         <TemplateNameDialog

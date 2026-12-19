@@ -16,7 +16,10 @@ public final class BounceViews {
             String username,
             String password,
             String folder,
-            Boolean enabled) {}
+            Boolean enabled,
+            String authMethod,
+            String tenantId,
+            String clientId) {}
 
     /**
      * @param checkOk the last read worked (null: not read yet)
@@ -32,15 +35,20 @@ public final class BounceViews {
             String username,
             String folder,
             boolean enabled,
+            String authMethod,
+            String tenantId,
+            String clientId,
             boolean hasPassword,
             Instant checkedAt,
             Boolean checkOk,
             String checkMessage,
             int reportsFound,
+            int repliesFound,
             long version) {}
 
     /** What reading a mailbox now found. */
-    public record ReadResult(boolean ok, int emailsRead, int reportsFound, String message, MailboxView mailbox) {}
+    public record ReadResult(
+            boolean ok, int emailsRead, int reportsFound, int repliesFound, String message, MailboxView mailbox) {}
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public record BounceView(
