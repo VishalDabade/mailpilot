@@ -215,7 +215,13 @@ public final class PermissionCatalog {
             p(
                     "deliverability.settings.update",
                     "Change sending rules",
-                    "Choose whether senders need a verified domain"),
+                    "Choose whether senders need a verified domain, and switch open and click tracking on or off"),
+            // T-03: reports
+            p(
+                    "analytics.report.view",
+                    "View reports",
+                    "See campaign, contact, list and group reports: sends, opens, clicks, bounces and growth"),
+            p("analytics.report.export", "Export reports", "Download reports as CSV files"),
             // F-04: company settings
             p("settings.company.view", "View company settings", "See the company profile and its display defaults"),
             p(

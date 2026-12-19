@@ -113,6 +113,7 @@ class SendingIntegrationTest {
     void clean() throws Exception {
         smtp = new FakeSmtpServer("mailer", "pw");
         INBOX.clear();
+        jdbc.update("delete from campaign_unsubscribe");
         jdbc.update("delete from bounce_event");
         jdbc.update("delete from bounce_mailbox");
         jdbc.update("delete from send_message");
@@ -898,5 +899,209 @@ class SendingIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "select track_opens or track_clicks from send_job where id = ?", Boolean.class, quiet))
                 .isFalse();
+    }
+
+    @Autowired
+    private com.mailpilot.delivery.report.application.CampaignUnsubscribes unsubscribes;
+
+    @Test
+    void campaignReportsCountSendsOpensClicksBouncesAndUnsubscribes() throws Exception {
+        UUID sender = setUp(null);
+        UUID sendId = UUID.randomUUID();
+        UUID campaignId = UUID.randomUUID();
+        sending.requested(new SendingEvents.SendRequested(
+                sendId,
+                campaignId,
+                "Spring, sale",
+                null,
+                sender,
+                "Shop News",
+                "news@shop.example",
+                null,
+                "Sale",
+                null,
+                true,
+                true));
+        sending.emailReady(new SendingEvents.EmailReady(
+                sendId,
+                campaignId,
+                true,
+                "<html><body><a href=\"https://shop.example/sale\">Sale</a>" + UNSUBSCRIBE + "</body></html>"));
+        SendingEvents.Recipient ana = contact("ana@example.com", "Ana");
+        sending.recipients(new SendingEvents.Recipients(
+                sendId,
+                campaignId,
+                1,
+                true,
+                4,
+                null,
+                List.of(
+                        ana,
+                        contact("bo@example.com", "Bo"),
+                        contact("cy@example.com", "Cy"),
+                        contact("reject@example.com", null))));
+        assertThat(worker.tick()).isEqualTo(4);
+        // ana opens and clicks; bo only opens; reject bounced at once; ana unsubscribes (twice: counted once)
+        for (int i = 0; i < smtp.received.size(); i++) {
+            String body = html(smtp.received.get(i).data());
+            Matcher o = Pattern.compile("/t/o/([A-Za-z0-9_-]{40})").matcher(body);
+            Matcher c = Pattern.compile("/t/c/([A-Za-z0-9_-]{40})").matcher(body);
+            assertThat(o.find() && c.find()).isTrue();
+            String to = smtp.received.get(i).to().toString();
+            if (to.contains("ana@") || to.contains("bo@")) {
+                mvc.perform(get("/t/o/" + o.group(1)).header("User-Agent", CHROME));
+            }
+            if (to.contains("ana@")) {
+                mvc.perform(get("/t/c/" + c.group(1)).header("User-Agent", CHROME));
+            }
+        }
+        unsubscribes.record(new com.mailpilot.delivery.report.application.CampaignUnsubscribes.Unsubscribed(
+                ana.contactId(), campaignId, java.time.Instant.now()));
+        unsubscribes.record(new com.mailpilot.delivery.report.application.CampaignUnsubscribes.Unsubscribed(
+                ana.contactId(), campaignId, java.time.Instant.now()));
+
+        String reporter = TestJwt.user()
+                .perms("analytics.report.view", "analytics.report.export")
+                .bearer();
+        String today =
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+        String period = "?from=" + java.time.LocalDate.parse(today).minusDays(6) + "&to=" + today + "&tz=Asia/Kolkata";
+        JsonNode r = call(get("/api/v1/delivery/reports/campaigns" + period).header("Authorization", reporter), 200)
+                .path("data");
+        assertThat(r.path("days")).hasSize(7);
+        JsonNode row = r.path("campaigns").get(0);
+        assertThat(row.path("name").asText()).isEqualTo("Spring, sale");
+        JsonNode m = row.path("metrics");
+        assertThat(m.path("recipients").asLong()).isEqualTo(4);
+        assertThat(m.path("sent").asLong()).isEqualTo(4);
+        assertThat(m.path("delivered").asLong()).isEqualTo(3);
+        assertThat(m.path("bounced").asLong()).isEqualTo(1);
+        assertThat(m.path("uniqueOpens").asLong())
+                .as("a click counts as an open")
+                .isEqualTo(2);
+        assertThat(m.path("uniqueClicks").asLong()).isEqualTo(1);
+        assertThat(m.path("unsubscribed").asLong()).isEqualTo(1);
+        assertThat(m.path("deliveryRate").asDouble()).isEqualTo(0.75);
+        assertThat(m.path("bounceRate").asDouble()).isEqualTo(0.25);
+        assertThat(m.path("openRate").asDouble()).isCloseTo(2.0 / 3, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(m.path("clickToOpenRate").asDouble()).isEqualTo(0.5);
+        assertThat(r.path("totals").path("sent").asLong()).isEqualTo(4);
+        assertThat(r.path("options").get(0).path("campaignId").asText()).isEqualTo(campaignId.toString());
+        JsonNode day = r.path("days").get(6);
+        assertThat(day.path("date").asText()).isEqualTo(today);
+        assertThat(day.path("sent").asLong()).isEqualTo(3);
+        assertThat(day.path("uniqueOpens").asLong()).isEqualTo(2);
+        assertThat(day.path("clicks").asLong()).isEqualTo(1);
+        assertThat(day.path("unsubscribes").asLong()).isEqualTo(1);
+
+        // another campaign chosen: nothing; a period of the past: nothing
+        assertThat(call(
+                                get("/api/v1/delivery/reports/campaigns" + period + "&campaignId=" + UUID.randomUUID())
+                                        .header("Authorization", reporter),
+                                200)
+                        .path("data")
+                        .path("campaigns"))
+                .isEmpty();
+        assertThat(call(
+                                get("/api/v1/delivery/reports/campaigns?from=2020-01-01&to=2020-01-31")
+                                        .header("Authorization", reporter),
+                                200)
+                        .path("data")
+                        .path("totals")
+                        .path("openRate")
+                        .isNull())
+                .isTrue();
+        // bad periods
+        call(
+                get("/api/v1/delivery/reports/campaigns?from=2026-02-01&to=2026-01-01")
+                        .header("Authorization", reporter),
+                400);
+        call(
+                get("/api/v1/delivery/reports/campaigns?from=2024-01-01&to=2026-01-01")
+                        .header("Authorization", reporter),
+                400);
+        call(
+                get("/api/v1/delivery/reports/campaigns" + period.replace("Asia/Kolkata", "Mars/Base"))
+                        .header("Authorization", reporter),
+                400);
+
+        MvcResult csv = mvc.perform(get("/api/v1/delivery/reports/campaigns/export" + period)
+                        .header("Authorization", reporter))
+                .andReturn();
+        assertThat(csv.getResponse().getStatus()).isEqualTo(200);
+        String text = csv.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(text)
+                .contains("Campaign,Sent on,Recipients,Sent,Delivered,Delivery rate %")
+                .contains("\"Spring, sale\"," + today + ",4,4,3,75.00,2,")
+                .contains("Total,,4,4,3,75.00");
+        String viewer = TestJwt.user().perms("analytics.report.view").bearer();
+        assertThat(mvc.perform(get("/api/v1/delivery/reports/campaigns/export" + period)
+                                .header("Authorization", viewer))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus())
+                .isEqualTo(403);
+        call(get("/api/v1/delivery/reports/campaigns" + period).header("Authorization", admin), 403);
+
+        // each recipient: who opened, who clicked which link, who bounced or unsubscribed
+        String base = "/api/v1/delivery/reports/campaigns/" + campaignId + "/recipients";
+        JsonNode overview = call(get(base + "/overview").header("Authorization", reporter), 200)
+                .path("data");
+        assertThat(overview.path("name").asText()).isEqualTo("Spring, sale");
+        assertThat(overview.path("recipients").asLong()).isEqualTo(4);
+        assertThat(overview.path("links").get(0).path("url").asText()).isEqualTo("https://shop.example/sale");
+        assertThat(overview.path("links").get(0).path("people").asLong()).isEqualTo(1);
+        JsonNode all = call(get(base).header("Authorization", reporter), 200);
+        assertThat(all.path("data")).hasSize(4);
+        assertThat(all.path("meta").path("totalElements").asLong()).isEqualTo(4);
+        JsonNode anaRow = all.path("data").get(0);
+        assertThat(anaRow.path("email").asText()).isEqualTo("ana@example.com");
+        assertThat(anaRow.path("opens").asInt()).isEqualTo(1);
+        assertThat(anaRow.path("clicks").asInt()).isEqualTo(1);
+        assertThat(anaRow.path("unsubscribedAt").isNull()).isFalse();
+        assertThat(anaRow.path("links").get(0).path("url").asText()).isEqualTo("https://shop.example/sale");
+        assertThat(anaRow.path("links").get(0).path("clicks").asLong()).isEqualTo(1);
+        assertThat(call(get(base + "?show=opened").header("Authorization", reporter), 200)
+                        .path("data")
+                        .findValuesAsText("email"))
+                .containsExactly("ana@example.com", "bo@example.com");
+        assertThat(call(get(base + "?show=NOT_OPENED").header("Authorization", reporter), 200)
+                        .path("data")
+                        .findValuesAsText("email"))
+                .containsExactly("cy@example.com");
+        assertThat(call(get(base + "?show=BOUNCED").header("Authorization", reporter), 200)
+                        .path("data")
+                        .findValuesAsText("email"))
+                .containsExactly("reject@example.com");
+        assertThat(call(get(base + "?show=UNSUBSCRIBED").header("Authorization", reporter), 200)
+                        .path("data")
+                        .findValuesAsText("email"))
+                .containsExactly("ana@example.com");
+        assertThat(call(get(base + "?link=https://shop.example/sale&q=AN").header("Authorization", reporter), 200)
+                        .path("data")
+                        .findValuesAsText("email"))
+                .containsExactly("ana@example.com");
+        assertThat(call(get(base + "?show=CLICKED&q=bo").header("Authorization", reporter), 200)
+                        .path("data"))
+                .isEmpty();
+        call(get(base + "?show=SOMETIMES").header("Authorization", reporter), 400);
+        call(
+                get("/api/v1/delivery/reports/campaigns/" + UUID.randomUUID() + "/recipients/overview")
+                        .header("Authorization", reporter),
+                404);
+        call(get(base).header("Authorization", admin), 403);
+        MvcResult people = mvc.perform(get(base + "/export?tz=Asia/Kolkata").header("Authorization", reporter))
+                .andReturn();
+        assertThat(people.getResponse().getStatus()).isEqualTo(200);
+        String rows = people.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(rows)
+                .contains("Email,Status,Sent,Bounce,First opened,Opens,First clicked,Clicks,Unsubscribed,Link")
+                .contains("https://shop.example/sale,1,")
+                .contains("reject@example.com,BOUNCED");
+        assertThat(mvc.perform(get(base + "/export").header("Authorization", viewer))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus())
+                .isEqualTo(403);
     }
 }

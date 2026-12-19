@@ -152,6 +152,19 @@ const GroupDetailPage = lazy(() =>
 const DeletedGroupsPage = lazy(() =>
   import('@/features/audience/DeletedGroupsPage').then((m) => ({ default: m.DeletedGroupsPage })),
 );
+const CampaignReportsPage = lazy(() =>
+  import('@/features/reports/CampaignReportsPage').then((m) => ({
+    default: m.CampaignReportsPage,
+  })),
+);
+const CampaignRecipientsPage = lazy(() =>
+  import('@/features/reports/CampaignRecipientsPage').then((m) => ({
+    default: m.CampaignRecipientsPage,
+  })),
+);
+const ContactReportsPage = lazy(() =>
+  import('@/features/reports/ContactReportsPage').then((m) => ({ default: m.ContactReportsPage })),
+);
 const ProfilePage = lazy(() =>
   import('@/features/me/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -269,6 +282,18 @@ const BUILT: RouteObject[] = [
   {
     path: 'deliverability/providers',
     element: guarded(<EmailProvidersPage />, ['deliverability.provider.view']),
+  },
+  {
+    path: 'reports/campaigns',
+    element: guarded(<CampaignReportsPage />, ['analytics.report.view']),
+  },
+  {
+    path: 'reports/campaigns/:campaignId',
+    element: guarded(<CampaignRecipientsPage />, ['analytics.report.view']),
+  },
+  {
+    path: 'reports/contacts',
+    element: guarded(<ContactReportsPage />, ['analytics.report.view']),
   },
   {
     path: 'deliverability/bounces',

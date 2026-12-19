@@ -24,8 +24,10 @@ import {
   theme,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
+import { useAuth } from '@/shared/auth/useAuth';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { formatDateTime } from '@/shared/ui/format';
 import { useToast } from '@/shared/ui/toast';
@@ -83,6 +85,7 @@ export function SendingPanel({
 }) {
   const { token } = theme.useToken();
   const toast = useToast();
+  const { hasPermission } = useAuth();
   const [modal, modalHolder] = Modal.useModal();
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -261,9 +264,14 @@ export function SendingPanel({
       </Typography.Paragraph>
       {s && s.sent + s.complained > 0 && <EngagementSection campaignId={c.id} refresh={tick} />}
 
-      <Typography.Title level={5} style={{ marginTop: 8 }}>
-        Sending log
-      </Typography.Title>
+      <Flex justify="space-between" align="center" style={{ marginTop: 8 }}>
+        <Typography.Title level={5} style={{ margin: 0 }}>
+          Sending log
+        </Typography.Title>
+        {hasPermission('analytics.report.view') && s && s.sent + s.complained > 0 && (
+          <Link to={`/reports/campaigns/${c.id}`}>Each recipient: opens, clicks and links</Link>
+        )}
+      </Flex>
       <Flex gap={12} wrap align="center" style={{ marginBottom: 12 }}>
         <Segmented<MessageStatus | 'ALL'>
           aria-label="Show"

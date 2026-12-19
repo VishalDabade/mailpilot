@@ -65,7 +65,11 @@ class CompanyEmailIntegrationTest extends IdentityIntegrationTest {
                 .andReturn()
                 .getResponse()
                 .getStatus();
-        dispatcher.dispatchOnce(); // received events are handled like the outbox: in the background
+        // received events are handled like the outbox, in the background; other tests may have left
+        // events waiting ahead of this one, so keep going until nothing is left to claim
+        for (int i = 0; i < 20 && dispatcher.dispatchOnce() > 0; i++) {
+            // next batch
+        }
         return status;
     }
 
