@@ -308,7 +308,7 @@ Every `module.md` section and the steps that build it (step ids in section 8).
 
 | Step | What | Depends on | Status |
 |---|---|---|---|
-| G-01 | Signup forms: builder, fields, validation, bot protection, consent, single/double opt-in, success message or redirect, embed code, hosted URL, submissions, analytics, connect to lists and groups | T-05 | ⏳ |
+| G-01 | Signup forms: builder, fields, validation, bot protection, consent, single/double opt-in, success message or redirect, embed code, hosted URL, submissions, analytics, connect to lists and groups. **Next (scope agreed 2026-12-19), in audience-service:** forms list (create, rename, copy, delete; Draft, Published, Paused; submissions per form); drag-and-drop builder (dnd-kit) with email (always required), names, phone, company and custom fields, each required or optional with label, placeholder and help text, colors, button text, layout, live desktop and phone preview; consent checkbox with own wording, privacy policy link, consent text and time stored on the contact; single opt-in or double opt-in (confirmation email through delivery-service with the default sender and provider; contact *Pending* until confirmed); success message or redirect URL; chosen lists and groups (existing contacts updated, unsubscribed ones never silently resubscribed); hosted page `/f/{form}` and embed code (script snippet and plain HTML); bot protection without external services (hidden field, minimum fill time, limits per address and per form in PostgreSQL), optional Cloudflare Turnstile or Google reCAPTCHA keys; server-side validation (format, required, types, lengths, common domain typos); submission history (data, source page, outcome, link to contact; CSV export); analytics (views, submissions, conversion rate, confirmed opt-ins, daily chart). Permissions `growth.form.view/create/update/delete/publish`. Also proposed with it: a `{{company_address}}` tag and the company postal address in email footers (gap found in T-05). Order: backend and public submit, builder and preview, hosted page and embed, submissions and analytics, tests and a live check | T-05 | ⏳ |
 | G-02 | Preference center and unsubscribe pages: categories, frequency, update details, unsubscribe from all, confirmation, history, resubscribe with consent | G-01 | ⏳ |
 | G-03 | Landing pages: builder, sections, form integration, custom URL and domain, SEO, publish/unpublish, analytics, conversions | G-01 | ⏳ |
 | G-04 | Gate: contact acquisition workflow (section 32, steps 1–7) | G-02, G-03 | ⏳ |
@@ -556,12 +556,43 @@ A step is Done only when all of these hold (HRMS definition of done, §21.2, ada
 
 ## 16. Current status and next step
 
-- The working tree had every earlier file deleted (not yet committed). Only `module.md` and this plan are present. Earlier code is on `HEAD` and `archive/phase1-full`.
-- **F-01 project skeleton and F-02 accounts and sign-in done. F-03 access control, F-04 company settings, F-05 audit log and F-06 notifications built; Audience parts 1 to 7 (contacts, custom fields, tags, lists, groups, import, export, contact form, bulk actions, recipient picker, group and list overviews) built: the Audience step is complete; A-02 suppression list and A-06 segments built; C-01 media library (with folders and pins) built; C-02 email builder built (part 1: templates, drag-and-drop builder, own-HTML editor, auto-save and version history; part 2: personalization, row rules, reusable sections, email check); C-03 templates built (categories, starter designs, sharing, favorites); D-02 email providers built (SMTP and Amazon SES, test emails); D-01 sending domains and senders built; D-03 campaigns built; D-04 sending engine built (campaigns send, with retries, limits, log and unsubscribe); D-06 scheduling, pause, resume and cancel built**; open: the Playwright walk-throughs (9.7). D-05 pre-send checks built; T-01 part 1 (bounces and complaints from sending and bounce mailboxes, automatic suppression) built. T-02 open and click tracking built. T-03 reports and T-04 dashboard and engagement segments built; T-05 prepared (Getting started list, public-address warnings, docs/mvp-check.md). Next: the real-provider run of docs/mvp-check.md, then G-01 signup forms, or T-01 part 2 (provider webhooks).
+*Updated 2026-12-19.*
+
+**Done (built and committed):** F-01 to F-06 (skeleton, sign-in, access control, company settings, audit
+log, notifications); Audience parts 1 to 7, A-02 suppression, A-06 segments; C-01 media library, C-02
+email builder, C-03 templates; D-01 to D-06 (senders and domains, providers, campaigns, sending,
+pre-send checks and DKIM, scheduling); T-01 part 1 (bounces and complaints, automatic suppression), T-02
+open and click tracking, T-03 reports, T-04 dashboard and engagement conditions in segments. Last commit:
+`d80e090`.
+
+**In progress:**
+
+| Step | What is left | Who |
+|---|---|---|
+| T-05 MVP gate | Prepared (Getting started list, public-address warnings, `docs/mvp-check.md`). Left: give MailPilot a public address (`APP_URL`, or `UNSUBSCRIBE_BASE_URL` and `TRACKING_BASE_URL`), then one campaign through a real provider to own test addresses, recorded in `docs/mvp-check.md` section 7 | The user runs it; fixes follow |
+| T-01 part 2 | Bounce and complaint webhooks from SendGrid, Mailgun, Amazon SES and similar services | Can be built any time |
+
+**Next:** G-01 signup forms (scope in the G-01 row of section 8), with the company postal address in
+emails if agreed.
+
+**Remaining, in order:**
+
+| Phase | Steps |
+|---|---|
+| 5 Tracking (finish) | T-05 run, T-01 part 2 |
+| 6 Growth | G-01 signup forms → G-02 preference center and unsubscribe pages → G-03 landing pages → G-04 gate: contact acquisition workflow |
+| 7 Automation | AU-01 workflow engine and builder → AU-02 all triggers and actions → AU-03 monitoring → AU-04 gate: welcome automation from a form |
+| 8 Integrations and API | I-01 API keys and public API → I-02 outgoing webhooks → I-03 Zapier and Make, I-04 WordPress, Shopify, WooCommerce, I-05 Salesforce, HubSpot, Google Analytics |
+| 9 Administration | S-01 system admin → S-02 usage limits and alerts; S-03 deliverability monitoring |
+| 10 Advanced and release | X-01 A/B testing, X-02 AI assistant (waits for Q-04), X-03 global search, X-04 reporting extras, X-05 account extras, X-06 two-factor (MFA off until release), X-07 release hardening |
+
+**Known gaps to close:** company postal address not added to emails (planned with G-01); provider
+webhooks (T-01 part 2); billing limits (S-02).
 
 ## 17. Change log
 
 | Version | Date | Change |
 |---|---|---|
+| 2.2 | 2026-12-19 | Status section rewritten (done, in progress, next, remaining); G-01 scope agreed and written into its row; company postal address in emails added as a known gap |
 | 2.1 | 2026-12-14 | One database (one schema) for all services; UI library and engineering standards taken from HRMS (Ant Design 6, `coding strands.md`); versions aligned with HRMS (Java 21, Spring Boot 3.5, React 18) |
 | 2.0 | 2026-12-14 | New plan from `module.md`: single organization, PostgreSQL, no Redis/RabbitMQ/S3, auth and RBAC per HRMS, user-level permissions, permission status, 10 phases |
