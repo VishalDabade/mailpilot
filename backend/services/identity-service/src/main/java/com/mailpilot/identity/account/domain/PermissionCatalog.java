@@ -222,6 +222,11 @@ public final class PermissionCatalog {
                     "View reports",
                     "See campaign, contact, list and group reports: sends, opens, clicks, bounces and growth"),
             p("analytics.report.export", "Export reports", "Download reports as CSV files"),
+            // T-04: dashboard
+            p(
+                    "dashboard.overview.view",
+                    "View the dashboard",
+                    "See the dashboard figures: contacts, emails sent, open, click, bounce and unsubscribe rates"),
             // F-04: company settings
             p("settings.company.view", "View company settings", "See the company profile and its display defaults"),
             p(

@@ -70,6 +70,9 @@ that adds a migration.
 | `suppression_import` | audience-service | A-02 | A file of addresses to suppress (.csv or .xlsx in local storage until read): reason and note for the file, status (`QUEUED`, `RUNNING`, `DONE`, `FAILED`), rows read, added, already on the list, not valid (with the first 20 rows), who started it |
 | `segment` | audience-service | A-06 | Saved rules that pick contacts: name (unique, case ignored), description, kind (`DYNAMIC`, `STATIC`), the rules as JSON (match ALL or ANY of its conditions, groups nested up to 3 levels), when a static segment's snapshot was taken, owner. Deleted for good |
 | `segment_member` | audience-service | A-06 | The contacts of a static segment as of its snapshot; replaced when it is refreshed or its rules change; removed with the segment or the contact |
+| `engagement_campaign` | audience-service | T-04 | Campaigns sent (id, name, when), recorded when audience-service works out a campaign's recipients; offered in engagement conditions of segments |
+| `contact_campaign` | audience-service | T-04 | One row per contact and campaign sent to them: when sent, first open, first click (from delivery-service's `delivery.contact.engaged.v1`); for engagement conditions. Opens and clicks before T-04 were copied from `audience_activity` |
+| `contact_click` | audience-service | T-04 | The links each contact clicked in each campaign, first click on each; for "link clicked" conditions. Also new: a partial index on `audience_activity` for the dashboard's latest contact activity |
 | `flyway_history_content` | content-service | C-01 | Flyway migration history |
 | `content_outbox_event` | content-service | C-01 | Events waiting to be delivered (transactional outbox) |
 | `content_processed_event` | content-service | C-01 | Events each handler already processed (idempotency) |

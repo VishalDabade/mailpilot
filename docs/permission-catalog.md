@@ -101,6 +101,7 @@ their own:
 | `deliverability.settings.update` | Change sending rules | Choose whether senders need a verified domain, and switch open and click tracking on or off | no | Super Admin, Admin, Manager | D-01 |
 | `analytics.report.view` | View reports | See campaign, contact, list and group reports: sends, opens, clicks, bounces and growth | no | Super Admin, Admin, Manager, Campaign manager, Viewer | T-03 |
 | `analytics.report.export` | Export reports | Download reports as CSV files | no | Super Admin, Admin, Manager, Campaign manager | T-03 |
+| `dashboard.overview.view` | View the dashboard | See the dashboard figures: contacts, emails sent, open, click, bounce and unsubscribe rates | no | Super Admin, Admin, Manager, Campaign manager, Viewer | T-04 |
 | `settings.company.view` | View company settings | See the company profile and its display defaults | no | Super Admin, Admin, Manager, Campaign manager, Viewer | F-04 |
 | `settings.company.update` | Change company settings | Change the company profile, logo and display defaults | no | Super Admin, Admin | F-04 |
 | `system.monitoring.view` | View system health | See the health of the MailPilot services | no | Super Admin | F-02 |

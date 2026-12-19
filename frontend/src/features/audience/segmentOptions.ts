@@ -8,6 +8,8 @@ import {
   arity,
   opLabel,
   opSuffix,
+  segmentsApi,
+  SEGMENT_PERMS,
   type FieldDef,
   type FieldKind,
   type RuleCondition,
@@ -52,6 +54,10 @@ export function useRuleOptions(fields: FieldDef[] | undefined): RuleOptions {
     hasPermission(AUDIENCE_PERMS.tagView) ? 'audience:tags' : null,
     (signal) => tagsApi.list(signal),
   );
+  const campaigns = useApiQuery(
+    hasPermission(SEGMENT_PERMS.view) ? 'audience:segment-campaigns' : null,
+    (signal) => segmentsApi.campaigns(signal),
+  );
 
   return useMemo(() => {
     const byKind: Partial<Record<FieldKind, Option[]>> = {
@@ -60,6 +66,7 @@ export function useRuleOptions(fields: FieldDef[] | undefined): RuleOptions {
       LIST: (lists.data ?? []).map((l) => ({ value: l.id, label: l.name })),
       GROUP: (groups.data ?? []).map((g) => ({ value: g.id, label: g.name })),
       TAG: (tags.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+      ENGAGEMENT: (campaigns.data ?? []).map((c) => ({ value: c.id, label: c.name })),
     };
     const names = new Map<string, string>();
     Object.values(byKind).forEach((opts) => opts?.forEach((o) => names.set(o.value, o.label)));
@@ -78,6 +85,7 @@ export function useRuleOptions(fields: FieldDef[] | undefined): RuleOptions {
       if (kind === 'STATUS') return humanize(value);
       if (kind === 'SOURCE') return SOURCE_NAMES[value] ?? value;
       if (['LIST', 'GROUP', 'TAG', 'OWNER'].includes(kind)) return names.get(value) ?? '(deleted)';
+      if (kind === 'ENGAGEMENT') return names.get(value) ?? '(unknown campaign)';
       return names.get(value) ?? value;
     };
     return {
@@ -90,7 +98,8 @@ export function useRuleOptions(fields: FieldDef[] | undefined): RuleOptions {
         filters.isLoading ||
         lists.isLoading ||
         groups.isLoading ||
-        tags.isLoading,
+        tags.isLoading ||
+        campaigns.isLoading,
     };
   }, [
     fields,
@@ -99,13 +108,18 @@ export function useRuleOptions(fields: FieldDef[] | undefined): RuleOptions {
     lists.data,
     groups.data,
     tags.data,
+    campaigns.data,
     countries.isLoading,
     filters.isLoading,
     lists.isLoading,
     groups.isLoading,
     tags.isLoading,
+    campaigns.isLoading,
   ]);
 }
+
+/** "None of the campaigns" counts only contacts who were sent at least one of them. */
+export const ENGAGEMENT_NOTE = '(of those sent to them)';
 
 /** One condition in words: "City is Pune", "Lists is in any of News, VIP". */
 export function conditionText(c: RuleCondition, options: RuleOptions): string {
@@ -118,9 +132,14 @@ export function conditionText(c: RuleCondition, options: RuleOptions): string {
   } else if (a === 2) {
     parts.push(`${c.values[0] ?? '…'} and ${c.values[1] ?? '…'}`);
   } else if (a === 1) {
-    parts.push(field.kind === 'TEXT' ? `“${c.values[0] ?? ''}”` : (c.values[0] ?? '…'));
+    parts.push(
+      field.kind === 'TEXT' || field.kind === 'LINK'
+        ? `“${c.values[0] ?? ''}”`
+        : (c.values[0] ?? '…'),
+    );
   }
   const suffix = opSuffix(c.op);
   if (suffix) parts.push(suffix);
+  if (field.kind === 'ENGAGEMENT' && c.op === 'NOT_IN') parts.push(ENGAGEMENT_NOTE);
   return parts.join(' ');
 }

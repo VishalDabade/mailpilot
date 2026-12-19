@@ -14,6 +14,8 @@ import com.mailpilot.common.web.error.ApiFieldError;
 import com.mailpilot.common.web.error.Exceptions.BusinessRuleException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -40,6 +42,8 @@ final class SegmentCompiler {
     static final int MAX_VALUES = 200;
     static final int MAX_TEXT = 200;
     static final int MAX_DAYS = 3650;
+    static final int MAX_CAMPAIGNS = 100;
+    static final int MAX_URL = 500;
 
     private final Map<String, CustomField> custom;
     private final LocalDate today;
@@ -206,6 +210,8 @@ final class SegmentCompiler {
                             "select 1 from contact_tag t where t.contact_id = k.id and t.tag_id = any(?)",
                             op,
                             ids(Kind.TAG, values));
+                case ENGAGEMENT -> engagement(key, op, values);
+                case LINK -> link(op, values);
             };
         } catch (BadValue e) {
             return fail("values", def.label() + ": " + e.getMessage());
@@ -369,6 +375,58 @@ final class SegmentCompiler {
         };
     }
 
+    /**
+     * Campaigns sent, opened or clicked (T-04), from {@code contact_campaign}. "None of" these campaigns
+     * counts only contacts who were sent at least one of them; "none of the last N" only contacts who were
+     * sent at least one campaign.
+     */
+    private SqlPart engagement(String key, Op op, List<String> values) {
+        String at = "e." + SegmentFields.ENGAGEMENT_COLUMNS.get(key);
+        String sent = "select 1 from contact_campaign e where e.contact_id = k.id";
+        return switch (op) {
+            case IN ->
+                SqlPart.of(
+                        "exists (" + sent + " and e.campaign_id = any(?) and " + at + " is not null)",
+                        new UuidArray(ids(Kind.ENGAGEMENT, values)));
+            case NOT_IN -> {
+                UuidArray chosen = new UuidArray(ids(Kind.ENGAGEMENT, values));
+                yield SqlPart.of(
+                        "(exists (" + sent + " and e.campaign_id = any(?)) and not exists (" + sent
+                                + " and e.campaign_id = any(?) and " + at + " is not null))",
+                        chosen,
+                        chosen);
+            }
+            case IN_LAST -> SqlPart.of("exists (" + sent + " and " + at + " >= ?)", since(values.get(0)));
+            case NOT_IN_LAST -> SqlPart.of("not exists (" + sent + " and " + at + " >= ?)", since(values.get(0)));
+            case NONE_OF_LAST ->
+                SqlPart.of(
+                        "(exists (" + sent + ") and not exists (select 1 from (select " + at + " as at"
+                                + " from contact_campaign e where e.contact_id = k.id order by e.sent_at desc, e.campaign_id"
+                                + " limit ?) t where t.at is not null))",
+                        campaigns(values.get(0)));
+            case IS_NOT_EMPTY -> SqlPart.of("exists (" + sent + " and " + at + " is not null)");
+            case IS_EMPTY -> SqlPart.of("not exists (" + sent + " and " + at + " is not null)");
+            default -> throw new BadValue("choose how to compare");
+        };
+    }
+
+    /** Links clicked in campaigns (T-04), compared without regard to case. */
+    private static SqlPart link(Op op, List<String> values) {
+        String v = values.get(0);
+        if (v.length() > MAX_URL) {
+            throw new BadValue("at most " + MAX_URL + " characters");
+        }
+        String lower = v.toLowerCase(Locale.ROOT);
+        String clicked = "select 1 from contact_click l where l.contact_id = k.id and ";
+        String like = "lower(l.url) like ? escape '\\'";
+        return switch (op) {
+            case CONTAINS -> SqlPart.of("exists (" + clicked + like + ")", "%" + escape(lower) + "%");
+            case NOT_CONTAINS -> SqlPart.of("not exists (" + clicked + like + ")", "%" + escape(lower) + "%");
+            case IS -> SqlPart.of("exists (" + clicked + "lower(l.url) = ?)", lower);
+            default -> throw new BadValue("choose how to compare");
+        };
+    }
+
     private static SqlPart member(String exists, Op op, List<UUID> ids) {
         String sql = (op == Op.NOT_IN ? "not exists (" : "exists (") + exists + ")";
         return SqlPart.of(sql, new UuidArray(ids));
@@ -444,6 +502,23 @@ final class SegmentCompiler {
             // reported below
         }
         throw new BadValue("enter a number of days from 1 to " + MAX_DAYS);
+    }
+
+    /** The first moment of the last N days (today included), in UTC. */
+    private OffsetDateTime since(String v) {
+        return today.minusDays(days(v) - 1L).atStartOfDay().atOffset(ZoneOffset.UTC);
+    }
+
+    private static int campaigns(String v) {
+        try {
+            int n = Integer.parseInt(v);
+            if (n >= 1 && n <= MAX_CAMPAIGNS) {
+                return n;
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        throw new BadValue("enter a number of campaigns from 1 to " + MAX_CAMPAIGNS);
     }
 
     private static BigDecimal num(String v) {

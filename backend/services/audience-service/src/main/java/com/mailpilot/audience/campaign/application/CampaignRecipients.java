@@ -2,10 +2,12 @@ package com.mailpilot.audience.campaign.application;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mailpilot.audience.engagement.application.EngagementLog;
 import com.mailpilot.audience.recipient.application.RecipientService;
 import com.mailpilot.audience.recipient.application.RecipientViews.Selection;
 import com.mailpilot.common.events.EventPublisher;
 import com.mailpilot.common.web.error.MailPilotException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -35,7 +37,7 @@ public class CampaignRecipients {
     private static final Logger LOG = LoggerFactory.getLogger(CampaignRecipients.class);
 
     /** The part of the send request this service needs. */
-    public record SendRequested(UUID sendId, UUID campaignId, UUID ownContactsOf, Audience audience) {}
+    public record SendRequested(UUID sendId, UUID campaignId, String name, UUID ownContactsOf, Audience audience) {}
 
     public record Audience(
             List<UUID> lists,
@@ -77,13 +79,19 @@ public class CampaignRecipients {
     private final NamedParameterJdbcTemplate jdbc;
     private final EventPublisher events;
     private final ObjectMapper json;
+    private final EngagementLog engagement;
 
     public CampaignRecipients(
-            RecipientService recipients, JdbcTemplate jdbc, EventPublisher events, ObjectMapper json) {
+            RecipientService recipients,
+            JdbcTemplate jdbc,
+            EventPublisher events,
+            ObjectMapper json,
+            EngagementLog engagement) {
         this.recipients = recipients;
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.events = events;
         this.json = json;
+        this.engagement = engagement;
     }
 
     @Transactional
@@ -102,9 +110,12 @@ public class CampaignRecipients {
                     RESOLVED, subject, new Resolved(r.sendId(), r.campaignId(), 1, true, 0, e.getMessage(), List.of()));
             return;
         }
+        Instant now = Instant.now();
+        engagement.campaign(r.campaignId(), r.name(), now);
         try {
             recipients.forEachRecipient(selection, r.ownContactsOf(), BATCH, ids -> {
                 List<Recipient> rows = load(ids);
+                engagement.sent(r.campaignId(), ids, now);
                 batch[0]++;
                 total[0] += rows.size();
                 events.publish(

@@ -31,7 +31,11 @@ export type FieldKind =
   | 'CHOICE'
   | 'LIST'
   | 'GROUP'
-  | 'TAG';
+  | 'TAG'
+  /** Campaigns sent, opened or clicked (T-04); values are campaign ids. */
+  | 'ENGAGEMENT'
+  /** Links clicked in campaigns (T-04). */
+  | 'LINK';
 
 export type Op =
   | 'IS'
@@ -54,6 +58,8 @@ export type Op =
   | 'AFTER'
   | 'IN_LAST'
   | 'MORE_THAN_AGO'
+  | 'NOT_IN_LAST'
+  | 'NONE_OF_LAST'
   | 'IS_TRUE'
   | 'IS_FALSE'
   | 'IS_EMPTY'
@@ -114,6 +120,13 @@ export interface SegmentOption {
   kind: SegmentKind;
 }
 
+/** A campaign sent, to choose in engagement conditions (T-04). */
+export interface EngagementCampaign {
+  id: string;
+  name: string;
+  sentAt: string;
+}
+
 export interface SegmentCount {
   matching: number;
   eligible: number;
@@ -169,6 +182,8 @@ export const segmentsApi = {
     }),
   all: (signal?: AbortSignal) => api.get<SegmentOption[]>(`${BASE}/all`, { signal }),
   fields: (signal?: AbortSignal) => api.get<FieldDef[]>(`${BASE}/fields`, { signal }),
+  campaigns: (signal?: AbortSignal) =>
+    api.get<EngagementCampaign[]>(`${BASE}/campaigns`, { signal }),
   preview: (definition: RuleGroup, signal?: AbortSignal) =>
     api.post<SegmentPreview>(`${BASE}/preview`, { definition }, { signal, query: { size: 10 } }),
   get: (id: string, signal?: AbortSignal) => api.get<Segment>(url(id), { signal }),
@@ -218,9 +233,21 @@ export function arity(op: Op): 0 | 1 | 2 | 'many' {
 
 const MEMBERSHIP: FieldKind[] = ['LIST', 'GROUP', 'TAG'];
 
+const ENGAGEMENT_LABELS: Partial<Record<Op, string>> = {
+  IN: 'any of the campaigns',
+  NOT_IN: 'none of the campaigns',
+  IN_LAST: 'a campaign in the last',
+  NOT_IN_LAST: 'no campaign in the last',
+  NONE_OF_LAST: 'none of their last',
+  IS_NOT_EMPTY: 'a campaign, ever',
+  IS_EMPTY: 'no campaign, ever',
+};
+
 /** A comparison in words, for the field it applies to. */
 export function opLabel(op: Op, kind: FieldKind): string {
   const member = MEMBERSHIP.includes(kind);
+  if (kind === 'ENGAGEMENT' && ENGAGEMENT_LABELS[op]) return ENGAGEMENT_LABELS[op];
+  if (kind === 'LINK' && op === 'NOT_CONTAINS') return 'never contains';
   switch (op) {
     case 'IS':
       return 'is';
@@ -262,6 +289,10 @@ export function opLabel(op: Op, kind: FieldKind): string {
       return 'is in the last';
     case 'MORE_THAN_AGO':
       return 'is more than';
+    case 'NOT_IN_LAST':
+      return 'is not in the last';
+    case 'NONE_OF_LAST':
+      return 'is none of the last';
     case 'IS_TRUE':
       return 'is yes';
     case 'IS_FALSE':
@@ -275,7 +306,8 @@ export function opLabel(op: Op, kind: FieldKind): string {
 
 /** Words after the value: "7 days" in "is in the last 7 days". */
 export function opSuffix(op: Op): string | null {
-  if (op === 'IN_LAST') return 'days';
+  if (op === 'IN_LAST' || op === 'NOT_IN_LAST') return 'days';
+  if (op === 'NONE_OF_LAST') return 'campaigns';
   if (op === 'MORE_THAN_AGO') return 'days ago';
   return null;
 }

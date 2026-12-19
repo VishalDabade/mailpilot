@@ -10,6 +10,7 @@ import com.mailpilot.audience.field.domain.CustomField;
 import com.mailpilot.audience.field.domain.CustomFieldRepository;
 import com.mailpilot.audience.segment.application.SegmentFields.FieldDef;
 import com.mailpilot.audience.segment.application.SegmentFields.Kind;
+import com.mailpilot.audience.segment.application.SegmentViews.CampaignOption;
 import com.mailpilot.audience.segment.application.SegmentViews.Preview;
 import com.mailpilot.audience.segment.application.SegmentViews.SegmentContact;
 import com.mailpilot.audience.segment.application.SegmentViews.SegmentCount;
@@ -85,6 +86,8 @@ public class SegmentService {
     static final String UPDATED = "UPDATED";
     static final String SNAPSHOT_TAKEN = "SNAPSHOT_TAKEN";
 
+    public static final int MAX_CAMPAIGN_OPTIONS = 500;
+
     private static final String SUPPRESSED = "exists (select 1 from suppression s where s.email = lower(k.email))";
     private static final String STATUS =
             "case when k.status = 'SUBSCRIBED' and " + SUPPRESSED + " then 'SUPPRESSED' else k.status end";
@@ -122,6 +125,18 @@ public class SegmentService {
     @Transactional(readOnly = true)
     public List<FieldDef> fields() {
         return SegmentFields.all(fields.findAllByOrderByPositionAscLabelAsc());
+    }
+
+    /** Campaigns sent, latest first, to choose from in engagement conditions (T-04). */
+    @Transactional(readOnly = true)
+    public List<CampaignOption> campaigns() {
+        return jdbc.query(
+                "select id, name, sent_at from engagement_campaign order by sent_at desc, id limit "
+                        + MAX_CAMPAIGN_OPTIONS,
+                (rs, i) -> new CampaignOption(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name"),
+                        rs.getTimestamp("sent_at").toInstant()));
     }
 
     @Transactional(readOnly = true)
@@ -339,6 +354,22 @@ public class SegmentService {
                 "groups",
                 "A group in the conditions no longer exists");
         exist(refs.get(Kind.TAG), TAG_VIEW, "tag", "tags", "A tag in the conditions no longer exists");
+        Set<UUID> campaigns = refs.get(Kind.ENGAGEMENT);
+        if (campaigns != null && !campaigns.isEmpty()) {
+            Long found = jdbc.query(
+                    con -> {
+                        PreparedStatement ps =
+                                con.prepareStatement("select count(*) from engagement_campaign where id = any(?)");
+                        SqlParts.bind(ps, List.of(new UuidArray(campaigns)));
+                        return ps;
+                    },
+                    rs -> rs.next() ? rs.getLong(1) : 0L);
+            if (found == null || found < campaigns.size()) {
+                String gone = "Choose campaigns that were sent";
+                throw new BusinessRuleException(
+                        "UNKNOWN_REFERENCE", gone, List.of(new ApiFieldError("definition", "UNKNOWN_REFERENCE", gone)));
+            }
+        }
     }
 
     private void exist(Set<UUID> ids, String permission, String table, String what, String gone) {

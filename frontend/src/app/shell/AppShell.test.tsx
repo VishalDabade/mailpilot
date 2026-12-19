@@ -43,6 +43,9 @@ describe('app shell', () => {
     desktopScreen();
     mockApi({
       'GET /api/v1/platform/me/notifications/unread-count': () => ok({ count: 0 }),
+      // the dashboard's campaigns, for people who may see campaigns
+      'GET /api/v1/campaigns/overview': () =>
+        ok({ total: 0, byStatus: {}, scheduled: [], drafts: [], failed: [], recent: [] }),
     });
   });
   afterEach(() => {

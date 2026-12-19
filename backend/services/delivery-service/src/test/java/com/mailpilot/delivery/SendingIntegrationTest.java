@@ -994,6 +994,18 @@ class SendingIntegrationTest {
         assertThat(day.path("clicks").asLong()).isEqualTo(1);
         assertThat(day.path("unsubscribes").asLong()).isEqualTo(1);
 
+        // the dashboard (T-04): the same totals and days, campaigns sent and this month's emails
+        String figures = TestJwt.user().perms("dashboard.overview.view").bearer();
+        JsonNode dash = call(get("/api/v1/delivery/dashboard" + period).header("Authorization", figures), 200)
+                .path("data");
+        assertThat(dash.path("campaignsSent").asLong()).isEqualTo(1);
+        assertThat(dash.path("totals").path("delivered").asLong()).isEqualTo(3);
+        assertThat(dash.path("totals").path("bounceRate").asDouble()).isEqualTo(0.25);
+        assertThat(dash.path("days")).hasSize(7);
+        assertThat(dash.path("sentThisMonth").asLong()).isGreaterThanOrEqualTo(3);
+        assertThat(dash.path("monthStart").asText()).endsWith("-01");
+        call(get("/api/v1/delivery/dashboard" + period).header("Authorization", reporter), 403);
+
         // another campaign chosen: nothing; a period of the past: nothing
         assertThat(call(
                                 get("/api/v1/delivery/reports/campaigns" + period + "&campaignId=" + UUID.randomUUID())

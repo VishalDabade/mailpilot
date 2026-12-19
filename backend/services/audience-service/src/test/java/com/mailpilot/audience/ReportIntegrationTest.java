@@ -180,4 +180,46 @@ class ReportIntegrationTest extends AudienceIntegrationTest {
                 .isEqualTo(403);
         call(get(BASE + "/reports/lists" + period).header("Authorization", token()), 403);
     }
+
+    @Test
+    void dashboardShowsContactFiguresAndRecentActivityToThoseWhoMaySeeContacts() throws Exception {
+        String run = UUID.randomUUID().toString().substring(0, 6);
+        String a = contact("da" + run);
+        engaged(a, "OPEN");
+        String today = LocalDate.now(ZoneId.of(ZONE)).toString();
+        String period = "?from=" + LocalDate.parse(today).minusDays(6) + "&to=" + today + "&tz=" + ZONE;
+
+        String figures = TestJwt.user().perms("dashboard.overview.view").bearer();
+        JsonNode d = call(get(BASE + "/dashboard" + period).header("Authorization", figures), 200)
+                .path("data");
+        assertThat(d.path("summary").path("total").asLong()).isPositive();
+        assertThat(d.path("summary").path("added").asLong()).isPositive();
+        assertThat(d.path("days")).hasSize(7);
+        // without seeing contacts, no activity naming them
+        assertThat(d.path("recent").isNull()).isTrue();
+
+        String withContacts = TestJwt.user()
+                .perms("dashboard.overview.view", "audience.contact.view")
+                .bearer();
+        JsonNode recent = call(get(BASE + "/dashboard" + period).header("Authorization", withContacts), 200)
+                .path("data")
+                .path("recent");
+        assertThat(recent.size()).isBetween(1, 8);
+        JsonNode first = recent.get(0);
+        assertThat(first.path("contactId").asText()).isEqualTo(a);
+        assertThat(first.path("type").asText()).isEqualTo("EMAIL_OPENED");
+        assertThat(first.path("details").path("campaignName").asText()).isEqualTo("Sale");
+        // OWN scope: only one's own contacts (this person created none)
+        String own = TestJwt.user()
+                .perms("dashboard.overview.view", "audience.contact.view")
+                .scopes("audience.contact.view@OWN")
+                .bearer();
+        assertThat(call(get(BASE + "/dashboard" + period).header("Authorization", own), 200)
+                        .path("data")
+                        .path("recent"))
+                .isEmpty();
+
+        call(get(BASE + "/dashboard" + period).header("Authorization", reporter), 403);
+        call(get(BASE + "/dashboard?from=2026-02-01&to=2026-01-01").header("Authorization", figures), 400);
+    }
 }

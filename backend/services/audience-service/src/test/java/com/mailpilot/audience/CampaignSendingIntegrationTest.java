@@ -71,6 +71,7 @@ class CampaignSendingIntegrationTest extends AudienceIntegrationTest {
         recipients.resolve(new CampaignRecipients.SendRequested(
                 sendId,
                 campaignId,
+                "Spring news",
                 null,
                 new CampaignRecipients.Audience(List.of(UUID.fromString(list)), null, null, null, null, null)));
         List<JsonNode> batches = resolved(sendId);
@@ -84,12 +85,21 @@ class CampaignSendingIntegrationTest extends AudienceIntegrationTest {
                 .isEqualTo(list);
         assertThat(batches.get(1).path("last").asBoolean()).isTrue();
         assertThat(batches.get(1).path("total").asInt()).isEqualTo(2);
+        // T-04: the campaign and who was sent it are kept for engagement conditions in segments
+        assertThat(jdbc.queryForObject("select name from engagement_campaign where id = ?", String.class, campaignId))
+                .isEqualTo("Spring news");
+        assertThat(jdbc.queryForList(
+                        "select cast(contact_id as text) from contact_campaign where campaign_id = ?",
+                        String.class,
+                        campaignId))
+                .containsExactlyInAnyOrder(a, b);
 
         // a list that is gone: the send fails with the reason
         UUID broken = UUID.randomUUID();
         recipients.resolve(new CampaignRecipients.SendRequested(
                 broken,
                 campaignId,
+                "Spring news",
                 null,
                 new CampaignRecipients.Audience(List.of(UUID.randomUUID()), null, null, null, null, null)));
         JsonNode error = resolved(broken).get(0);
@@ -136,6 +146,7 @@ class CampaignSendingIntegrationTest extends AudienceIntegrationTest {
         recipients.resolve(new CampaignRecipients.SendRequested(
                 again,
                 campaignId,
+                "Spring news",
                 null,
                 new CampaignRecipients.Audience(List.of(UUID.fromString(list)), null, null, null, null, null)));
         assertThat(resolved(again).get(0).path("recipients").findValuesAsText("contactId"))

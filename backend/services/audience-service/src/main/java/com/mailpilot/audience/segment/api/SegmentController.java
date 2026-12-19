@@ -4,6 +4,7 @@ import com.mailpilot.audience.activity.application.ActivityLog.ActivityPage;
 import com.mailpilot.audience.segment.application.SegmentFields.FieldDef;
 import com.mailpilot.audience.segment.application.SegmentRule;
 import com.mailpilot.audience.segment.application.SegmentService;
+import com.mailpilot.audience.segment.application.SegmentViews.CampaignOption;
 import com.mailpilot.audience.segment.application.SegmentViews.Preview;
 import com.mailpilot.audience.segment.application.SegmentViews.SegmentContact;
 import com.mailpilot.audience.segment.application.SegmentViews.SegmentOption;
@@ -70,6 +71,13 @@ public class SegmentController {
     @Operation(summary = "Every segment by name, for pickers")
     public ApiResponse<List<SegmentOption>> all() {
         return ApiResponse.of(segments.options());
+    }
+
+    @GetMapping("/campaigns")
+    @RequiresPermission("audience.segment.view")
+    @Operation(summary = "Campaigns sent, latest first (at most 500), for engagement conditions")
+    public ApiResponse<List<CampaignOption>> campaigns() {
+        return ApiResponse.of(segments.campaigns());
     }
 
     @GetMapping("/fields")

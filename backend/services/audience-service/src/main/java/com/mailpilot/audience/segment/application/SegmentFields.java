@@ -37,7 +37,11 @@ public final class SegmentFields {
         CHOICE,
         LIST,
         GROUP,
-        TAG
+        TAG,
+        /** Campaigns sent to, opened or clicked by the contact (T-04); values are campaign ids. */
+        ENGAGEMENT,
+        /** The links the contact clicked in campaigns (T-04). */
+        LINK
     }
 
     /** A comparison, and how many values it takes (-1: one or more). */
@@ -64,6 +68,10 @@ public final class SegmentFields {
         IN_LAST(1),
         /** More than N days ago. */
         MORE_THAN_AGO(1),
+        /** Engagement: not within the last N days, today included. */
+        NOT_IN_LAST(1),
+        /** Engagement: none of the last N campaigns sent to the contact (at least one was sent). */
+        NONE_OF_LAST(1),
         IS_TRUE(0),
         IS_FALSE(0),
         IS_EMPTY(0),
@@ -84,7 +92,8 @@ public final class SegmentFields {
      * One field a condition can look at.
      *
      * @param key the condition's {@code field}
-     * @param category where the editor shows it: Contact, Location, Dates, Membership or Custom fields
+     * @param category where the editor shows it: Contact, Location, Dates, Membership, Engagement or Custom
+     *     fields
      * @param choices the values offered, for status, source and choice fields
      */
     public record FieldDef(String key, String label, String category, Kind kind, List<Op> ops, List<String> choices) {}
@@ -101,6 +110,10 @@ public final class SegmentFields {
     private static final List<Op> NUMBER =
             List.of(Op.EQ, Op.NEQ, Op.GT, Op.GTE, Op.LT, Op.LTE, Op.BETWEEN, Op.IS_EMPTY, Op.IS_NOT_EMPTY);
     private static final List<Op> BOOLEAN = List.of(Op.IS_TRUE, Op.IS_FALSE, Op.IS_EMPTY);
+    private static final List<Op> SENT = List.of(Op.IN, Op.IN_LAST, Op.NOT_IN_LAST, Op.IS_NOT_EMPTY, Op.IS_EMPTY);
+    private static final List<Op> ENGAGED =
+            List.of(Op.IN, Op.NOT_IN, Op.IN_LAST, Op.NOT_IN_LAST, Op.NONE_OF_LAST, Op.IS_NOT_EMPTY, Op.IS_EMPTY);
+    private static final List<Op> LINK = List.of(Op.CONTAINS, Op.IS, Op.NOT_CONTAINS);
 
     private static final List<FieldDef> STANDARD = List.of(
             f("email", "Email", "Contact", Kind.TEXT, TEXT_SET),
@@ -122,7 +135,15 @@ public final class SegmentFields {
             f("dateOfBirth", "Date of birth", "Dates", Kind.DAY, DATE_OR_EMPTY),
             f("list", "Lists", "Membership", Kind.LIST, SET),
             f("group", "Groups", "Membership", Kind.GROUP, SET),
-            f("tag", "Tags", "Membership", Kind.TAG, SET));
+            f("tag", "Tags", "Membership", Kind.TAG, SET),
+            f("emailSent", "Was sent", "Engagement", Kind.ENGAGEMENT, SENT),
+            f("emailOpened", "Opened", "Engagement", Kind.ENGAGEMENT, ENGAGED),
+            f("emailClicked", "Clicked", "Engagement", Kind.ENGAGEMENT, ENGAGED),
+            f("linkClicked", "Link clicked", "Engagement", Kind.LINK, LINK));
+
+    /** The moment each engagement field looks at, in {@code contact_campaign}. */
+    static final Map<String, String> ENGAGEMENT_COLUMNS =
+            Map.of("emailSent", "sent_at", "emailOpened", "opened_at", "emailClicked", "clicked_at");
 
     /** The column of each standard field (contacts are aliased {@code k}). */
     static final Map<String, String> COLUMNS = Map.ofEntries(

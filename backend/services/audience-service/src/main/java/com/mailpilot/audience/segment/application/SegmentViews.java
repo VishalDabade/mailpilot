@@ -53,6 +53,9 @@ public final class SegmentViews {
     /** For pickers. */
     public record SegmentOption(UUID id, String name, SegmentKind kind) {}
 
+    /** A campaign sent, for engagement conditions (T-04). */
+    public record CampaignOption(UUID id, String name, java.time.Instant sentAt) {}
+
     /**
      * How many contacts match.
      *

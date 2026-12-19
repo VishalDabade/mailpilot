@@ -550,6 +550,65 @@ class CampaignIntegrationTest {
     }
 
     @Test
+    void overviewCountsCampaignsByStatusAndListsWhatIsNext() throws Exception {
+        UUID mine = UUID.randomUUID();
+        String own = TestJwt.user()
+                .user(mine)
+                .perms(ALL)
+                .scopes("campaign.campaign.view@OWN")
+                .bearer();
+        String[] ids = new String[5];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = call(as(own, post(BASE), Map.of("name", "Overview " + i)), 201)
+                    .path("data")
+                    .path("id")
+                    .asText();
+        }
+        String theirs = call(as(manager, post(BASE), Map.of("name", "Not mine")), 201)
+                .path("data")
+                .path("id")
+                .asText();
+        jdbc.update(
+                "update campaign set status = 'SCHEDULED', send_mode = 'SCHEDULED', scheduled_at = now() + interval '2 days'"
+                        + " where id = cast(? as uuid)",
+                ids[0]);
+        jdbc.update(
+                "update campaign set status = 'SCHEDULED', send_mode = 'SCHEDULED', scheduled_at = now() + interval '1 day'"
+                        + " where id = cast(? as uuid)",
+                ids[1]);
+        jdbc.update("update campaign set status = 'FAILED' where id = cast(? as uuid)", ids[2]);
+        jdbc.update(
+                "update campaign set status = 'SENT', sent_at = now(), updated_at = now() where id = cast(? as uuid)",
+                ids[3]);
+        jdbc.update("update campaign set archived_at = now() where id = cast(? as uuid)", ids[4]);
+
+        JsonNode o =
+                call(get(BASE + "/overview").header("Authorization", own), 200).path("data");
+        assertThat(o.path("total").asLong()).as("archived left out").isEqualTo(4);
+        assertThat(o.path("byStatus").path("SCHEDULED").asLong()).isEqualTo(2);
+        assertThat(o.path("byStatus").path("FAILED").asLong()).isEqualTo(1);
+        assertThat(o.path("byStatus").path("SENT").asLong()).isEqualTo(1);
+        assertThat(o.path("byStatus").path("DRAFT").asLong()).isZero();
+        assertThat(o.path("scheduled").findValuesAsText("id"))
+                .as("soonest first")
+                .containsExactly(ids[1], ids[0]);
+        assertThat(o.path("failed").findValuesAsText("id")).containsExactly(ids[2]);
+        assertThat(o.path("recent").findValuesAsText("id")).containsExactly(ids[3]);
+        assertThat(o.path("drafts")).isEmpty();
+
+        JsonNode all = call(get(BASE + "/overview").header("Authorization", manager), 200)
+                .path("data");
+        assertThat(all.path("drafts").findValuesAsText("id")).contains(theirs);
+        assertThat(all.path("total").asLong()).isGreaterThanOrEqualTo(5);
+        call(
+                get(BASE + "/overview")
+                        .header(
+                                "Authorization",
+                                TestJwt.user().perms("campaign.campaign.create").bearer()),
+                403);
+    }
+
+    @Test
     void ownScopeAndPermissions() throws Exception {
         UUID mine = UUID.randomUUID();
         String own = TestJwt.user()

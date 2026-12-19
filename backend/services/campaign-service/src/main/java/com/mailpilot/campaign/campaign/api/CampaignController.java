@@ -1,5 +1,7 @@
 package com.mailpilot.campaign.campaign.api;
 
+import com.mailpilot.campaign.campaign.application.CampaignOverview;
+import com.mailpilot.campaign.campaign.application.CampaignOverview.Overview;
 import com.mailpilot.campaign.campaign.application.CampaignService;
 import com.mailpilot.campaign.campaign.application.CampaignViews.AudienceView;
 import com.mailpilot.campaign.campaign.application.CampaignViews.CampaignView;
@@ -45,9 +47,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class CampaignController {
 
     private final CampaignService campaigns;
+    private final CampaignOverview overview;
 
-    public CampaignController(CampaignService campaigns) {
+    public CampaignController(CampaignService campaigns, CampaignOverview overview) {
         this.campaigns = campaigns;
+        this.overview = overview;
+    }
+
+    @GetMapping("/overview")
+    @RequiresPermission(CampaignService.VIEW)
+    @Operation(
+            summary = "For the dashboard (T-04): campaigns in each status, the next scheduled ones, the latest"
+                    + " drafts and failed ones, and recent sending activity (archived ones left out)")
+    public ApiResponse<Overview> overview() {
+        return ApiResponse.of(overview.overview());
     }
 
     @GetMapping

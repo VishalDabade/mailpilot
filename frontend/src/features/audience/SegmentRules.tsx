@@ -26,7 +26,7 @@ import {
   type RuleCondition,
   type RuleGroup,
 } from './segmentApi';
-import { conditionText, type RuleOptions } from './segmentOptions';
+import { conditionText, ENGAGEMENT_NOTE, type RuleOptions } from './segmentOptions';
 
 // ---- editing
 
@@ -214,7 +214,11 @@ function ConditionEditor({
   };
   /** Values are kept when they fit the new comparison: a day stays a day, never a number of days. */
   const changeOp = (op: Op) => {
-    const shape = (o: Op) => (opSuffix(o) ? 'days' : arity(o));
+    const shape = (o: Op) => {
+      const suffix = opSuffix(o);
+      if (suffix === 'campaigns') return 'campaigns';
+      return suffix ? 'days' : arity(o);
+    };
     const from = shape(condition.op);
     const to = shape(op);
     let values: string[] = [];
@@ -254,6 +258,11 @@ function ConditionEditor({
           options={options}
           onChange={(values) => onChange({ ...condition, values })}
         />
+      )}
+      {field?.kind === 'ENGAGEMENT' && condition.op === 'NOT_IN' && (
+        <Typography.Text type="secondary" style={{ lineHeight: '32px' }}>
+          {ENGAGEMENT_NOTE}
+        </Typography.Text>
       )}
       <div style={{ flex: 1 }} />
       <Tooltip title="Remove this condition">
@@ -309,7 +318,7 @@ function ValueInput({
       <InputNumber
         aria-label={label}
         min={1}
-        max={3650}
+        max={suffix === 'campaigns' ? 100 : 3650}
         precision={0}
         style={{ width: 170 }}
         suffix={suffix}
@@ -351,7 +360,8 @@ function ValueInput({
     return (
       <Input
         aria-label={aria}
-        maxLength={200}
+        maxLength={field.kind === 'LINK' ? 500 : 200}
+        placeholder={field.kind === 'LINK' ? 'Part of the link, such as /sale' : undefined}
         style={{ width: 220 }}
         value={v}
         onChange={(e) => set(e.target.value)}

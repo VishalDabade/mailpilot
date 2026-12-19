@@ -510,7 +510,7 @@ public class CampaignService {
     // ---- access
 
     /** One's own campaigns only, when a role gives the permission for one's own records. */
-    private static Optional<UUID> ownerFilter(String permission) {
+    static Optional<UUID> ownerFilter(String permission) {
         return MailPilotSecurity.currentUser()
                 .filter(u -> u.ownRecordsOnly(permission))
                 .map(MailPilotPrincipal::userId);
