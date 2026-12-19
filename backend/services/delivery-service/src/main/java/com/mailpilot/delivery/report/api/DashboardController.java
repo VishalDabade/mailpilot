@@ -4,6 +4,8 @@ import com.mailpilot.common.security.RequiresPermission;
 import com.mailpilot.common.web.ApiResponse;
 import com.mailpilot.delivery.report.application.DeliveryDashboard;
 import com.mailpilot.delivery.report.application.DeliveryDashboard.Overview;
+import com.mailpilot.delivery.report.application.DeliverySetup;
+import com.mailpilot.delivery.report.application.DeliverySetup.Status;
 import com.mailpilot.delivery.report.application.ReportPeriod;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,9 +23,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class DashboardController {
 
     private final DeliveryDashboard dashboard;
+    private final DeliverySetup setup;
 
-    public DashboardController(DeliveryDashboard dashboard) {
+    public DashboardController(DeliveryDashboard dashboard, DeliverySetup setup) {
         this.dashboard = dashboard;
+        this.setup = setup;
+    }
+
+    @GetMapping("/setup")
+    @RequiresPermission("dashboard.overview.view")
+    @Operation(
+            summary = "First-time setup (T-05): providers, domains, senders, test emails and campaigns sent, and"
+                    + " whether the tracking address can be reached by contacts")
+    public ApiResponse<Status> setup() {
+        return ApiResponse.of(setup.status());
     }
 
     @GetMapping

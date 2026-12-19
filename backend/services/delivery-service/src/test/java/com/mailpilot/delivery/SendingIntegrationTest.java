@@ -1005,6 +1005,16 @@ class SendingIntegrationTest {
         assertThat(dash.path("sentThisMonth").asLong()).isGreaterThanOrEqualTo(3);
         assertThat(dash.path("monthStart").asText()).endsWith("-01");
         call(get("/api/v1/delivery/dashboard" + period).header("Authorization", reporter), 403);
+        // first-time setup (T-05): what the sending side has, and whether tracking can be reached
+        JsonNode setup = call(get("/api/v1/delivery/dashboard/setup").header("Authorization", figures), 200)
+                .path("data");
+        assertThat(setup.path("providers").asLong()).isPositive();
+        assertThat(setup.path("campaignsSent").asLong()).isEqualTo(1);
+        assertThat(setup.path("tracking").path("baseUrl").asText()).isEqualTo("https://track.example");
+        assertThat(setup.path("tracking").path("reachable").asBoolean()).isTrue();
+        assertThat(setup.path("unsubscribe").path("baseUrl").asText()).isEqualTo("https://mail.example");
+        assertThat(setup.path("unsubscribe").path("reachable").asBoolean()).isTrue();
+        call(get("/api/v1/delivery/dashboard/setup").header("Authorization", reporter), 403);
 
         // another campaign chosen: nothing; a period of the past: nothing
         assertThat(call(

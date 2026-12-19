@@ -14,6 +14,7 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { ErrorState } from '@/shared/ui/states';
 import { dashboardApi, DASHBOARD_VIEW } from './dashboardApi';
 import { CampaignTabs, RecentContacts, UsageCard } from './DashboardParts';
+import { GettingStarted, PublicLinksWarning } from './GettingStarted';
 
 type Days = '7' | '30' | '90';
 const DAY_OPTIONS: { value: Days; label: string }[] = [
@@ -67,6 +68,9 @@ export function DashboardPage() {
   );
   const audience = useApiQuery(canFigures ? `dashboard:audience:${key}` : null, (signal) =>
     dashboardApi.audience(period, signal),
+  );
+  const setup = useApiQuery(canFigures ? 'dashboard:setup' : null, (signal) =>
+    dashboardApi.setup(signal),
   );
   const campaigns = useApiQuery(canCampaigns ? 'dashboard:campaigns' : null, (signal) =>
     dashboardApi.campaigns(signal),
@@ -246,6 +250,8 @@ export function DashboardPage() {
   return (
     <>
       {header}
+      {setup.data && <PublicLinksWarning setup={setup.data} />}
+      {setup.data && a && <GettingStarted setup={setup.data} audience={a} />}
       {figures}
       {charts}
       <Row gutter={[16, 16]}>

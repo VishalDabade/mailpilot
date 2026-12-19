@@ -44,6 +44,26 @@ export interface AudienceOverview {
   days: ContactReport['days'];
   /** Null when the person may not see contacts. */
   recent: RecentContact[] | null;
+  /** What exists, for the Getting started list (T-05). */
+  counts: { lists: number; groups: number; segments: number; imported: number };
+}
+
+/** The sending side of first-time setup (delivery-service, T-05). */
+export interface DeliverySetup {
+  /** Enabled email providers. */
+  providers: number;
+  /** An enabled provider whose last connection test passed. */
+  providerTested: boolean;
+  domains: number;
+  domainsVerified: number;
+  /** Whether senders need a verified domain (a company choice). */
+  domainRequired: boolean;
+  senders: number;
+  testEmailsSent: number;
+  campaignsSent: number;
+  tracking: { baseUrl: string; reachable: boolean; opens: boolean; clicks: boolean };
+  /** Where unsubscribe links start; contacts must be able to open them. */
+  unsubscribe: { baseUrl: string; reachable: boolean };
 }
 
 /** Campaigns by status and what is next (campaign-service); archived ones left out. */
@@ -63,6 +83,8 @@ export const dashboardApi = {
     api.get<DeliveryOverview>('/api/v1/delivery/dashboard', { signal, query: query(p) }),
   audience: (p: Period, signal?: AbortSignal) =>
     api.get<AudienceOverview>('/api/v1/audience/dashboard', { signal, query: query(p) }),
+  setup: (signal?: AbortSignal) =>
+    api.get<DeliverySetup>('/api/v1/delivery/dashboard/setup', { signal }),
   campaigns: (signal?: AbortSignal) =>
     api.get<CampaignOverview>('/api/v1/campaigns/overview', { signal }),
 };

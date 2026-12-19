@@ -45,9 +45,18 @@ public class AudienceDashboard {
             String actorName,
             Map<String, Object> details) {}
 
+    /** What exists, for the "Getting started" list (T-05): lists, groups and segments, and contacts imported. */
+    public record Counts(long lists, long groups, long segments, long imported) {}
+
     /** @param recent null when the caller may not see contacts */
     public record Overview(
-            LocalDate from, LocalDate to, String timeZone, Summary summary, List<Day> days, List<Recent> recent) {}
+            LocalDate from,
+            LocalDate to,
+            String timeZone,
+            Summary summary,
+            List<Day> days,
+            List<Recent> recent,
+            Counts counts) {}
 
     private final ContactReports reports;
     private final NamedParameterJdbcTemplate jdbc;
@@ -66,7 +75,17 @@ public class AudienceDashboard {
         List<Recent> recent = me.filter(u -> u.hasPermission(CONTACT_VIEW))
                 .map(u -> recent(u.ownRecordsOnly(CONTACT_VIEW) ? u.userId() : null))
                 .orElse(null);
-        return new Overview(r.from(), r.to(), r.timeZone(), r.summary(), r.days(), recent);
+        return new Overview(r.from(), r.to(), r.timeZone(), r.summary(), r.days(), recent, counts());
+    }
+
+    private Counts counts() {
+        return jdbc.queryForObject(
+                "select (select count(*) from contact_list where deleted_at is null),"
+                        + " (select count(*) from contact_group where deleted_at is null),"
+                        + " (select count(*) from segment where deleted_at is null),"
+                        + " (select count(*) from contact where source = 'IMPORT' and deleted_at is null)",
+                new MapSqlParameterSource(),
+                (rs, i) -> new Counts(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)));
     }
 
     private List<Recent> recent(UUID owner) {

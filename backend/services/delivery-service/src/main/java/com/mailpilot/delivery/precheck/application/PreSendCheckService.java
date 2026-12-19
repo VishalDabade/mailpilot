@@ -84,6 +84,7 @@ public class PreSendCheckService {
     private final Clock clock;
     private final int perMinute;
     private final Duration deadline;
+    private final PublicLinksCheck publicLinks;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
     private final Map<UUID, Deque<Instant>> runs = new ConcurrentHashMap<>();
 
@@ -92,6 +93,7 @@ public class PreSendCheckService {
             SenderService senders,
             DomainService domains,
             BounceQueries rates,
+            PublicLinksCheck publicLinks,
             Clock clock,
             @Value("${mailpilot.delivery.pre-send.checks-per-minute:20}") int perMinute,
             @Value("${mailpilot.delivery.pre-send.deadline:25s}") Duration deadline) {
@@ -99,6 +101,7 @@ public class PreSendCheckService {
         this.senders = senders;
         this.domains = domains;
         this.rates = rates;
+        this.publicLinks = publicLinks;
         this.clock = clock;
         this.perMinute = perMinute;
         this.deadline = deadline;
@@ -142,6 +145,7 @@ public class PreSendCheckService {
                     Group.LINKS,
                     n == 0 ? "The email has no links" : n == 1 ? "The link works" : "All " + n + " links work"));
         }
+        linkItems.addAll(publicLinks.check());
         items.addAll(linkItems);
 
         List<Item> imageItems = new ArrayList<>(ContentRules.images(scan));

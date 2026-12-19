@@ -195,6 +195,8 @@ class ReportIntegrationTest extends AudienceIntegrationTest {
         assertThat(d.path("summary").path("total").asLong()).isPositive();
         assertThat(d.path("summary").path("added").asLong()).isPositive();
         assertThat(d.path("days")).hasSize(7);
+        assertThat(d.path("counts").has("lists")).isTrue();
+        assertThat(d.path("counts").path("segments").asLong()).isNotNegative();
         // without seeing contacts, no activity naming them
         assertThat(d.path("recent").isNull()).isTrue();
 

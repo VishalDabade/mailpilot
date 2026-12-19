@@ -7,7 +7,13 @@ import { setSession } from '@/shared/auth/session';
 import { mockApi, ok, renderPage } from '@/test/render';
 import { desktopScreen } from '@/test/screen';
 import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
-import type { AudienceOverview, CampaignOverview, DeliveryOverview } from './dashboardApi';
+import type {
+  AudienceOverview,
+  CampaignOverview,
+  DeliveryOverview,
+  DeliverySetup,
+} from './dashboardApi';
+import { HIDDEN_KEY } from './setupSteps';
 import { DashboardPage } from './DashboardPage';
 
 const EVERYTHING = {
@@ -100,6 +106,20 @@ const AUDIENCE: AudienceOverview = {
       details: { campaignName: 'Winter sale' },
     },
   ],
+  counts: { lists: 1, groups: 0, segments: 0, imported: 1200 },
+};
+
+const SETUP: DeliverySetup = {
+  providers: 1,
+  providerTested: true,
+  domains: 1,
+  domainsVerified: 0,
+  domainRequired: false,
+  senders: 1,
+  testEmailsSent: 0,
+  campaignsSent: 3,
+  tracking: { baseUrl: 'https://track.example.com', reachable: true, opens: true, clicks: true },
+  unsubscribe: { baseUrl: 'https://mail.example.com', reachable: true },
 };
 
 function campaign(id: string, name: string, extra: Partial<Campaign> = {}): Campaign {
@@ -187,12 +207,14 @@ describe('dashboard', () => {
     cleanup();
     vi.restoreAllMocks();
     setSession(null);
+    localStorage.clear();
   });
 
   it('shows the figures, charts, campaigns, recent activity, usage and quick actions', async () => {
     signIn(EVERYTHING);
     const requests = mockApi({
       'GET /api/v1/delivery/dashboard': () => ok(DELIVERY),
+      'GET /api/v1/delivery/dashboard/setup': () => ok(SETUP),
       'GET /api/v1/audience/dashboard': () => ok(AUDIENCE),
       'GET /api/v1/campaigns/overview': () => ok(CAMPAIGNS),
     });
@@ -271,12 +293,77 @@ describe('dashboard', () => {
     signIn({ ...ADMIN_CLAIMS, perms: ['dashboard.overview.view'] });
     mockApi({
       'GET /api/v1/delivery/dashboard': () => ok(DELIVERY),
+      'GET /api/v1/delivery/dashboard/setup': () => ok(SETUP),
       'GET /api/v1/audience/dashboard': () => ok({ ...AUDIENCE, recent: null }),
     });
     renderPage(<DashboardPage />);
     expect(await screen.findByText('Account usage')).toBeInTheDocument();
     expect(screen.queryByText('Recent contact activity')).not.toBeInTheDocument();
     expect(screen.queryByText('Campaigns')).not.toBeInTheDocument();
+  });
+
+  it('lists the setup steps, ticking off what is done, and warns when tracking cannot be reached', async () => {
+    signIn({
+      ...ADMIN_CLAIMS,
+      perms: [
+        'dashboard.overview.view',
+        'settings.company.view',
+        'design.template.view',
+        'deliverability.provider.view',
+        'deliverability.domain.view',
+      ],
+    });
+    mockApi({
+      'GET /api/v1/delivery/dashboard': () => ok(DELIVERY),
+      'GET /api/v1/delivery/dashboard/setup': () =>
+        ok({
+          ...SETUP,
+          tracking: { ...SETUP.tracking, baseUrl: 'http://localhost:5173', reachable: false },
+          unsubscribe: { baseUrl: 'http://localhost:5174', reachable: false },
+        }),
+      'GET /api/v1/audience/dashboard': () => ok(AUDIENCE),
+      'GET /api/v1/platform/company': () => ok({ updatedAt: null }),
+      'GET /api/v1/content/templates': () =>
+        ok([], { page: 0, size: 1, totalElements: 0, totalPages: 0 }),
+    });
+    renderPage(<DashboardPage />);
+    const list = await screen.findByText('Getting started');
+    const card = list.closest('.ant-card') as HTMLElement;
+    // company, test email and domain (optional) are left; provider, sender, contacts, list, campaign done
+    expect(within(card).getByText('5 of 7 done')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Add your company details' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+    expect(within(card).getByRole('link', { name: 'Send a test email' })).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Verify a sending domain' })).toBeInTheDocument();
+    // no permission to open lists: the step is text, not a link
+    expect(
+      within(card).queryByRole('link', { name: 'Create a list or group' }),
+    ).not.toBeInTheDocument();
+    expect(within(card).getAllByText('Optional')).toHaveLength(3);
+    expect(within(card).queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+
+    expect(screen.getByText('Opens and clicks are not being counted')).toBeInTheDocument();
+    expect(screen.getByText('http://localhost:5173')).toBeInTheDocument();
+    expect(screen.getByText('Your contacts cannot open the unsubscribe link')).toBeInTheDocument();
+    expect(screen.getByText('http://localhost:5174')).toBeInTheDocument();
+  });
+
+  it('can hide the list once every needed step is done', async () => {
+    signIn({ ...ADMIN_CLAIMS, perms: ['dashboard.overview.view'] });
+    mockApi({
+      'GET /api/v1/delivery/dashboard': () => ok(DELIVERY),
+      'GET /api/v1/delivery/dashboard/setup': () => ok({ ...SETUP, testEmailsSent: 2 }),
+      'GET /api/v1/audience/dashboard': () => ok(AUDIENCE),
+    });
+    renderPage(<DashboardPage />);
+    expect(await screen.findByText('Everything you need is set up.')).toBeInTheDocument();
+    expect(screen.queryByText('Opens and clicks are not being counted')).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot open the unsubscribe link/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(screen.queryByText('Getting started')).not.toBeInTheDocument();
+    expect(localStorage.getItem(HIDDEN_KEY)).toBe('1');
   });
 
   it('points to the menu when there is nothing to show', () => {

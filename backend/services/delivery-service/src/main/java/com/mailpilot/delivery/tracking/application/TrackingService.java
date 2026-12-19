@@ -129,6 +129,16 @@ public class TrackingService {
         return (scheme == null ? "https" : scheme) + "://" + own.get();
     }
 
+    /** The configured address open and click links start at (TRACKING_BASE_URL). */
+    public String configuredBase() {
+        return props.baseUrl().replaceAll("/+$", "");
+    }
+
+    /** Whether contacts on the internet can reach the configured address (T-05). */
+    public boolean reachable() {
+        return TrackingAddress.isPublic(props.baseUrl());
+    }
+
     /** The host tracking hosts must be a CNAME to: the configured address's. */
     public String cnameTarget() {
         try {
