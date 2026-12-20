@@ -149,6 +149,29 @@ public class BounceMailboxService {
         return new ReadResult(r.ok(), r.emailsRead(), r.reportsFound(), r.repliesFound(), r.message(), view(find(id)));
     }
 
+    /**
+     * Signs in to the mailbox with these settings and opens its folder, without saving or reading anything
+     * (the one-step account form checks before it saves). The same rules as {@link #create}.
+     */
+    public String check(MailboxInput in) throws MailboxFailure {
+        BounceMailbox.Connection c = connection(in);
+        if (in.password() == null || in.password().isEmpty()) {
+            throw secretRequired(c.auth());
+        }
+        String secret = password(in.password());
+        boolean viaMicrosoft = c.auth() == MailboxAuth.MICROSOFT;
+        if (viaMicrosoft) {
+            secret = microsoft.token(c.tenant(), c.clientId(), secret);
+        }
+        reader.read(
+                new Settings(c.host(), c.port(), c.security(), c.username(), secret, c.folder(), viaMicrosoft),
+                null,
+                null,
+                0,
+                1);
+        return (viaMicrosoft ? "Signed in with Microsoft; " : "Signed in; ") + c.folder() + " can be read";
+    }
+
     /** Reads every switched-on mailbox (the timer calls this). Returns the reports found. */
     public int readAll() {
         int found = 0;
@@ -185,6 +208,7 @@ public class BounceMailboxService {
         int read = 0;
         int found = 0;
         int answers = 0;
+        Instant started = Instant.now(clock);
         try {
             for (int i = 0; i < BATCHES; i++) {
                 Batch b = reader.read(s, validity, last, BATCH, FIRST_DAYS);
@@ -230,6 +254,19 @@ public class BounceMailboxService {
         } catch (MailboxFailure e) {
             mailboxes.recordFailure(m.getId(), Instant.now(clock), cut(e.getMessage()));
             return new ReadResult(false, read, found, answers, e.getMessage(), null);
+        } finally {
+            if (answers > 0) {
+                tellOwners(m, started);
+            }
+        }
+    }
+
+    /** Campaign owners hear about new replies in the app; a failure to tell them never fails the read. */
+    private void tellOwners(BounceMailbox m, Instant since) {
+        try {
+            replies.tellOwners(m.getId(), since);
+        } catch (RuntimeException e) {
+            LOG.warn("Owners could not be told about new replies in mailbox {}", m.getName(), e);
         }
     }
 

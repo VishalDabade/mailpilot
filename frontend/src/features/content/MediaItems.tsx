@@ -100,12 +100,12 @@ function MediaTile({ a, x }: { a: MediaAsset; x: ItemActions }) {
     <div
       draggable={x.canUpdate}
       onDragStart={(e) => dragStart(e, a, x)}
-      className="media-tile"
+      className="media-tile mp-lift"
       style={{
         position: 'relative',
         border: `1px solid ${checked ? token.colorPrimary : token.colorBorderSecondary}`,
         boxShadow: checked ? `0 0 0 1px ${token.colorPrimary}` : undefined,
-        borderRadius: token.borderRadius,
+        borderRadius: token.borderRadiusLG,
         overflow: 'hidden',
         background: token.colorBgContainer,
       }}
@@ -120,7 +120,8 @@ function MediaTile({ a, x }: { a: MediaAsset; x: ItemActions }) {
           display: 'flex',
           width: '100%',
           aspectRatio: '4 / 3',
-          background: token.colorFillQuaternary,
+          // a light checkerboard, so transparent images show as such
+          background: `conic-gradient(${token.colorFillQuaternary} 25%, ${token.colorBgContainer} 0 50%, ${token.colorFillQuaternary} 0 75%, ${token.colorBgContainer} 0) 0 0 / 16px 16px`,
           alignItems: 'center',
           justifyContent: 'center',
         }}

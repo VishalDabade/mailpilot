@@ -146,8 +146,13 @@ public class ContactImporter {
         Instant now = Instant.now(clock);
         UUID actor = ActorContext.currentOrSystem();
         String actorName = ActorContext.currentName().orElse("Someone");
-        Batch b =
-                new Batch(plan, fields.findAll(), form.requiredStandard(), tagIds(rows, plan), known(rows), actorName);
+        Batch b = new Batch(
+                plan,
+                fields.findAll(),
+                form.requiredStandard(),
+                tagIds(rows, plan),
+                known(rows, plan.reachOwner()),
+                actorName);
         rows.forEach(b::add);
 
         contacts.saveAll(b.created);
@@ -162,7 +167,7 @@ public class ContactImporter {
     }
 
     /** The contacts the batch's addresses already belong to, by lower-case address. */
-    private Map<String, Contact> known(List<ImportRow> rows) {
+    private Map<String, Contact> known(List<ImportRow> rows, UUID reachOwner) {
         Set<String> emails = new LinkedHashSet<>();
         rows.forEach(r -> {
             String e = r.values().get(EMAIL);
@@ -172,7 +177,12 @@ public class ContactImporter {
         });
         Map<String, Contact> known = new HashMap<>();
         if (!emails.isEmpty()) {
-            contacts.findAllByEmails(emails).forEach(c -> known.put(c.getEmail().toLowerCase(Locale.ROOT), c));
+            // OWN importers match only their own contacts (an address is unique per owner); others match any,
+            // their own first
+            UUID me = ActorContext.currentOrSystem();
+            contacts.findAllByEmails(emails, reachOwner)
+                    .forEach(c -> known.merge(
+                            c.getEmail().toLowerCase(Locale.ROOT), c, (a, b) -> me.equals(b.getCreatedBy()) ? b : a));
         }
         return known;
     }

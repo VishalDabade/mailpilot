@@ -200,15 +200,31 @@ public final class ReplyParser {
         } else if (!attachment && p.isMimeType("text/html") && body.html == null) {
             body.html = text(p);
         } else if (attachment && body.attachments.size() < MAX_ATTACHMENTS) {
-            body.attachments.add(new Attachment(
-                    cut(fileName == null ? "attachment" : fileName, 200), p.getSize() < 0 ? -1 : size(p)));
+            body.attachments.add(new Attachment(cut(fileName == null ? "attachment" : fileName, 200), size(p)));
         }
     }
 
-    /** The size of an attachment once decoded, roughly (base64 is a third larger). */
+    /**
+     * The size of an attachment once decoded, roughly (base64 is a third larger); for one left in the mailbox,
+     * the size there.
+     */
     private static long size(Part p) throws MessagingException {
+        String[] original = p.getHeader("X-MailPilot-Original-Size");
+        if (original != null && original.length > 0) {
+            try {
+                return Long.parseLong(original[0].trim());
+            } catch (NumberFormatException e) {
+                return -1;
+            }
+        }
+        return encodedSize(p, p.getSize());
+    }
+
+    private static long encodedSize(Part p, long size) throws MessagingException {
+        if (size < 0) {
+            return -1;
+        }
         String[] encoding = p.getHeader("Content-Transfer-Encoding");
-        long size = p.getSize();
         return encoding != null && encoding.length > 0 && encoding[0].trim().equalsIgnoreCase("base64")
                 ? size * 3 / 4
                 : size;

@@ -1,6 +1,10 @@
 import {
+  CalendarOutlined,
   CheckCircleOutlined,
+  ClockCircleOutlined,
   DeleteOutlined,
+  KeyOutlined,
+  SafetyCertificateOutlined,
   EditOutlined,
   LinkOutlined,
   LockOutlined,
@@ -23,6 +27,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  theme,
 } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -30,8 +35,10 @@ import { SignInTable } from '@/features/me/SignInTable';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
-import { formatDateTime } from '@/shared/ui/format';
+import { formatDate, formatDateTime, moduleLabel } from '@/shared/ui/format';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { InitialsAvatar } from '@/shared/ui/PersonCell';
+import { StatCard } from '@/shared/ui/StatCard';
 import { ErrorState } from '@/shared/ui/states';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { useToast } from '@/shared/ui/toast';
@@ -47,6 +54,7 @@ export function UserDetailPage() {
   const { id = '' } = useParams();
   const { user: me, hasPermission } = useAuth();
   const toast = useToast();
+  const { token } = theme.useToken();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [updated, setUpdated] = useState<UserDetail | null>(null);
@@ -94,6 +102,15 @@ export function UserDetailPage() {
 
   const isMe = me?.id === user.id;
   const ownScope = new Set(user.permissionScopes.map((e) => e.slice(0, e.indexOf('@'))));
+  // Effective permissions grouped by area (the first part of the code), areas by name.
+  const byArea = new Map<string, string[]>();
+  for (const p of user.permissions) {
+    const area = p.split('.')[0] ?? p;
+    byArea.set(area, [...(byArea.get(area) ?? []), p]);
+  }
+  const areas = [...byArea.entries()].sort(([a], [b]) =>
+    moduleLabel(a).localeCompare(moduleLabel(b)),
+  );
 
   const done = (u: UserDetail) => {
     setUpdated(u);
@@ -241,8 +258,21 @@ export function UserDetailPage() {
   return (
     <>
       <PageHeader
-        title={user.name}
-        subtitle={user.email}
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+            <InitialsAvatar name={user.name} size={52} />
+            {user.name}
+          </span>
+        }
+        subtitle={
+          <Typography.Text
+            type="secondary"
+            copyable={{ text: user.email, tooltips: ['Copy email', 'Copied'] }}
+            style={{ marginInlineStart: 66 }}
+          >
+            {user.email}
+          </Typography.Text>
+        }
         breadcrumb={[...CRUMBS, { label: user.name }]}
         tags={
           <>
@@ -275,10 +305,56 @@ export function UserDetailPage() {
         />
       )}
 
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Last sign-in"
+            value={user.lastLoginAt ? formatDate(user.lastLoginAt) : 'Never'}
+            hint={user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Has not signed in yet'}
+            icon={<ClockCircleOutlined />}
+            tone="blue"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Roles"
+            value={user.roles.length}
+            hint={user.roles.map((r) => r.name).join(', ') || 'No role yet'}
+            icon={<SafetyCertificateOutlined />}
+            tone="purple"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Permissions"
+            value={user.permissions.length}
+            hint={`In ${areas.length} ${areas.length === 1 ? 'area' : 'areas'}`}
+            icon={<KeyOutlined />}
+            tone="green"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Member since"
+            value={formatDate(user.createdAt)}
+            hint={`Changed ${formatDate(user.updatedAt)}`}
+            icon={<CalendarOutlined />}
+            tone="gold"
+          />
+        </Col>
+      </Row>
+
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={10}>
           <Card title="Account">
-            <Descriptions column={1} size="small">
+            <Descriptions
+              column={1}
+              size="small"
+              styles={{
+                label: { color: token.colorTextSecondary, width: 150 },
+                content: { fontWeight: 500 },
+              }}
+            >
               <Descriptions.Item label="Email">{user.email}</Descriptions.Item>
               <Descriptions.Item label="Status">
                 <StatusBadge status={user.status} />
@@ -309,10 +385,27 @@ export function UserDetailPage() {
             }
           >
             <Flex gap={8} wrap>
+              {user.roles.length === 0 && (
+                <Typography.Text type="secondary">No role yet.</Typography.Text>
+              )}
               {user.roles.map((r) => (
-                <Tag key={r.id} color="blue" style={{ marginInlineEnd: 0 }}>
+                <span
+                  key={r.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '6px 12px',
+                    borderRadius: 10,
+                    background: token.colorPrimaryBg,
+                    border: `1px solid ${token.colorPrimaryBorder}`,
+                    color: token.colorPrimaryText,
+                    fontWeight: 500,
+                  }}
+                >
+                  <SafetyCertificateOutlined />
                   {r.name}
-                </Tag>
+                </span>
               ))}
             </Flex>
           </Card>
@@ -379,17 +472,43 @@ export function UserDetailPage() {
             {user.permissions.length === 0 ? (
               <Empty description="No permissions yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
-              <Flex gap={6} wrap>
-                {user.permissions.map((p) => (
-                  <Tag key={p} style={{ marginInlineEnd: 0 }}>
-                    {p}
-                    {ownScope.has(p) && (
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {' '}
-                        · own records
-                      </Typography.Text>
-                    )}
-                  </Tag>
+              <Flex vertical gap={14}>
+                {areas.map(([area, codes]) => (
+                  <div key={area}>
+                    <Flex align="center" gap={8} style={{ marginBottom: 8 }}>
+                      <Typography.Text strong>{moduleLabel(area)}</Typography.Text>
+                      <span
+                        className="tabular"
+                        style={{
+                          padding: '0 8px',
+                          borderRadius: 999,
+                          fontSize: 12,
+                          background: token.colorFillSecondary,
+                          color: token.colorTextSecondary,
+                        }}
+                      >
+                        {codes.length}
+                      </span>
+                    </Flex>
+                    <Flex gap={6} wrap>
+                      {codes.map((p) => (
+                        <Tag
+                          key={p}
+                          color={ownScope.has(p) ? 'gold' : 'geekblue'}
+                          style={{
+                            marginInlineEnd: 0,
+                            fontFamily: token.fontFamilyCode,
+                            fontSize: 12,
+                          }}
+                        >
+                          {p}
+                          {ownScope.has(p) && (
+                            <span style={{ fontFamily: token.fontFamily }}> · own records</span>
+                          )}
+                        </Tag>
+                      ))}
+                    </Flex>
+                  </div>
                 ))}
               </Flex>
             )}

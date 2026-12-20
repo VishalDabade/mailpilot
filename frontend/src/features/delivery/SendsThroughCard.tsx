@@ -78,7 +78,7 @@ export function SendsThroughCard({
           Campaigns and test emails from {domain.name} go through this provider. Use the mail server
           the domain&apos;s mailboxes are on, so SPF matches. MailPilot also signs every email with
           the domain&apos;s own DKIM key once its DKIM record is in DNS.{' '}
-          {canSeeProviders && <Link to="/deliverability/providers">Manage providers</Link>}
+          {canSeeProviders && <Link to="/deliverability/accounts">Manage sending accounts</Link>}
         </Typography.Text>
       </Flex>
     </Card>

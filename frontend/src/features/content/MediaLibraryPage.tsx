@@ -8,6 +8,9 @@ import {
   ReloadOutlined,
   SearchOutlined,
   UploadOutlined,
+  CloudOutlined,
+  InboxOutlined,
+  PictureOutlined,
 } from '@ant-design/icons';
 import {
   Breadcrumb,
@@ -23,6 +26,8 @@ import {
   Tooltip,
   Typography,
   theme,
+  Col,
+  Row,
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -31,6 +36,7 @@ import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { StatCard } from '@/shared/ui/StatCard';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import { MediaDrawer, UploadDialog } from './MediaDialogs';
@@ -343,6 +349,44 @@ export function MediaLibraryPage() {
           </Flex>
         }
       />
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Images"
+            value={usage.data ? usage.data.images.toLocaleString() : '–'}
+            hint="In every folder"
+            icon={<PictureOutlined />}
+            tone="blue"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Storage used"
+            value={usage.data ? formatBytes(usage.data.bytes) : '–'}
+            hint="Originals and their sizes"
+            icon={<CloudOutlined />}
+            tone="purple"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Folders"
+            value={tree.data ? folders.length : '–'}
+            hint="Up to three levels deep"
+            icon={<FolderOutlined />}
+            tone="gold"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <StatCard
+            label="Not in a folder"
+            value={tree.data ? tree.data.unfiled : '–'}
+            hint="Drag images onto a folder to file them"
+            icon={<InboxOutlined />}
+            tone="cyan"
+          />
+        </Col>
+      </Row>
       <Card styles={{ body: { padding: 0 } }}>
         <Flex wrap>
           <div
@@ -352,6 +396,8 @@ export function MediaLibraryPage() {
               minWidth: 220,
               padding: 12,
               borderRight: `1px solid ${token.colorBorderSecondary}`,
+              background: token.colorFillQuaternary,
+              borderRadius: `${token.borderRadiusLG}px 0 0 ${token.borderRadiusLG}px`,
             }}
           >
             {tree.error && !tree.data ? (

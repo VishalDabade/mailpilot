@@ -1,5 +1,17 @@
 import { CopyOutlined, DeleteOutlined, SaveOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Form, Input, Popconfirm, Skeleton, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Flex,
+  Form,
+  Input,
+  Popconfirm,
+  Row,
+  Skeleton,
+  Typography,
+} from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
@@ -12,6 +24,8 @@ import { useToast } from '@/shared/ui/toast';
 import { ACCESS_PERMS, accessApi, type Permission, type Role } from './api';
 import type { Grants } from './accessRules';
 import { PermissionMatrix } from './PermissionMatrix';
+import { RoleIcon, RoleTypePill } from './RolesPage';
+import { RoleSummary } from './RoleSummary';
 
 const CRUMBS = [{ label: 'Team & roles' }, { label: 'Roles', to: '/team/roles' }];
 
@@ -172,9 +186,13 @@ function RoleEditor({
     <>
       <PageHeader
         title={title}
-        subtitle={role ? `${role.userCount} ${role.userCount === 1 ? 'user' : 'users'}` : undefined}
+        subtitle={
+          role
+            ? `${role.userCount} ${role.userCount === 1 ? 'user' : 'users'}`
+            : 'Name the role, then choose what people who hold it may do.'
+        }
         breadcrumb={[...CRUMBS, { label: title }]}
-        tags={role && (role.systemRole ? <Tag>Default</Tag> : <Tag color="purple">Custom</Tag>)}
+        tags={role && <RoleTypePill systemRole={role.systemRole} />}
         extra={
           <>
             {role && hasPermission(ACCESS_PERMS.roleCreate) && (
@@ -240,35 +258,71 @@ function RoleEditor({
         />
       )}
 
-      {editable && (
-        <Card style={{ marginBottom: 16 }}>
-          <Form layout="vertical" requiredMark onFinish={() => void save()}>
-            <Form.Item
-              label="Name"
-              required
-              validateStatus={nameError && dirty ? 'error' : undefined}
-              help={nameError && dirty ? nameError : undefined}
-            >
-              <Input
-                value={draft.name}
-                maxLength={120}
-                autoFocus={!role}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </Form.Item>
-            <Form.Item label="Description" style={{ marginBottom: 0 }}>
-              <Input.TextArea
-                value={draft.description}
-                maxLength={500}
-                autoSize={{ minRows: 2, maxRows: 4 }}
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-              />
-            </Form.Item>
-          </Form>
-        </Card>
+      {!role && copyFrom && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={`Starting from a copy of ${copyFrom.name}: its permissions are ticked below. Change what you need, then create the role.`}
+        />
       )}
-      {!editable && role?.description && (
-        <Typography.Paragraph type="secondary">{role.description}</Typography.Paragraph>
+      {editable && (
+        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+          <Col xs={24} lg={15}>
+            <Card
+              style={{ height: '100%' }}
+              title={
+                <Flex align="center" gap={10}>
+                  <RoleIcon role={role ?? { code: '', systemRole: false }} size={28} />
+                  Role details
+                </Flex>
+              }
+            >
+              <Form layout="vertical" requiredMark onFinish={() => void save()}>
+                <Form.Item
+                  label="Name"
+                  required
+                  validateStatus={nameError && dirty ? 'error' : undefined}
+                  help={nameError && dirty ? nameError : undefined}
+                >
+                  <Input
+                    value={draft.name}
+                    placeholder="For example: Content editor"
+                    maxLength={120}
+                    autoFocus={!role}
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  />
+                </Form.Item>
+                <Form.Item label="Description" style={{ marginBottom: 0 }}>
+                  <Input.TextArea
+                    value={draft.description}
+                    placeholder="What people with this role do, so others pick the right one"
+                    showCount
+                    maxLength={500}
+                    autoSize={{ minRows: 2, maxRows: 4 }}
+                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  />
+                </Form.Item>
+              </Form>
+            </Card>
+          </Col>
+          <Col xs={24} lg={9}>
+            <RoleSummary catalog={catalog} grants={draft.permissions} isNew={!role} />
+          </Col>
+        </Row>
+      )}
+      {!editable && role && (
+        <Card style={{ marginBottom: 16 }} styles={{ body: { padding: 16 } }}>
+          <Flex align="center" gap={14}>
+            <RoleIcon role={role} />
+            <div>
+              <Typography.Text strong>{role.name}</Typography.Text>
+              <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+                {role.description || 'No description.'}
+              </Typography.Paragraph>
+            </div>
+          </Flex>
+        </Card>
       )}
 
       <PermissionMatrix

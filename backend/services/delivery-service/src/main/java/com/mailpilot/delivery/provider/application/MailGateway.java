@@ -18,7 +18,8 @@ public interface MailGateway {
     /**
      * One email; {@code text} is the plain-text part for mail programs that show no HTML. {@code headers}:
      * extra ones, such as List-Unsubscribe; a Message-ID given here is kept.
-     * {@code dkim}: the key MailPilot signs it with, or null.
+     * {@code dkim}: the key MailPilot signs it with, or null. {@code cc}: shown to everyone; {@code bcc}: sent
+     * to, never shown (only in the SMTP envelope).
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
     record Outgoing(
@@ -30,10 +31,29 @@ public interface MailGateway {
             String html,
             String text,
             Map<String, String> headers,
-            DkimKey dkim) {
+            DkimKey dkim,
+            List<String> cc,
+            List<String> bcc) {
 
         public Outgoing {
             headers = headers == null ? Map.of() : Map.copyOf(headers);
+            cc = cc == null ? List.of() : List.copyOf(cc);
+            bcc = bcc == null ? List.of() : List.copyOf(bcc);
+        }
+
+        /** Without copies. */
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public Outgoing(
+                String fromEmail,
+                String fromName,
+                String replyTo,
+                List<String> to,
+                String subject,
+                String html,
+                String text,
+                Map<String, String> headers,
+                DkimKey dkim) {
+            this(fromEmail, fromName, replyTo, to, subject, html, text, headers, dkim, null, null);
         }
 
         /** Not signed by MailPilot. */
@@ -52,7 +72,12 @@ public interface MailGateway {
 
         /** The same email, signed with this key (null: not signed). */
         public Outgoing signedWith(DkimKey key) {
-            return new Outgoing(fromEmail, fromName, replyTo, to, subject, html, text, headers, key);
+            return new Outgoing(fromEmail, fromName, replyTo, to, subject, html, text, headers, key, cc, bcc);
+        }
+
+        /** The same email, with these copies. */
+        public Outgoing withCopies(List<String> cc, List<String> bcc) {
+            return new Outgoing(fromEmail, fromName, replyTo, to, subject, html, text, headers, dkim, cc, bcc);
         }
     }
 

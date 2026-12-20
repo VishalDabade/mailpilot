@@ -58,7 +58,7 @@ const FIELDS: (keyof Values)[] = [
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What to do in Microsoft Entra and Exchange Online, once, by an administrator. */
-function MicrosoftSetup() {
+export function MicrosoftSetup() {
   const code = { fontSize: 12 };
   return (
     <Collapse

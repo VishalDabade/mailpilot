@@ -7,7 +7,7 @@ import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
 import { DomainDetailPage } from './DomainDetailPage';
 import type { Sender, SendingDomain } from './domainApi';
 import { DomainsPage } from './DomainsPage';
-import { SendersPage } from './SendersPage';
+import { SendersTab } from './SendersTab';
 import { SendTestDialog } from './SendTestDialog';
 
 const DOMAINS = '/api/v1/delivery/domains';
@@ -384,8 +384,8 @@ describe('what to fix', () => {
       [`GET ${DOMAINS}`]: () => ok([]),
     });
     renderRoutes(
-      [{ path: '/deliverability/senders', element: <SendersPage /> }],
-      '/deliverability/senders',
+      [{ path: '/deliverability/accounts', element: <SendersTab /> }],
+      '/deliverability/accounts?tab=senders',
     );
     const sw = await screen.findByRole('switch', { name: 'Track opens' });
     await waitFor(() => expect(sw).toBeChecked());
@@ -417,8 +417,8 @@ describe('what to fix', () => {
       [`GET ${DOMAINS}`]: () => ok([VERIFIED]),
     });
     renderRoutes(
-      [{ path: '/deliverability/senders', element: <SendersPage /> }],
-      '/deliverability/senders',
+      [{ path: '/deliverability/accounts', element: <SendersTab /> }],
+      '/deliverability/accounts?tab=senders',
     );
     expect(
       await screen.findByLabelText(
@@ -442,8 +442,8 @@ describe('senders', () => {
       },
     });
     renderRoutes(
-      [{ path: '/deliverability/senders', element: <SendersPage /> }],
-      '/deliverability/senders',
+      [{ path: '/deliverability/accounts', element: <SendersTab /> }],
+      '/deliverability/accounts?tab=senders',
     );
     expect(await screen.findByText('No senders yet.')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /Add sender/ })[0]!);
@@ -474,8 +474,8 @@ describe('senders', () => {
       [`GET ${DOMAINS}`]: () => ok([]),
     });
     renderRoutes(
-      [{ path: '/deliverability/senders', element: <SendersPage /> }],
-      '/deliverability/senders',
+      [{ path: '/deliverability/accounts', element: <SendersTab /> }],
+      '/deliverability/accounts?tab=senders',
     );
     expect(await screen.findByText("Can't send")).toBeInTheDocument();
   });
@@ -507,8 +507,8 @@ describe('senders', () => {
       },
     });
     renderRoutes(
-      [{ path: '/deliverability/senders', element: <SendersPage /> }],
-      '/deliverability/senders',
+      [{ path: '/deliverability/accounts', element: <SendersTab /> }],
+      '/deliverability/accounts?tab=senders',
     );
     expect(await screen.findByText('Optional')).toBeInTheDocument();
 

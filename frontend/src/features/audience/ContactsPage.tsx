@@ -33,7 +33,7 @@ import {
 } from 'antd';
 import type { SorterResult, SortOrder } from 'antd/es/table/interface';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { settingsApi } from '@/features/settings/api';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
@@ -41,6 +41,7 @@ import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { formatDate, formatDateTime, humanize } from '@/shared/ui/format';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
+import { OwnerPill, PersonCell } from '@/shared/ui/PersonCell';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { useToast } from '@/shared/ui/toast';
 import {
@@ -186,16 +187,7 @@ export function ContactsPage() {
       key: 'email',
       ...sortable('email'),
       render: (_: unknown, c) => (
-        <Flex vertical style={{ minWidth: 0 }}>
-          <Link to={`/contacts/${c.id}`} style={{ fontWeight: 600 }}>
-            {contactName(c)}
-          </Link>
-          {(c.firstName || c.lastName) && (
-            <Typography.Text type="secondary" ellipsis style={{ fontSize: 13 }}>
-              {c.email}
-            </Typography.Text>
-          )}
-        </Flex>
+        <PersonCell name={contactName(c)} detail={c.email} to={`/contacts/${c.id}`} />
       ),
     },
     {
@@ -235,7 +227,12 @@ export function ContactsPage() {
     },
     { title: 'State', dataIndex: 'state', key: 'state', ...sortable('state') },
     { title: 'City', dataIndex: 'city', key: 'city', ...sortable('city') },
-    { title: 'Owner', dataIndex: 'ownerName', key: 'owner' },
+    {
+      title: 'Owner',
+      dataIndex: 'ownerName',
+      key: 'owner',
+      render: (name: string | null) => <OwnerPill name={name} />,
+    },
     {
       title: 'Added',
       dataIndex: 'createdAt',
@@ -514,7 +511,10 @@ export function ContactsPage() {
           <Space size={12}>
             {canChoose && (selected.length > 0 || allMatching) && (
               <Space size={8} wrap>
-                <Typography.Text aria-live="polite">
+                <Typography.Text
+                  aria-live="polite"
+                  style={{ color: token.colorPrimary, fontWeight: 500 }}
+                >
                   {allMatching
                     ? `All ${total.toLocaleString()} matching contacts chosen`
                     : `${selected.length.toLocaleString()} chosen`}

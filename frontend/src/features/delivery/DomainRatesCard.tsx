@@ -3,7 +3,7 @@ import { Card, Descriptions, Flex, Typography } from 'antd';
 import { Link } from 'react-router-dom';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { bounceApi, percent } from './bounceApi';
-import { RateLevelTag } from './BouncesPage';
+import { RateLevelTag } from './BouncesTab';
 
 export function DomainRatesCard({ domain }: { domain: string }) {
   const rates = useApiQuery('bounce-rates', (s) => bounceApi.rates(s));
@@ -12,7 +12,7 @@ export function DomainRatesCard({ domain }: { domain: string }) {
     <Card
       title="Bounces and complaints, last 30 days"
       loading={rates.isLoading}
-      extra={<Link to="/deliverability/bounces">All bounces</Link>}
+      extra={<Link to="/deliverability/accounts?tab=bounces">All bounces</Link>}
     >
       {!r || r.sent === 0 ? (
         <Typography.Text type="secondary">

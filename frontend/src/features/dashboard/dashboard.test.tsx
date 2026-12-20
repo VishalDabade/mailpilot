@@ -47,6 +47,8 @@ const METRICS: Metrics = {
   clickToOpenRate: 4 / 19,
   unsubscribeRate: 0.025,
   complaintRate: 0,
+  replied: 0,
+  replyRate: 0,
 };
 
 const FROM = '2026-12-18';
@@ -250,12 +252,8 @@ describe('dashboard', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Failed (1)' }));
     expect(await screen.findByText('The sender is no longer verified')).toBeInTheDocument();
 
-    // recent contact activity opens the contact
-    expect(screen.getByRole('link', { name: 'riya@example.com' })).toHaveAttribute(
-      'href',
-      '/contacts/k1',
-    );
-    expect(screen.getByText('Opened the campaign Winter sale')).toBeInTheDocument();
+    // no activity log on the dashboard (it stays on each contact's page)
+    expect(screen.queryByText('Recent contact activity')).not.toBeInTheDocument();
     expect(screen.getByText('1,234')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /New campaign/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Import contacts/ })).toBeInTheDocument();
@@ -344,10 +342,9 @@ describe('dashboard', () => {
     expect(within(card).getAllByText('Optional')).toHaveLength(3);
     expect(within(card).queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
 
-    expect(screen.getByText('Opens and clicks are not being counted')).toBeInTheDocument();
-    expect(screen.getByText('http://localhost:5173')).toBeInTheDocument();
-    expect(screen.getByText('Your contacts cannot open the unsubscribe link')).toBeInTheDocument();
-    expect(screen.getByText('http://localhost:5174')).toBeInTheDocument();
+    // no warnings about tracking or unsubscribe addresses on the dashboard
+    expect(screen.queryByText('Opens and clicks are not being counted')).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot open the unsubscribe link/)).not.toBeInTheDocument();
   });
 
   it('can hide the list once every needed step is done', async () => {

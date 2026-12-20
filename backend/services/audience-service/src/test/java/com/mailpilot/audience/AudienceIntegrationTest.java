@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "mailpilot.audience.bulk-worker-enabled=false",
             "mailpilot.audience.suppression-worker-enabled=false",
             "mailpilot.storage.root=target/test-storage",
+            "mailpilot.storage.type=local",
             "spring.flyway.clean-disabled=false",
         })
 @AutoConfigureMockMvc

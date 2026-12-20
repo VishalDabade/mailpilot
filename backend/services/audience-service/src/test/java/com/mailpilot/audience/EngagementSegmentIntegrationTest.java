@@ -68,7 +68,7 @@ class EngagementSegmentIntegrationTest extends AudienceIntegrationTest {
 
     private void engaged(String contact, UUID campaign, String name, String kind, String url, Instant at) {
         engagement.record(new EmailEngagement.Engaged(
-                UUID.fromString(contact), campaign, name, UUID.randomUUID(), kind, url, null, null, at));
+                UUID.fromString(contact), campaign, name, UUID.randomUUID(), kind, url, null, null, at, null));
     }
 
     @Test

@@ -5,10 +5,47 @@ import { mockApi, ok, renderPage } from '@/test/render';
 import { desktopScreen } from '@/test/screen';
 import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
 import type { Bounce, BounceMailbox, DomainRates } from './bounceApi';
-import { BouncesPage } from './BouncesPage';
+import { BouncesTab } from './BouncesTab';
+import type { EmailProvider } from './providerApi';
+import { ProvidersTab } from './ProvidersTab';
 
 const MAILBOXES = '/api/v1/delivery/bounce-mailboxes';
 const BOUNCES = '/api/v1/delivery/bounces';
+const PROVIDERS = '/api/v1/delivery/providers';
+const SHOP: EmailProvider = {
+  id: 'p1',
+  name: 'Shop SMTP',
+  kind: 'SMTP',
+  host: 'smtp.example.com',
+  port: 587,
+  security: 'STARTTLS',
+  region: null,
+  username: 'news@example.com',
+  hasPassword: true,
+  perSecond: null,
+  perHour: null,
+  perDay: null,
+  enabled: true,
+  isDefault: true,
+  lastTestAt: null,
+  lastTestOk: null,
+  lastTestMessage: null,
+  version: 0,
+};
+
+/** A mailbox is added from its account's row on the Accounts tab. */
+async function openInboxDialog(): Promise<HTMLElement> {
+  renderPage(<ProvidersTab />, '/deliverability/accounts');
+  fireEvent.click(await screen.findByRole('button', { name: 'More for Shop SMTP' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Read its inbox/ }));
+  return waitFor(() => {
+    const d = screen
+      .getAllByRole('dialog')
+      .find((el) => within(el).queryAllByText('Add a mailbox').length);
+    if (!d) throw new Error('No mailbox dialog');
+    return d;
+  });
+}
 const ALL = {
   ...ADMIN_CLAIMS,
   name: 'Ada Admin',
@@ -82,10 +119,11 @@ function type(el: HTMLElement, value: string) {
 }
 
 describe('bounces page', () => {
-  it('adds a bounce mailbox and reads it straight away', async () => {
+  it('adds an account’s inbox from its row and reads it straight away', async () => {
     signIn(ALL);
     let mailboxes: BounceMailbox[] = [];
     const requests = mockApi({
+      [`GET ${PROVIDERS}`]: () => ok([SHOP]),
       [`GET ${MAILBOXES}`]: () => ok(mailboxes),
       [`POST ${MAILBOXES}`]: (r) => {
         const m = { ...RETURNS, ...(r.body as object) };
@@ -114,12 +152,7 @@ describe('bounces page', () => {
       [`GET ${BOUNCES}/rates`]: () => ok([]),
       [`GET ${BOUNCES}`]: () => ok([], { totalElements: 0 }),
     });
-    renderPage(<BouncesPage />, '/deliverability/bounces');
-
-    expect(await screen.findByText('No mailboxes yet.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Add mailbox/ }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Add a mailbox')).toBeInTheDocument();
+    const dialog = await openInboxDialog();
     type(within(dialog).getByLabelText('Name'), 'Returns');
     type(within(dialog).getByLabelText('IMAP server'), 'imap.example.com');
     type(within(dialog).getByLabelText('Sign-in name'), 'news@example.com');
@@ -129,8 +162,9 @@ describe('bounces page', () => {
     );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add and read' }));
 
-    expect(await screen.findByText('Read')).toBeInTheDocument();
-    expect(screen.getAllByText('12 emails read, 2 bounces found').length).toBeGreaterThan(0);
+    expect(
+      await screen.findByText('Returns: 12 emails read, 2 bounces found.'),
+    ).toBeInTheDocument();
     const body = requests.find((r) => r.method === 'POST' && r.url.pathname === MAILBOXES)
       ?.body as Record<string, unknown>;
     expect(body).toMatchObject({
@@ -146,10 +180,11 @@ describe('bounces page', () => {
     });
   });
 
-  it('adds a Microsoft 365 mailbox that signs in with an app (OAuth)', async () => {
+  it('adds a Microsoft 365 inbox that signs in with an app (OAuth)', async () => {
     signIn(ALL);
     let mailboxes: BounceMailbox[] = [];
     const requests = mockApi({
+      [`GET ${PROVIDERS}`]: () => ok([SHOP]),
       [`GET ${MAILBOXES}`]: () => ok(mailboxes),
       [`POST ${MAILBOXES}`]: (r) => {
         mailboxes = [
@@ -175,10 +210,7 @@ describe('bounces page', () => {
       [`GET ${BOUNCES}/rates`]: () => ok([]),
       [`GET ${BOUNCES}`]: () => ok([], { totalElements: 0 }),
     });
-    renderPage(<BouncesPage />, '/deliverability/bounces');
-
-    fireEvent.click(await screen.findByRole('button', { name: /Add mailbox/ }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await openInboxDialog();
     fireEvent.click(within(dialog).getByText('Microsoft 365 (OAuth)'));
     expect(await within(dialog).findByLabelText('Directory (tenant) ID')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText('IMAP server')).not.toBeInTheDocument();
@@ -211,7 +243,7 @@ describe('bounces page', () => {
       username: 'hntapps@hareandturtle.ai',
       password: 'app-secret',
     });
-    expect(await screen.findByText('Microsoft 365')).toBeInTheDocument();
+    expect(await screen.findByText('HNT: Microsoft refused the client secret')).toBeInTheDocument();
   });
 
   it('shows domain rates and bounces, and filters by kind', async () => {
@@ -221,11 +253,13 @@ describe('bounces page', () => {
       [`GET ${BOUNCES}/rates`]: () => ok([RATES]),
       [`GET ${BOUNCES}`]: () => ok([HARD], { totalElements: 1 }),
     });
-    renderPage(<BouncesPage />, '/deliverability/bounces');
+    renderPage(<BouncesTab />, '/deliverability/accounts?tab=bounces', '/deliverability/accounts');
 
     expect(await screen.findByText('gone@example.org')).toBeInTheDocument();
     expect(screen.getByText('Hard bounce')).toBeInTheDocument();
-    expect(screen.getByText('Suppressed', { selector: '.ant-tag' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Suppressed', { selector: '.ant-tag, .ant-tag *' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('5.1.1 · User unknown')).toBeInTheDocument();
     expect(screen.getByText('Too high')).toBeInTheDocument();
     expect(screen.getByText('4% (40)')).toBeInTheDocument();
@@ -247,7 +281,7 @@ describe('bounces page', () => {
       [`GET ${BOUNCES}/rates`]: () => ok([]),
       [`GET ${BOUNCES}`]: () => ok([], { totalElements: 0 }),
     });
-    renderPage(<BouncesPage />, '/deliverability/bounces');
+    renderPage(<BouncesTab />, '/deliverability/accounts?tab=bounces', '/deliverability/accounts');
 
     expect(await screen.findByText('No bounces or complaints.')).toBeInTheDocument();
     expect(screen.queryByText('Mailboxes (bounces and replies)')).not.toBeInTheDocument();

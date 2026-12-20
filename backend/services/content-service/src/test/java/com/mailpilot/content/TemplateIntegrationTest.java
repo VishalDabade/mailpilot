@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
             "mailpilot.events.dispatcher-enabled=false",
             "mailpilot.content.purge-enabled=false",
             "mailpilot.storage.root=target/test-storage",
+            "mailpilot.storage.type=local",
             "mailpilot.content.media.public-url=https://mail.example.com",
             "spring.flyway.clean-disabled=false",
         })

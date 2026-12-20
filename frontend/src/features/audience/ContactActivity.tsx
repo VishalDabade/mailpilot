@@ -24,7 +24,7 @@ export function ContactActivity({
       load={load}
       describe={describe}
       version={version}
-      note="Emails sent, opened and clicked, bounces and automation steps appear here once sending is built."
+      note="Changes, list and group moves, and email opens, clicks and replies appear here, newest first."
     />
   );
 }

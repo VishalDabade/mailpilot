@@ -15,6 +15,7 @@ import java.util.UUID;
 final class ContactAccess {
 
     static final String VIEW = "audience.contact.view";
+    static final String CREATE = "audience.contact.create";
     static final String UPDATE = "audience.contact.update";
     static final String DELETE = "audience.contact.delete";
     static final String LIST_VIEW = "audience.list.view";

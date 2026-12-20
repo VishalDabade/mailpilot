@@ -1,7 +1,7 @@
 import { MinusCircleOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
 import { Button, Flex, Input, Popconfirm, Select, Space, Table, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { PersonCell } from '@/shared/ui/PersonCell';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { formatDate, formatDateTime, humanize } from '@/shared/ui/format';
@@ -171,16 +171,7 @@ export function MemberContacts({
               title: 'Contact',
               key: 'contact',
               render: (_: unknown, c) => (
-                <Flex vertical>
-                  <Link to={`/contacts/${c.id}`} style={{ fontWeight: 600 }}>
-                    {contactName(c)}
-                  </Link>
-                  {(c.firstName || c.lastName) && (
-                    <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                      {c.email}
-                    </Typography.Text>
-                  )}
-                </Flex>
+                <PersonCell name={contactName(c)} detail={c.email} to={`/contacts/${c.id}`} />
               ),
             },
             {

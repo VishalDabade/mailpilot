@@ -3,15 +3,24 @@
  * 30 days, and the latest bounces and complaints.
  */
 import {
+  ApiOutlined,
+  BarChartOutlined,
   CheckCircleFilled,
+  CheckOutlined,
   CloseCircleFilled,
   DeleteOutlined,
   EditOutlined,
   ExclamationCircleFilled,
+  GlobalOutlined,
+  InboxOutlined,
   MinusCircleOutlined,
-  PlusOutlined,
+  PoweroffOutlined,
   ReloadOutlined,
   SearchOutlined,
+  SendOutlined,
+  StopOutlined,
+  WarningOutlined,
+  WindowsOutlined,
 } from '@ant-design/icons';
 import {
   Button,
@@ -33,7 +42,9 @@ import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { formatDateTime } from '@/shared/ui/format';
-import { PageHeader } from '@/shared/ui/PageHeader';
+import { IconTile } from '@/shared/ui/IconTile';
+import { InitialsAvatar } from '@/shared/ui/PersonCell';
+import { SectionTitle } from '@/shared/ui/SectionTitle';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import { BounceMailboxDialog } from './BounceMailboxDialog';
@@ -59,56 +70,41 @@ const KIND_COLORS: Record<BounceKind, string> = {
   COMPLAINT: 'volcano',
 };
 
-/** A rate level in a word and an icon (never color alone). */
+/** A rate level as a pill with a word and an icon (never color alone). */
 export function RateLevelTag({ level }: { level: RateLevel }) {
-  const { token } = theme.useToken();
-  if (level === 'FAIL')
-    return (
-      <Flex gap={6} align="center">
-        <CloseCircleFilled style={{ color: token.colorError }} />
-        <Typography.Text strong>Too high</Typography.Text>
-      </Flex>
-    );
-  if (level === 'WARN')
-    return (
-      <Flex gap={6} align="center">
-        <ExclamationCircleFilled style={{ color: token.colorWarning }} />
-        <Typography.Text strong>Watch</Typography.Text>
-      </Flex>
-    );
-  if (level === 'OK')
-    return (
-      <Flex gap={6} align="center">
-        <CheckCircleFilled style={{ color: token.colorSuccess }} />
-        <Typography.Text>Healthy</Typography.Text>
-      </Flex>
-    );
+  const [color, icon, word] =
+    level === 'FAIL'
+      ? ['error', <CloseCircleFilled key="i" />, 'Too high']
+      : level === 'WARN'
+        ? ['warning', <ExclamationCircleFilled key="i" />, 'Watch']
+        : level === 'OK'
+          ? ['success', <CheckCircleFilled key="i" />, 'Healthy']
+          : ['default', <MinusCircleOutlined key="i" />, 'Nothing sent'];
   return (
-    <Flex gap={6} align="center">
-      <MinusCircleOutlined style={{ color: token.colorTextTertiary }} />
-      <Typography.Text type="secondary">Nothing sent</Typography.Text>
-    </Flex>
+    <Tag variant="filled" color={color} icon={icon} style={{ marginInlineEnd: 0 }}>
+      {word}
+    </Tag>
   );
 }
 
 function ReadStatus({ m }: { m: BounceMailbox }) {
-  const { token } = theme.useToken();
   if (m.checkOk === null || !m.checkedAt)
     return (
-      <Flex gap={6} align="center">
-        <MinusCircleOutlined style={{ color: token.colorTextTertiary }} />
-        <Typography.Text type="secondary">Not read yet</Typography.Text>
-      </Flex>
+      <Tag variant="filled" icon={<MinusCircleOutlined />} style={{ marginInlineEnd: 0 }}>
+        Not read yet
+      </Tag>
     );
   return (
-    <Flex vertical gap={2} style={{ maxWidth: 340 }}>
-      <Flex gap={6} align="center">
-        {m.checkOk ? (
-          <CheckCircleFilled style={{ color: token.colorSuccess }} />
-        ) : (
-          <CloseCircleFilled style={{ color: token.colorError }} />
-        )}
-        <Typography.Text strong>{m.checkOk ? 'Read' : 'Failed'}</Typography.Text>
+    <Flex vertical gap={4} style={{ maxWidth: 340 }}>
+      <Flex gap={8} align="center" wrap>
+        <Tag
+          variant="filled"
+          color={m.checkOk ? 'success' : 'error'}
+          icon={m.checkOk ? <CheckCircleFilled /> : <CloseCircleFilled />}
+          style={{ marginInlineEnd: 0 }}
+        >
+          {m.checkOk ? 'Read' : 'Failed'}
+        </Tag>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {formatDateTime(m.checkedAt)}
         </Typography.Text>
@@ -122,14 +118,27 @@ function ReadStatus({ m }: { m: BounceMailbox }) {
   );
 }
 
+/** A count in a soft pill; grey when nothing was found. */
+function CountPill({ n, tone }: { n: number; tone: string }) {
+  return (
+    <Tag
+      variant="filled"
+      color={n ? tone : 'default'}
+      className="tabular"
+      style={{ marginInlineEnd: 0, minWidth: 36, textAlign: 'center' }}
+    >
+      {n.toLocaleString()}
+    </Tag>
+  );
+}
+
 function Mailboxes() {
   const { hasPermission } = useAuth();
   const toast = useToast();
   const [modal, holder] = Modal.useModal();
   const list = useApiQuery('bounce-mailboxes', (s) => bounceApi.mailboxes(s));
-  const [editing, setEditing] = useState<BounceMailbox | 'new' | null>(null);
+  const [editing, setEditing] = useState<BounceMailbox | null>(null);
   const [reading, setReading] = useState<string | null>(null);
-  const canCreate = hasPermission(PROVIDER_PERMS.create);
   const canEdit = hasPermission(PROVIDER_PERMS.update);
   const canDelete = hasPermission(PROVIDER_PERMS.delete);
 
@@ -148,10 +157,8 @@ function Mailboxes() {
   };
 
   const save = async (input: MailboxInput) => {
-    const r =
-      editing === 'new' || editing === null
-        ? await bounceApi.addMailbox(input)
-        : await bounceApi.updateMailbox(editing, input);
+    if (!editing) return;
+    const r = await bounceApi.updateMailbox(editing, input);
     setEditing(null);
     list.reload();
     if (r.data.enabled) void read(r.data);
@@ -159,13 +166,13 @@ function Mailboxes() {
 
   return (
     <Card
-      title="Mailboxes (bounces and replies)"
-      extra={
-        canCreate && (
-          <Button icon={<PlusOutlined />} onClick={() => setEditing('new')}>
-            Add mailbox
-          </Button>
-        )
+      title={
+        <SectionTitle
+          icon={<InboxOutlined />}
+          title="Mailboxes (bounces and replies)"
+          hint="Read every 5 minutes, read-only"
+          tone="cyan"
+        />
       }
     >
       {holder}
@@ -173,7 +180,8 @@ function Mailboxes() {
         Receiving servers send most bounces back later, as emails to the From address, and people
         reply to it too. MailPilot reads these mailboxes every 5 minutes, read-only: it catches
         bounce and complaint reports (from Outlook.com, Yahoo and others that send them) and keeps
-        replies to your campaign emails on the Replies page. Add each From address’s mailbox.
+        replies to your campaign emails on the Replies page. A mailbox is added with its sending
+        account (Add sending account, or Read its inbox on the Accounts tab).
       </Typography.Paragraph>
       {list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={list.reload} />
@@ -200,18 +208,29 @@ function Mailboxes() {
               title: 'Mailbox',
               key: 'name',
               render: (_: unknown, m) => (
-                <Flex vertical>
-                  <Typography.Text strong>
-                    {m.name} {!m.enabled && <Tag style={{ marginInlineStart: 6 }}>Off</Tag>}
-                  </Typography.Text>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    {m.username} · {m.host}:{m.port} · {m.folder}
-                    {m.authMethod === 'MICROSOFT' && (
-                      <Tag color="blue" style={{ marginInlineStart: 6 }}>
-                        Microsoft 365
-                      </Tag>
-                    )}
-                  </Typography.Text>
+                <Flex gap={12} align="center">
+                  <IconTile
+                    icon={m.authMethod === 'MICROSOFT' ? <WindowsOutlined /> : <InboxOutlined />}
+                    tone={!m.enabled ? 'gray' : m.authMethod === 'MICROSOFT' ? 'blue' : 'cyan'}
+                  />
+                  <Flex vertical gap={2}>
+                    <Flex gap={6} align="center" wrap>
+                      <Typography.Text strong>{m.name}</Typography.Text>
+                      {!m.enabled && (
+                        <Tag variant="filled" icon={<PoweroffOutlined />}>
+                          Off
+                        </Tag>
+                      )}
+                      {m.authMethod === 'MICROSOFT' && (
+                        <Tag variant="filled" color="blue">
+                          Microsoft 365
+                        </Tag>
+                      )}
+                    </Flex>
+                    <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                      {m.username} · {m.host}:{m.port} · {m.folder}
+                    </Typography.Text>
+                  </Flex>
                 </Flex>
               ),
             },
@@ -221,14 +240,14 @@ function Mailboxes() {
               dataIndex: 'reportsFound',
               key: 'found',
               align: 'right',
-              render: (n: number) => <span className="tabular">{n.toLocaleString()}</span>,
+              render: (n: number) => <CountPill n={n} tone="volcano" />,
             },
             {
               title: 'Replies found',
               dataIndex: 'repliesFound',
               key: 'replies',
               align: 'right',
-              render: (n: number) => <span className="tabular">{n.toLocaleString()}</span>,
+              render: (n: number) => <CountPill n={n} tone="blue" />,
             },
             {
               title: '',
@@ -290,11 +309,7 @@ function Mailboxes() {
         />
       )}
       {editing && (
-        <BounceMailboxDialog
-          mailbox={editing === 'new' ? null : editing}
-          onSave={save}
-          onClose={() => setEditing(null)}
-        />
+        <BounceMailboxDialog mailbox={editing} onSave={save} onClose={() => setEditing(null)} />
       )}
     </Card>
   );
@@ -303,7 +318,17 @@ function Mailboxes() {
 function Rates() {
   const rates = useApiQuery('bounce-rates', (s) => bounceApi.rates(s));
   return (
-    <Card title="By From domain, last 30 days" style={{ marginTop: 16 }}>
+    <Card
+      title={
+        <SectionTitle
+          icon={<BarChartOutlined />}
+          title="By From domain, last 30 days"
+          hint="Keep bounces under 2% and complaints under 0.1%"
+          tone="blue"
+        />
+      }
+      style={{ marginTop: 16 }}
+    >
       {rates.error && !rates.data ? (
         <ErrorState error={rates.error} onRetry={rates.reload} />
       ) : (
@@ -320,7 +345,17 @@ function Rates() {
             expandedRowRender: (r) => <Typography.Text>{r.advice}</Typography.Text>,
           }}
           columns={[
-            { title: 'Domain', dataIndex: 'domain', key: 'domain' },
+            {
+              title: 'Domain',
+              dataIndex: 'domain',
+              key: 'domain',
+              render: (d: string) => (
+                <Flex gap={10} align="center">
+                  <IconTile icon={<GlobalOutlined />} tone="geekblue" size={30} />
+                  <Typography.Text strong>{d}</Typography.Text>
+                </Flex>
+              ),
+            },
             {
               title: 'Sent',
               dataIndex: 'sent',
@@ -395,7 +430,17 @@ function Latest() {
     ),
   );
   return (
-    <Card title="Latest bounces and complaints" style={{ marginTop: 16 }}>
+    <Card
+      title={
+        <SectionTitle
+          icon={<WarningOutlined />}
+          title="Latest bounces and complaints"
+          hint="Hard bounces and complaints are suppressed at once"
+          tone="volcano"
+        />
+      }
+      style={{ marginTop: 16 }}
+    >
       <Flex gap={12} wrap align="center" style={{ marginBottom: 12 }}>
         <Segmented<BounceKind | 'ALL'>
           aria-label="Show"
@@ -450,13 +495,23 @@ function Latest() {
                 <span className="tabular">{formatDateTime(b.occurredAt)}</span>
               ),
             },
-            { title: 'Address', dataIndex: 'email', key: 'email' },
+            {
+              title: 'Address',
+              dataIndex: 'email',
+              key: 'email',
+              render: (email: string) => (
+                <Flex gap={10} align="center">
+                  <InitialsAvatar name={email} size={30} />
+                  <Typography.Text>{email}</Typography.Text>
+                </Flex>
+              ),
+            },
             {
               title: 'Kind',
               key: 'kind',
               render: (_: unknown, b) => (
                 <Tooltip title={KIND_HELP[b.kind]}>
-                  <Tag color={KIND_COLORS[b.kind]} style={{ marginInlineEnd: 0 }}>
+                  <Tag variant="filled" color={KIND_COLORS[b.kind]} style={{ marginInlineEnd: 0 }}>
                     {KIND_LABELS[b.kind]}
                   </Tag>
                 </Tooltip>
@@ -483,17 +538,35 @@ function Latest() {
               title: 'Suppressed',
               key: 'suppressed',
               render: (_: unknown, b) =>
-                b.suppressed ? <Tag color="red">Suppressed</Tag> : <Tag>Kept</Tag>,
+                b.suppressed ? (
+                  <Tag variant="filled" color="red" icon={<StopOutlined />}>
+                    Suppressed
+                  </Tag>
+                ) : (
+                  <Tag variant="filled" icon={<CheckOutlined />}>
+                    Kept
+                  </Tag>
+                ),
             },
             {
               title: 'Found',
               key: 'source',
-              render: (_: unknown, b) =>
-                b.source === 'SMTP'
-                  ? 'While sending'
-                  : b.source === 'MAILBOX'
-                    ? 'Mailbox'
-                    : 'Webhook',
+              render: (_: unknown, b) => (
+                <Typography.Text type="secondary">
+                  {b.source === 'SMTP' ? (
+                    <SendOutlined />
+                  ) : b.source === 'MAILBOX' ? (
+                    <InboxOutlined />
+                  ) : (
+                    <ApiOutlined />
+                  )}{' '}
+                  {b.source === 'SMTP'
+                    ? 'While sending'
+                    : b.source === 'MAILBOX'
+                      ? 'Mailbox'
+                      : 'Webhook'}
+                </Typography.Text>
+              ),
             },
           ]}
         />
@@ -502,14 +575,15 @@ function Latest() {
   );
 }
 
-export function BouncesPage() {
+/** Sending accounts, Bounces and complaints tab (T-01). */
+export function BouncesTab() {
   const { hasPermission } = useAuth();
   return (
     <>
-      <PageHeader
-        title="Bounces and complaints"
-        subtitle="Addresses that bounce for good, or whose owners mark your email as spam, are suppressed automatically, so your domains keep a good name with Gmail and Outlook."
-      />
+      <Typography.Paragraph type="secondary">
+        Addresses that bounce for good, or whose owners mark your email as spam, are suppressed
+        automatically, so your domains keep a good name with Gmail and Outlook.
+      </Typography.Paragraph>
       {hasPermission(PROVIDER_PERMS.view) && <Mailboxes />}
       <Rates />
       <Latest />

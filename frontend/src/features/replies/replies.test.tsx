@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@/shared/auth/session';
 import { mockApi, ok, renderPage } from '@/test/render';
@@ -39,6 +39,7 @@ const DETAIL: ReplyDetail = {
   mailboxAddress: 'news@shop.example',
   answeredSubject: 'Winter sale',
   answeredAt: '2026-12-18T09:00:00Z',
+  answers: [],
 };
 
 beforeEach(() => {
@@ -52,17 +53,78 @@ afterEach(() => {
 });
 
 function api(rows: ReplyRow[] = [ANN]) {
+  let answered: ReplyDetail | null = null;
   return mockApi({
     [`GET ${BASE}`]: () => ok(rows, { totalElements: rows.length }),
     [`GET ${BASE}/summary`]: () => ok({ unread: rows.filter((r) => !r.read).length }),
     [`GET ${BASE}/filters`]: () =>
       ok({
-        mailboxes: rows.length ? [{ id: 'm1', name: 'Shop inbox', replies: 1 }] : [],
+        mailboxes: rows.length
+          ? [
+              {
+                id: 'm1',
+                name: 'Shop inbox',
+                address: 'news@shop.example',
+                replies: 1,
+                unread: rows.filter((r) => !r.read).length,
+              },
+              { id: 'm2', name: 'Sales', address: 'sales@shop.example', replies: 0, unread: 0 },
+            ]
+          : [],
+        automatic: rows.length ? 2 : 0,
         campaigns: rows.length ? [{ id: 'c1', name: 'Winter sale', replies: 1 }] : [],
       }),
-    [`GET ${BASE}/r1`]: () => ok(DETAIL),
+    [`GET ${BASE}/r1`]: () => ok(answered ?? DETAIL),
     [`PUT ${BASE}/r1/read`]: () => ok({ ...ANN, read: true }),
     [`DELETE ${BASE}/r1/read`]: () => ok({ ...ANN, read: false }),
+    [`POST ${BASE}/r1/answer`]: () => {
+      answered = {
+        ...DETAIL,
+        reply: { ...ANN, read: true },
+        answers: [
+          {
+            id: 'a1',
+            fromEmail: 'news@shop.example',
+            toEmail: 'ann@example.org',
+            cc: 'bob@example.net',
+            bcc: null,
+            subject: 'Re: Winter sale',
+            text: 'Here it is!',
+            html: '<b>Here it is!</b>',
+            status: 'SENT',
+            error: null,
+            sentByName: 'Ana Owner',
+            sentAt: '2026-12-19T10:00:00Z',
+          },
+        ],
+      };
+      return ok(answered);
+    },
+    [`GET ${BASE}/r1/candidates`]: () =>
+      ok([
+        {
+          messageId: 'm-now',
+          campaignId: 'c1',
+          campaignName: 'Winter sale',
+          subject: 'Winter sale',
+          sentAt: '2026-12-18T09:00:00Z',
+          current: true,
+        },
+        {
+          messageId: 'm-old',
+          campaignId: 'c0',
+          campaignName: 'Autumn news',
+          subject: 'Autumn news',
+          sentAt: '2026-10-01T09:00:00Z',
+          current: false,
+        },
+      ]),
+    [`PUT ${BASE}/r1/campaign`]: () =>
+      ok({
+        ...DETAIL,
+        matchedBy: 'MANUAL',
+        reply: { ...ANN, campaignId: 'c0', campaignName: 'Autumn news' },
+      }),
   });
 }
 
@@ -111,7 +173,126 @@ describe('replies page', () => {
     );
   });
 
-  it('filters by unread and asks for automatic replies when switched on', async () => {
+  it('answers in the reply editor with To, Cc, Bcc, subject and formatted text', async () => {
+    signIn({ ...CLAIMS, perms: [...CLAIMS.perms, 'campaign.reply.send'] });
+    const requests = api();
+    renderPage(<RepliesPage />, '/replies');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Answer/ }));
+    const composer = await screen.findByRole('region', { name: 'Reply' });
+    const inComposer = within(composer);
+    // To is the person who replied; the subject answers theirs; it goes from the mailbox's address
+    expect(inComposer.getByText('ann@example.org')).toBeInTheDocument();
+    expect(inComposer.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Winter sale');
+    expect(inComposer.getByText('From: news@shop.example')).toBeInTheDocument();
+    expect(inComposer.getByRole('toolbar', { name: 'Formatting' })).toBeInTheDocument();
+    expect(inComposer.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
+
+    fireEvent.click(inComposer.getByRole('button', { name: /Send/ }));
+    expect(await inComposer.findByText('Write your answer first.')).toBeInTheDocument();
+
+    fireEvent.click(inComposer.getByRole('button', { name: 'Add Cc' }));
+    fireEvent.change(inComposer.getByRole('combobox', { name: 'Cc' }), {
+      target: { value: 'bob@example.net,' },
+    });
+    fireEvent.click(inComposer.getByRole('button', { name: 'Add Bcc' }));
+    const bcc = inComposer.getByRole('combobox', { name: 'Bcc' });
+    fireEvent.change(bcc, { target: { value: 'boss@shop.example' } });
+    fireEvent.blur(bcc);
+    const message = inComposer.getByRole('textbox', { name: 'Message' });
+    message.innerHTML = '<b>Here it is!</b>';
+    fireEvent.input(message);
+
+    // the draft is kept in the browser until sent
+    expect(localStorage.getItem('mailpilot:reply-draft:r1')).toContain('Here it is!');
+    fireEvent.click(inComposer.getByRole('button', { name: /Send/ }));
+    await waitFor(() => {
+      const sent = requests.find(
+        (r) => r.method === 'POST' && r.url.pathname === `${BASE}/r1/answer`,
+      );
+      expect(sent?.body).toEqual({
+        to: ['ann@example.org'],
+        cc: ['bob@example.net'],
+        bcc: ['boss@shop.example'],
+        subject: 'Re: Winter sale',
+        html: '<b>Here it is!</b>',
+      });
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Reply' })).not.toBeInTheDocument(),
+    );
+    expect(localStorage.getItem('mailpilot:reply-draft:r1')).toBeNull();
+    expect(screen.getByText('To: ann@example.org · Cc: bob@example.net')).toBeInTheDocument();
+    // no mail-app link when answering in MailPilot
+    expect(screen.queryByRole('link', { name: /Reply/ })).not.toBeInTheDocument();
+  });
+
+  it('refuses to send to an invalid address or to nobody', async () => {
+    signIn({ ...CLAIMS, perms: [...CLAIMS.perms, 'campaign.reply.send'] });
+    const requests = api();
+    renderPage(<RepliesPage />, '/replies');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Answer/ }));
+    const composer = within(await screen.findByRole('region', { name: 'Reply' }));
+    const to = composer.getByRole('combobox', { name: 'To' });
+    fireEvent.change(to, { target: { value: 'nope' } });
+    fireEvent.blur(to);
+    const message = composer.getByRole('textbox', { name: 'Message' });
+    message.innerHTML = 'Hello';
+    fireEvent.input(message);
+    fireEvent.click(composer.getByRole('button', { name: /Send/ }));
+    expect(await composer.findByText('Not a valid address: nope')).toBeInTheDocument();
+    expect(requests.some((r) => r.method === 'POST')).toBe(false);
+
+    // discarding asks first when something was written, then forgets the draft
+    fireEvent.click(composer.getByRole('button', { name: /Discard/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Reply' })).not.toBeInTheDocument(),
+    );
+    expect(localStorage.getItem('mailpilot:reply-draft:r1')).toBeNull();
+  });
+
+  it('moves a reply to the campaign it really answers', async () => {
+    signIn(CLAIMS);
+    const requests = api();
+    renderPage(<RepliesPage />, '/replies');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Wrong campaign?' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Autumn news/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      const moved = requests.find(
+        (r) => r.method === 'PUT' && r.url.pathname === `${BASE}/r1/campaign`,
+      );
+      expect(moved?.body).toEqual({ messageId: 'm-old' });
+    });
+  });
+
+  it('shows the text of a large reply and says its attachments stayed in the mailbox', async () => {
+    signIn(CLAIMS);
+    const big = { ...DETAIL, tooLarge: true, html: null };
+    mockApi({
+      [`GET ${BASE}`]: () => ok([ANN], { totalElements: 1 }),
+      [`GET ${BASE}/summary`]: () => ok({ unread: 1 }),
+      [`GET ${BASE}/filters`]: () => ok({ mailboxes: [], campaigns: [], automatic: 0 }),
+      [`GET ${BASE}/r1`]: () => ok(big),
+      [`PUT ${BASE}/r1/read`]: () => ok({ ...ANN, read: true }),
+    });
+    renderPage(<RepliesPage />, '/replies');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
+    expect(await screen.findByText('A large reply (over 2 MB)')).toBeInTheDocument();
+    expect(
+      screen.getByText(/its attachments stay in the news@shop.example mailbox/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Yes please, send me the price list.').length).toBeGreaterThan(1);
+  });
+
+  it('shows the sender mailboxes as folders, with Focused and Other tabs and a filter', async () => {
     signIn(CLAIMS);
     const requests = api();
     renderPage(<RepliesPage />, '/replies?campaignId=c1', '/replies');
@@ -119,12 +300,30 @@ describe('replies page', () => {
     await screen.findByRole('button', { name: /Reply from Ann Example/ });
     const lists = () => requests.filter((r) => r.url.pathname === BASE);
     expect(lists()[0]?.url.searchParams.get('campaignId')).toBe('c1');
+    // Focused: people's replies only
+    expect(lists()[0]?.url.searchParams.get('auto')).toBe('false');
+    expect(screen.queryByRole('switch', { name: /automatic/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText(/^Unread/));
+    // each sender mailbox with its address and unread count
+    const folders = within(screen.getByRole('navigation', { name: 'Mailboxes' }));
+    expect(folders.getByRole('button', { name: 'All mailboxes, 1 unread' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(folders.getByText('news@shop.example')).toBeInTheDocument();
+    fireEvent.click(folders.getByRole('button', { name: /Sales \(sales@shop\.example\)/ }));
+    await waitFor(() => expect(lists().at(-1)?.url.searchParams.get('mailboxId')).toBe('m2'));
+    fireEvent.click(folders.getByRole('button', { name: /All mailboxes/ }));
+    await waitFor(() => expect(lists().at(-1)?.url.searchParams.has('mailboxId')).toBe(false));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByText('Unread (1)'));
     await waitFor(() => expect(lists().at(-1)?.url.searchParams.get('unread')).toBe('true'));
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Show automatic replies' }));
-    await waitFor(() => expect(lists().at(-1)?.url.searchParams.has('auto')).toBe(false));
+    // Other: automatic replies (out of office) only
+    fireEvent.click(screen.getByRole('tab', { name: 'Other (2)' }));
+    await waitFor(() => expect(lists().at(-1)?.url.searchParams.get('autoOnly')).toBe('true'));
+    expect(screen.getByRole('tab', { name: 'Other (2)' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('says where replies come from when there are none', async () => {
@@ -134,7 +333,9 @@ describe('replies page', () => {
 
     expect(await screen.findByText('No replies yet.')).toBeInTheDocument();
     expect(screen.getByText('Replies are read from the senders’ mailboxes.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Deliverability → Bounces' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Sending accounts → Bounces and complaints' }),
+    ).toBeInTheDocument();
   });
 });
 

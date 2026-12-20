@@ -31,7 +31,11 @@ export function SignInPage({ error }: { error?: string }) {
         align="center"
         justify="center"
         gap={24}
-        style={{ minHeight: '100vh', padding: '32px 16px', background: token.colorBgLayout }}
+        style={{
+          minHeight: 'var(--mp-vh, 100vh)',
+          padding: '32px 16px',
+          background: token.colorBgLayout,
+        }}
       >
         <BrandMark />
         <Card

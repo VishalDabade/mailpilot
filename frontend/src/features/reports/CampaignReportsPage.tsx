@@ -153,6 +153,7 @@ function Totals({ totals: t }: { totals: Metrics }) {
         value={rate(t.clickRate)}
         note={`${count(t.uniqueClicks)} people`}
       />
+      <StatTile label="Replied" value={rate(t.replyRate)} note={`${count(t.replied)} people`} />
       <StatTile
         label="Click to open"
         value={rate(t.clickToOpenRate)}
@@ -239,6 +240,12 @@ function CampaignTable({ rows }: { rows: CampaignRow[] }) {
           align: 'right',
           sorter: (a, b) => (a.metrics.clickRate ?? -1) - (b.metrics.clickRate ?? -1),
           render: (_, r) => withCount(r.metrics.clickRate, r.metrics.uniqueClicks),
+        },
+        {
+          title: 'Replied',
+          align: 'right',
+          sorter: (a, b) => (a.metrics.replyRate ?? -1) - (b.metrics.replyRate ?? -1),
+          render: (_, r) => withCount(r.metrics.replyRate, r.metrics.replied),
         },
         {
           title: 'Bounced',

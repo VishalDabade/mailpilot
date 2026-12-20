@@ -61,7 +61,8 @@ class ReportIntegrationTest extends AudienceIntegrationTest {
                 null,
                 null,
                 null,
-                Instant.now()));
+                Instant.now(),
+                null));
     }
 
     private static JsonNode row(JsonNode rows, String id) {
@@ -179,6 +180,34 @@ class ReportIntegrationTest extends AudienceIntegrationTest {
                         .getStatus())
                 .isEqualTo(403);
         call(get(BASE + "/reports/lists" + period).header("Authorization", token()), 403);
+    }
+
+    @Test
+    void aReplyGoesOnTheContactsTimelineWithItsSubject() throws Exception {
+        String a = contact("rp" + UUID.randomUUID().toString().substring(0, 6));
+        engagement.record(new EmailEngagement.Engaged(
+                UUID.fromString(a),
+                UUID.randomUUID(),
+                "Sale",
+                UUID.randomUUID(),
+                "REPLY",
+                null,
+                null,
+                null,
+                Instant.now(),
+                "Re: Sale"));
+        JsonNode items = call(get(BASE + "/contacts/" + a + "/activity").header("Authorization", token()), 200)
+                .path("data")
+                .path("items");
+        JsonNode replied = null;
+        for (JsonNode i : items) {
+            if (i.path("type").asText().equals("EMAIL_REPLIED")) {
+                replied = i;
+            }
+        }
+        assertThat(replied).as(items.toString()).isNotNull();
+        assertThat(replied.path("details").path("campaignName").asText()).isEqualTo("Sale");
+        assertThat(replied.path("details").path("subject").asText()).isEqualTo("Re: Sale");
     }
 
     @Test

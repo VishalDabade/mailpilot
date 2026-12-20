@@ -13,7 +13,7 @@
 
     <artifactId>common-storage</artifactId>
     <name>MailPilot :: common-storage</name>
-    <description>File storage on the server's local disk (no S3): uploads, imports, exports, images</description>
+    <description>File storage on the local disk or in an S3-compatible store (MinIO): uploads, imports, exports, images</description>
 
     <dependencies>
         <dependency>

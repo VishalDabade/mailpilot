@@ -185,4 +185,50 @@ class RecipientIntegrationTest extends AudienceIntegrationTest {
                 .path("data");
         assertThat(c.path("eligible").asLong()).isEqualTo(1);
     }
+
+    @Test
+    void ownScopedPeopleMayEachKeepTheSameAddressYetItIsEmailedOnce() throws Exception {
+        String address = "shared-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+        String[] perms = {"audience.contact.view", "audience.contact.create", "audience.contact.update"};
+        String[] own = {"audience.contact.view@OWN", "audience.contact.create@OWN", "audience.contact.update@OWN"};
+        String olga = TestJwt.user().name("Olga Own").perms(perms).scopes(own).bearer();
+        String yuri = TestJwt.user().name("Yuri Own").perms(perms).scopes(own).bearer();
+        Map<String, Object> body = newContact(Map.of("email", address));
+
+        String olgas = call(withJson(post(BASE + "/contacts").header("Authorization", olga), body), 201)
+                .path("data")
+                .path("id")
+                .asText();
+        // another owner's contact is not revealed: Yuri may add the same address
+        String yuris = call(withJson(post(BASE + "/contacts").header("Authorization", yuri), body), 201)
+                .path("data")
+                .path("id")
+                .asText();
+        assertThat(yuris).isNotEqualTo(olgas);
+        // but never twice for the same owner, and someone who sees every contact still sees the clash
+        JsonNode twice = call(
+                withJson(
+                        post(BASE + "/contacts").header("Authorization", olga),
+                        newContact(Map.of("email", address.toUpperCase()))),
+                409);
+        assertThat(code(twice)).isEqualTo("CONTACT_EMAIL_TAKEN");
+        assertThat(code(call(withJson(post(BASE + "/contacts").header("Authorization", token()), body), 409)))
+                .isEqualTo("CONTACT_EMAIL_TAKEN");
+
+        // both in one list: the address gets one email
+        String list =
+                create("lists", "Same address " + UUID.randomUUID().toString().substring(0, 6));
+        add("lists", list, List.of(olgas, yuris));
+        JsonNode c = count(token(), selection(List.of(list), List.of(), List.of(), List.of()), 200)
+                .path("data");
+        assertThat(c.path("unique").asLong()).isEqualTo(2);
+        assertThat(c.path("eligible").asLong()).isEqualTo(1);
+        assertThat(c.path("duplicates").asLong()).isEqualTo(1);
+        JsonNode preview = call(
+                withJson(
+                        post(BASE + "/recipients/preview").header("Authorization", token()),
+                        selection(List.of(list), List.of(), List.of(), List.of())),
+                200);
+        assertThat(preview.path("meta").path("totalElements").asLong()).isEqualTo(1);
+    }
 }

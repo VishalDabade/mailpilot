@@ -13,9 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Opens and clicks of campaign emails (T-02), on the contact's timeline: the first open of each email and
- * the first click on each of its links, as delivery-service reports them. They are also kept for engagement
- * conditions in segments (T-04).
+ * Opens, clicks and replies to campaign emails (T-02, T-01), on the contact's timeline: the first open of each
+ * email, the first click on each of its links and each reply, as delivery-service reports them. They are also
+ * kept for engagement conditions in segments (T-04); a reply counts as an open.
  */
 @Service
 public class EmailEngagement {
@@ -23,8 +23,9 @@ public class EmailEngagement {
     public static final String ENGAGED = "delivery.contact.engaged.v1";
     static final String OPENED = "EMAIL_OPENED";
     static final String CLICKED = "EMAIL_CLICKED";
+    static final String REPLIED = "EMAIL_REPLIED";
 
-    /** What delivery-service sends: kind OPEN or CLICK; url for a click. */
+    /** What delivery-service sends: kind OPEN, CLICK or REPLY; url for a click; subject for a reply. */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public record Engaged(
             UUID contactId,
@@ -35,7 +36,8 @@ public class EmailEngagement {
             String url,
             String device,
             String country,
-            Instant occurredAt) {}
+            Instant occurredAt,
+            String subject) {}
 
     private final ActivityLog activity;
     private final ContactRepository contacts;
@@ -68,8 +70,12 @@ public class EmailEngagement {
         if (e.country() != null) {
             details.put("country", e.country());
         }
+        if (e.subject() != null) {
+            details.put("subject", e.subject().length() > 300 ? e.subject().substring(0, 300) : e.subject());
+        }
         boolean click = "CLICK".equals(e.kind());
-        String type = click ? CLICKED : OPENED;
+        boolean reply = "REPLY".equals(e.kind());
+        String type = click ? CLICKED : reply ? REPLIED : OPENED;
         Instant at = e.occurredAt() == null ? Instant.now() : e.occurredAt();
         engagement.engaged(e.contactId(), e.campaignId(), e.campaignName(), click, e.url(), at);
         try (ActorContext.Scope ignored = ActorContext.bind(ActorContext.SYSTEM, "MailPilot")) {

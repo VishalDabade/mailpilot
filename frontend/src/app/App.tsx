@@ -2,6 +2,7 @@ import { Button, Flex, Spin, Typography } from 'antd';
 import { lazy, Suspense, type ReactNode } from 'react';
 import {
   createBrowserRouter,
+  Navigate,
   RouterProvider,
   useRouteError,
   type RouteObject,
@@ -54,19 +55,13 @@ const DomainsPage = lazy(() =>
 const DomainDetailPage = lazy(() =>
   import('@/features/delivery/DomainDetailPage').then((m) => ({ default: m.DomainDetailPage })),
 );
-const SendersPage = lazy(() =>
-  import('@/features/delivery/SendersPage').then((m) => ({ default: m.SendersPage })),
-);
-const EmailProvidersPage = lazy(() =>
-  import('@/features/delivery/EmailProvidersPage').then((m) => ({
-    default: m.EmailProvidersPage,
+const SendingAccountsPage = lazy(() =>
+  import('@/features/delivery/SendingAccountsPage').then((m) => ({
+    default: m.SendingAccountsPage,
   })),
 );
 const RepliesPage = lazy(() =>
   import('@/features/replies/RepliesPage').then((m) => ({ default: m.RepliesPage })),
-);
-const BouncesPage = lazy(() =>
-  import('@/features/delivery/BouncesPage').then((m) => ({ default: m.BouncesPage })),
 );
 const CompanySettingsPage = lazy(() =>
   import('@/features/settings/CompanySettingsPage').then((m) => ({
@@ -106,9 +101,6 @@ const FieldsAndTagsPage = lazy(() =>
 );
 const TemplatesPage = lazy(() =>
   import('@/features/content/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
-);
-const BuilderStartPage = lazy(() =>
-  import('@/features/content/BuilderStartPage').then((m) => ({ default: m.BuilderStartPage })),
 );
 const BuilderPage = lazy(() =>
   import('@/features/content/BuilderPage').then((m) => ({ default: m.BuilderPage })),
@@ -249,7 +241,8 @@ const BUILT: RouteObject[] = [
   { path: 'groups/deleted', element: guarded(<DeletedGroupsPage />, ['audience.group.delete']) },
   { path: 'groups/:id', element: guarded(<GroupDetailPage />, ['audience.group.view']) },
   { path: 'templates', element: guarded(<TemplatesPage />, ['design.template.view']) },
-  { path: 'builder', element: guarded(<BuilderStartPage />, ['design.template.create']) },
+  // the Email builder start page duplicated Templates; the editor itself stays at /builder/:id
+  { path: 'builder', element: <Navigate to="/templates" replace /> },
   { path: 'media', element: guarded(<MediaLibraryPage />, ['design.media.view']) },
   { path: 'media/deleted', element: guarded(<DeletedMediaPage />, ['design.media.delete']) },
   { path: 'segments', element: guarded(<SegmentsPage />, ['audience.segment.view']) },
@@ -280,12 +273,25 @@ const BUILT: RouteObject[] = [
     element: guarded(<DomainDetailPage />, ['deliverability.domain.view']),
   },
   {
-    path: 'deliverability/senders',
-    element: guarded(<SendersPage />, ['deliverability.sender.view']),
+    path: 'deliverability/accounts',
+    element: guarded(<SendingAccountsPage />, [
+      'deliverability.provider.view',
+      'deliverability.sender.view',
+      'deliverability.domain.view',
+    ]),
   },
+  // the three pages it replaced
   {
     path: 'deliverability/providers',
-    element: guarded(<EmailProvidersPage />, ['deliverability.provider.view']),
+    element: <Navigate to="/deliverability/accounts?tab=accounts" replace />,
+  },
+  {
+    path: 'deliverability/senders',
+    element: <Navigate to="/deliverability/accounts?tab=senders" replace />,
+  },
+  {
+    path: 'deliverability/bounces',
+    element: <Navigate to="/deliverability/accounts?tab=bounces" replace />,
   },
   {
     path: 'reports/campaigns',
@@ -298,10 +304,6 @@ const BUILT: RouteObject[] = [
   {
     path: 'reports/contacts',
     element: guarded(<ContactReportsPage />, ['analytics.report.view']),
-  },
-  {
-    path: 'deliverability/bounces',
-    element: guarded(<BouncesPage />, ['deliverability.domain.view']),
   },
   {
     path: 'deliverability/suppression',

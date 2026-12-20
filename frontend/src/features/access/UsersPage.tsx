@@ -1,6 +1,10 @@
 import {
+  CheckCircleOutlined,
   ClearOutlined,
   LockOutlined,
+  MailOutlined,
+  StopOutlined,
+  TeamOutlined,
   ReloadOutlined,
   SearchOutlined,
   UserAddOutlined,
@@ -10,6 +14,9 @@ import {
   Card,
   Flex,
   Input,
+  Col,
+  Row,
+  Segmented,
   Select,
   Space,
   Table,
@@ -21,13 +28,15 @@ import {
   type TablePaginationConfig,
 } from 'antd';
 import type { SorterResult } from 'antd/es/table/interface';
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { ApiResult } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { formatDate, formatDateTime, humanize } from '@/shared/ui/format';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { PersonCell } from '@/shared/ui/PersonCell';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { PAGE_SIZES, readUserQuery } from './accessForms';
@@ -40,6 +49,81 @@ import {
   type UserSummary,
 } from './api';
 import { InviteUserDialog } from './InviteUserDialog';
+
+type Counts = Record<'all' | UserStatus, number>;
+
+function Stat({
+  label,
+  hint,
+  value,
+  icon,
+  tone,
+}: {
+  label: string;
+  hint: string;
+  value: number | undefined;
+  icon: ReactNode;
+  tone: string;
+}) {
+  const { token } = theme.useToken();
+  const t = token as unknown as Record<string, string>;
+  return (
+    <Card styles={{ body: { padding: '16px 18px' } }} style={{ height: '100%' }}>
+      <Flex justify="space-between" align="flex-start" gap={12}>
+        <div>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {label}
+          </Typography.Text>
+          <div className="tabular" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.25 }}>
+            {value === undefined ? '–' : value.toLocaleString()}
+          </div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {hint}
+          </Typography.Text>
+        </div>
+        <span
+          aria-hidden
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 42,
+            height: 42,
+            borderRadius: 10,
+            background: t[`${tone}-1`],
+            color: t[`${tone}-6`],
+            border: `1px solid ${t[`${tone}-3`]}`,
+            fontSize: 18,
+          }}
+        >
+          {icon}
+        </span>
+      </Flex>
+    </Card>
+  );
+}
+
+/** A role as a pill; the top roles stand out in blue. */
+function RolePill({ name, code }: { name: string; code?: string }) {
+  const { token } = theme.useToken();
+  const strong = code === 'SUPER_ADMIN' || code === 'ADMIN';
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        padding: '2px 10px',
+        borderRadius: 999,
+        fontSize: 12,
+        fontWeight: 500,
+        whiteSpace: 'nowrap',
+        background: strong ? token.colorPrimaryBg : token.colorFillQuaternary,
+        color: strong ? token.colorPrimaryText : token.colorText,
+        border: `1px solid ${strong ? token.colorPrimaryBorder : token.colorBorderSecondary}`,
+      }}
+    >
+      {name}
+    </span>
+  );
+}
 
 export function UsersPage() {
   const { hasPermission } = useAuth();
@@ -74,6 +158,23 @@ export function UsersPage() {
   // Roles fill the role filter and the invite dialog; the list still works without them.
   const canSeeRoles = canInvite || hasPermission(ACCESS_PERMS.roleView);
   const roles = useApiQuery(canSeeRoles ? 'roles' : null, (signal) => accessApi.listRoles(signal));
+  // The figures above the list: how many users in all and per status (one row each, totals only).
+  const counts = useApiQuery<Counts>('users:counts', async (signal) => {
+    const count = (status?: UserStatus) =>
+      accessApi
+        .listUsers({ page: 0, size: 1, status, sort: 'name', direction: 'asc' }, signal)
+        .then((r) => r.meta?.totalElements ?? r.data.length);
+    const [all, active, invited, disabled] = await Promise.all([
+      count(),
+      count('ACTIVE'),
+      count('INVITED'),
+      count('DISABLED'),
+    ]);
+    return {
+      data: { all, ACTIVE: active, INVITED: invited, DISABLED: disabled },
+    } as ApiResult<Counts>;
+  });
+  const roleCodes = new Map((roles.data ?? []).map((r) => [r.id, r.code]));
 
   const order = (column: UserSort) =>
     query.sort === column ? (query.direction === 'asc' ? 'ascend' : 'descend') : null;
@@ -87,14 +188,19 @@ export function UsersPage() {
       sortOrder: order('name'),
       ellipsis: true,
       render: (_: unknown, u) => (
-        <Flex vertical style={{ minWidth: 0 }}>
-          <Link to={`/team/users/${u.id}`} style={{ fontWeight: 600 }}>
-            {u.name}
-          </Link>
-          <Typography.Text type="secondary" ellipsis style={{ fontSize: 13 }}>
-            {u.email}
-          </Typography.Text>
-        </Flex>
+        <PersonCell
+          name={u.name}
+          to={`/team/users/${u.id}`}
+          detail={
+            <Typography.Text
+              type="secondary"
+              style={{ fontSize: 13 }}
+              copyable={{ text: u.email, tooltips: ['Copy email', 'Copied'] }}
+            >
+              {u.email}
+            </Typography.Text>
+          }
+        />
       ),
     },
     {
@@ -104,9 +210,7 @@ export function UsersPage() {
       render: (_: unknown, u) => (
         <Flex gap={4} wrap>
           {u.roles.map((r) => (
-            <Tag key={r.id} style={{ marginInlineEnd: 0 }}>
-              {r.name}
-            </Tag>
+            <RolePill key={r.id} name={r.name} code={roleCodes.get(r.id)} />
           ))}
         </Flex>
       ),
@@ -208,6 +312,45 @@ export function UsersPage() {
         }
       />
 
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={12} xl={6}>
+          <Stat
+            label="All users"
+            hint="People with a MailPilot account"
+            value={counts.data?.all}
+            icon={<TeamOutlined />}
+            tone="blue"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <Stat
+            label="Active"
+            hint="Can sign in"
+            value={counts.data?.ACTIVE}
+            icon={<CheckCircleOutlined />}
+            tone="green"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <Stat
+            label="Invited"
+            hint="Awaiting acceptance"
+            value={counts.data?.INVITED}
+            icon={<MailOutlined />}
+            tone="geekblue"
+          />
+        </Col>
+        <Col xs={12} xl={6}>
+          <Stat
+            label="Disabled"
+            hint="Cannot sign in"
+            value={counts.data?.DISABLED}
+            icon={<StopOutlined />}
+            tone="orange"
+          />
+        </Col>
+      </Row>
+
       <Card styles={{ body: { padding: 0 } }}>
         <Flex
           gap={12}
@@ -226,18 +369,14 @@ export function UsersPage() {
             onChange={(e) => setSearch(e.target.value)}
             style={{ width: 280, maxWidth: '100%' }}
           />
-          <Select
-            allowClear
+          <Segmented
             aria-label="Status"
-            placeholder="All statuses"
-            value={query.status}
-            onChange={(v?: UserStatus) => update({ status: v })}
-            options={USER_STATUSES.map((s) => ({
-              value: s,
-              label: humanize(s),
-              title: humanize(s),
-            }))}
-            style={{ width: 160 }}
+            value={query.status ?? 'ALL'}
+            onChange={(v) => update({ status: v === 'ALL' ? undefined : String(v) })}
+            options={[
+              { value: 'ALL', label: 'All' },
+              ...USER_STATUSES.map((st) => ({ value: st, label: humanize(st) })),
+            ]}
           />
           <Select
             allowClear

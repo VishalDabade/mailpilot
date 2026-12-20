@@ -15,12 +15,21 @@ import org.springframework.data.repository.query.Param;
 
 public interface ContactRepository extends JpaRepository<Contact, UUID>, JpaSpecificationExecutor<Contact> {
 
+    /**
+     * Live contacts with this address. An address is unique per owner (created_by), so several people may each
+     * have a contact with it.
+     */
     @Query("select c from Contact c where lower(c.email) = lower(:email)")
-    Optional<Contact> findByEmail(@Param("email") String email);
+    List<Contact> findAllByEmail(@Param("email") String email);
 
-    /** Live contacts with any of these addresses (given in lower case), e.g. one import batch. */
-    @Query("select c from Contact c where lower(c.email) in :emails")
-    List<Contact> findAllByEmails(@Param("emails") Collection<String> lowerCaseEmails);
+    /**
+     * Live contacts with any of these addresses (given in lower case), e.g. one import batch; with an owner,
+     * only that person's.
+     */
+    @Query("select c from Contact c where lower(c.email) in :emails"
+            + " and (cast(:owner as uuid) is null or c.createdBy = :owner)")
+    List<Contact> findAllByEmails(
+            @Param("emails") Collection<String> lowerCaseEmails, @Param("owner") java.util.UUID owner);
 
     /** A deleted contact (normal queries hide them). */
     @Query(value = "select * from contact where id = :id and deleted_at is not null", nativeQuery = true)

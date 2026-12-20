@@ -8,10 +8,13 @@ export function BrandMark({
   size = 'default',
   collapsed = false,
   inverted = false,
+  brand = false,
 }: {
   size?: 'default' | 'large';
   collapsed?: boolean;
   inverted?: boolean;
+  /** On the dark sidebar: a bright mark and white name. */
+  brand?: boolean;
 }) {
   const { token } = theme.useToken();
   const box = size === 'large' ? 40 : 32;
@@ -26,8 +29,13 @@ export function BrandMark({
           placeItems: 'center',
           width: box,
           height: box,
-          borderRadius: 6,
-          background: inverted ? 'rgba(255,255,255,0.16)' : token.colorPrimary,
+          borderRadius: brand ? 8 : 6,
+          background: brand
+            ? 'linear-gradient(135deg, #4f7cff 0%, #3b5bdb 55%, #6d4ce6 100%)'
+            : inverted
+              ? 'rgba(255,255,255,0.16)'
+              : token.colorPrimary,
+          boxShadow: brand ? '0 4px 12px rgba(79, 124, 255, 0.35)' : undefined,
           color: '#fff',
           fontSize: size === 'large' ? 18 : 15,
           letterSpacing: '0.02em',
@@ -40,7 +48,7 @@ export function BrandMark({
           style={{
             fontSize: size === 'large' ? 22 : 18,
             letterSpacing: '0.02em',
-            color: inverted ? '#fff' : token.colorText,
+            color: inverted || brand ? '#fff' : token.colorText,
           }}
         >
           MailPilot

@@ -48,7 +48,9 @@ public class CampaignReports {
             Double clickRate,
             Double clickToOpenRate,
             Double unsubscribeRate,
-            Double complaintRate) {
+            Double complaintRate,
+            long replied,
+            Double replyRate) {
 
         @SuppressWarnings("checkstyle:ParameterNumber")
         static Metrics of(
@@ -61,7 +63,8 @@ public class CampaignReports {
                 long uniqueOpens,
                 long opens,
                 long uniqueClicks,
-                long clicks) {
+                long clicks,
+                long replied) {
             return new Metrics(
                     recipients,
                     sent,
@@ -79,7 +82,9 @@ public class CampaignReports {
                     rate(uniqueClicks, delivered),
                     rate(uniqueClicks, uniqueOpens),
                     rate(unsubscribed, delivered),
-                    rate(complained, delivered));
+                    rate(complained, delivered),
+                    replied,
+                    rate(replied, delivered));
         }
     }
 
@@ -150,7 +155,10 @@ public class CampaignReports {
                         + " count(m.id) filter (where m.status = 'COMPLAINED') as complained,"
                         + " (select count(*) from campaign_unsubscribe u where u.campaign_id = j.campaign_id) as unsub,"
                         + " count(m.opened_at) as uopens, coalesce(sum(m.opens), 0) as opens,"
-                        + " count(m.clicked_at) as uclicks, coalesce(sum(m.clicks), 0) as clicks"
+                        + " count(m.clicked_at) as uclicks, coalesce(sum(m.clicks), 0) as clicks,"
+                        // people who wrote back; out-of-office and other automatic answers left out
+                        + " (select count(distinct r.contact_id) from reply r where r.job_id = j.id"
+                        + " and not r.auto_reply) as replied"
                         + " from send_job j left join send_message m on m.job_id = j.id"
                         + " where " + IN_PERIOD + " and " + CHOSEN
                         + " group by j.id order by at desc",
@@ -172,7 +180,8 @@ public class CampaignReports {
                                 rs.getLong("uopens"),
                                 rs.getLong("opens"),
                                 rs.getLong("uclicks"),
-                                rs.getLong("clicks"))));
+                                rs.getLong("clicks"),
+                                rs.getLong("replied"))));
         List<Option> options = jdbc.query(
                 "select j.campaign_id, j.campaign_name from send_job j where " + IN_PERIOD
                         + " and (cast(:owner as uuid) is null or j.owner_id = cast(:owner as uuid))"
@@ -203,7 +212,9 @@ public class CampaignReports {
                 "Bounces",
                 "Bounce rate %",
                 "Unsubscribes",
-                "Spam complaints");
+                "Spam complaints",
+                "Replied",
+                "Reply rate %");
         for (CampaignRow c : r.campaigns()) {
             row(
                     out,
@@ -235,7 +246,9 @@ public class CampaignReports {
                 m.bounced(),
                 pct(m.bounceRate()),
                 m.unsubscribed(),
-                m.complained());
+                m.complained(),
+                m.replied(),
+                pct(m.replyRate()));
     }
 
     private static String pct(Double rate) {
@@ -243,7 +256,7 @@ public class CampaignReports {
     }
 
     private static Metrics totals(List<CampaignRow> rows) {
-        long[] t = new long[10];
+        long[] t = new long[11];
         for (CampaignRow r : rows) {
             Metrics m = r.metrics();
             long[] v = {
@@ -256,13 +269,14 @@ public class CampaignReports {
                 m.uniqueOpens(),
                 m.opens(),
                 m.uniqueClicks(),
-                m.clicks()
+                m.clicks(),
+                m.replied()
             };
             for (int i = 0; i < t.length; i++) {
                 t[i] += v[i];
             }
         }
-        return Metrics.of(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9]);
+        return Metrics.of(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10]);
     }
 
     private List<Day> days(ReportPeriod p, MapSqlParameterSource args) {

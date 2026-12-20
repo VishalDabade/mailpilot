@@ -93,7 +93,7 @@ class SmtpMailGateway implements MailGateway {
     private static Result sendOne(Transport t, Session session, Outgoing email, SmtpSettings s) {
         try {
             MimeMessage m = message(session, email);
-            t.sendMessage(m, m.getAllRecipients());
+            t.sendMessage(m, envelope(m, email));
             String reply = t instanceof SMTPTransport st ? st.getLastServerResponse() : "250 OK";
             return new Result(Outcome.SENT, reply == null ? "250 OK" : reply.trim());
         } catch (MessagingException e) {
@@ -134,7 +134,7 @@ class SmtpMailGateway implements MailGateway {
         try (Transport t = session.getTransport()) {
             MimeMessage m = message(session, email);
             connect(t, s);
-            t.sendMessage(m, m.getAllRecipients());
+            t.sendMessage(m, envelope(m, email));
         } catch (MessagingException e) {
             throw failure(e, s);
         }
@@ -192,6 +192,21 @@ class SmtpMailGateway implements MailGateway {
         }
     }
 
+    private static InternetAddress[] addresses(List<String> list) throws MessagingException {
+        InternetAddress[] out = new InternetAddress[list.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = new InternetAddress(list.get(i), true);
+        }
+        return out;
+    }
+
+    /** Everyone it goes to: To and Cc from the headers, Bcc only here (never written into the email). */
+    private static jakarta.mail.Address[] envelope(MimeMessage m, Outgoing e) throws MessagingException {
+        List<jakarta.mail.Address> all = new ArrayList<>(List.of(m.getAllRecipients()));
+        all.addAll(List.of(addresses(e.bcc())));
+        return all.toArray(jakarta.mail.Address[]::new);
+    }
+
     private static MimeMessage message(Session session, Outgoing e) throws MessagingException {
         MimeMessage m = new KeptIdMessage(session, e.headers().get("Message-ID"));
         try {
@@ -207,6 +222,9 @@ class SmtpMailGateway implements MailGateway {
             to[i] = new InternetAddress(e.to().get(i), true);
         }
         m.setRecipients(Message.RecipientType.TO, to);
+        if (!e.cc().isEmpty()) {
+            m.setRecipients(Message.RecipientType.CC, addresses(e.cc()));
+        }
         m.setSubject(e.subject(), StandardCharsets.UTF_8.name());
         m.setSentDate(new Date());
         MimeBodyPart text = new MimeBodyPart();

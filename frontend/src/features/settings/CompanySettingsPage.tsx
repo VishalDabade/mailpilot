@@ -1,6 +1,16 @@
-import { DeleteOutlined, PictureOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  BankOutlined,
+  DeleteOutlined,
+  EnvironmentOutlined,
+  GlobalOutlined,
+  LinkOutlined,
+  PictureOutlined,
+  SaveOutlined,
+  UploadOutlined,
+} from '@ant-design/icons';
 import {
   Alert,
+  Anchor,
   Button,
   Card,
   Col,
@@ -13,6 +23,7 @@ import {
   Skeleton,
   Typography,
   Upload,
+  theme,
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/shared/api/client';
@@ -21,6 +32,8 @@ import { useAuth } from '@/shared/auth/useAuth';
 import { useUnsavedChangesWarning } from '@/shared/hooks/useUnsavedChangesWarning';
 import { formatDateTime, formatDateTimeWith } from '@/shared/ui/format';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { InitialsAvatar } from '@/shared/ui/PersonCell';
+import { SectionTitle } from '@/shared/ui/SectionTitle';
 import { ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import {
@@ -146,6 +159,7 @@ function CompanyEditor({
   useUnsavedChangesWarning(dirty && !busy);
 
   const display = Form.useWatch('display', form) ?? initial.display;
+  const watched = (Form.useWatch([], form) as Values | undefined) ?? initial;
   const example = useMemo(
     () => formatDateTimeWith('2026-12-31T13:30:00Z', displayPreferences(display)),
     [display],
@@ -264,7 +278,17 @@ function CompanyEditor({
             onValuesChange={onChange}
             onFinish={() => void save()}
           >
-            <Card title="Company" style={{ marginBottom: 16 }}>
+            <Card
+              id="settings-company"
+              title={
+                <SectionTitle
+                  icon={<BankOutlined />}
+                  title="Company"
+                  hint="Your company's name, industry and website"
+                />
+              }
+              style={{ marginBottom: 16 }}
+            >
               <Row gutter={16}>
                 <Col xs={24} md={12}>
                   <Form.Item
@@ -301,7 +325,18 @@ function CompanyEditor({
               </Row>
             </Card>
 
-            <Card title="Address" style={{ marginBottom: 16 }}>
+            <Card
+              id="settings-address"
+              title={
+                <SectionTitle
+                  icon={<EnvironmentOutlined />}
+                  title="Address"
+                  hint="Where your company is"
+                  tone="green"
+                />
+              }
+              style={{ marginBottom: 16 }}
+            >
               <Row gutter={16}>
                 <Col xs={24} md={12}>
                   <Form.Item label="Address line 1" name={['address', 'line1']}>
@@ -342,7 +377,17 @@ function CompanyEditor({
               </Row>
             </Card>
 
-            <Card title="Dates, times and numbers">
+            <Card
+              id="settings-formats"
+              title={
+                <SectionTitle
+                  icon={<GlobalOutlined />}
+                  title="Dates, times and numbers"
+                  hint="The formats everyone starts with"
+                  tone="purple"
+                />
+              }
+            >
               <Typography.Paragraph type="secondary">
                 Everyone starts with these; each person can choose their own in My profile. Screens
                 stay in English: the language sets number and date conventions.
@@ -381,7 +426,23 @@ function CompanyEditor({
           <CompanyEmailCard editable={editable} />
         </Col>
         <Col xs={24} xl={8}>
-          <LogoCard company={company} editable={editable} onChange={setCompany} />
+          <Flex vertical gap={16} style={{ position: 'sticky', top: 84 }}>
+            <ProfilePreview company={company} values={watched} industries={options.industries} />
+            <LogoCard company={company} editable={editable} onChange={setCompany} />
+            <Card size="small" title="On this page">
+              <Anchor
+                affix={false}
+                offsetTop={84}
+                items={[
+                  { key: 'company', href: '#settings-company', title: 'Company' },
+                  { key: 'address', href: '#settings-address', title: 'Address' },
+                  { key: 'formats', href: '#settings-formats', title: 'Dates, times and numbers' },
+                  { key: 'email', href: '#settings-email', title: 'Email configuration' },
+                  { key: 'logo', href: '#settings-logo', title: 'Logo' },
+                ]}
+              />
+            </Card>
+          </Flex>
         </Col>
       </Row>
     </>
@@ -464,7 +525,17 @@ function LogoCard({
   };
 
   return (
-    <Card title="Logo">
+    <Card
+      id="settings-logo"
+      title={
+        <SectionTitle
+          icon={<PictureOutlined />}
+          title="Logo"
+          hint="Shown on your emails and pages"
+          tone="magenta"
+        />
+      }
+    >
       <Flex vertical gap={16}>
         <Flex
           align="center"
@@ -522,6 +593,63 @@ function LogoCard({
           </Flex>
         )}
       </Flex>
+    </Card>
+  );
+}
+
+/** How the company reads to others, as typed (before saving). */
+function ProfilePreview({
+  company,
+  values,
+  industries,
+}: {
+  company: Company;
+  values: Values;
+  industries: { value: string; label: string }[];
+}) {
+  const { token } = theme.useToken();
+  const name = values.name?.trim() || company.name || 'Your company';
+  const industry = industries.find((i) => i.value === values.industry)?.label;
+  const place = [values.address?.city, values.address?.country].filter(Boolean).join(', ');
+  const site = values.website?.trim();
+  return (
+    <Card
+      styles={{ body: { padding: 0 } }}
+      style={{ overflow: 'hidden' }}
+      aria-label="Company profile preview"
+    >
+      <div
+        style={{
+          height: 64,
+          background: 'linear-gradient(120deg, #2f5bd3 0%, #5b6cf0 55%, #8b5cf6 100%)',
+        }}
+      />
+      <div style={{ padding: '0 20px 18px', marginTop: -26 }}>
+        <div
+          style={{
+            display: 'inline-block',
+            padding: 3,
+            borderRadius: '50%',
+            background: token.colorBgContainer,
+          }}
+        >
+          <InitialsAvatar name={name} size={52} />
+        </div>
+        <Typography.Title level={5} style={{ margin: '6px 0 2px' }} ellipsis>
+          {name}
+        </Typography.Title>
+        <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+          {[industry, place].filter(Boolean).join(' · ') || 'Add your industry and city'}
+        </Typography.Text>
+        {site && (
+          <Flex align="center" gap={6} style={{ marginTop: 8, color: token.colorPrimary }}>
+            <LinkOutlined />
+            <Typography.Text ellipsis style={{ color: token.colorPrimary }}>
+              {site.replace(/^https?:\/\//, '')}
+            </Typography.Text>
+          </Flex>
+        )}
+      </div>
     </Card>
   );
 }

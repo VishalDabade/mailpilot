@@ -29,6 +29,9 @@ export interface Metrics {
   clickToOpenRate: number | null;
   unsubscribeRate: number | null;
   complaintRate: number | null;
+  /** People who wrote back (automatic answers left out), and their share of delivered emails. */
+  replied: number;
+  replyRate: number | null;
 }
 
 export interface CampaignRow {

@@ -262,7 +262,7 @@ export function FromForm({ c, save, close }: { c: Campaign; save: Save; close: (
           description={
             <>
               Add a sender on a verified domain under{' '}
-              <Link to="/deliverability/senders">Deliverability, Senders</Link>.
+              <Link to="/deliverability/accounts?tab=senders">Sending accounts, Senders</Link>.
             </>
           }
         />

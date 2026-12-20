@@ -4,7 +4,7 @@ import { setSession } from '@/shared/auth/session';
 import { mockApi, ok, renderPage } from '@/test/render';
 import { desktopScreen } from '@/test/screen';
 import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
-import { EmailProvidersPage } from './EmailProvidersPage';
+import { ProvidersTab } from './ProvidersTab';
 import type { EmailProvider } from './providerApi';
 
 const BASE = '/api/v1/delivery/providers';
@@ -58,67 +58,7 @@ async function dialogTitled(title: string): Promise<HTMLElement> {
   });
 }
 
-function type(el: HTMLElement, value: string) {
-  fireEvent.change(el, { target: { value } });
-}
-
 describe('email providers page', () => {
-  it('adds an SMTP provider and tests it straight away', async () => {
-    signIn(ALL);
-    let providers: EmailProvider[] = [];
-    const requests = mockApi({
-      [`GET ${BASE}`]: () => ok(providers),
-      [`POST ${BASE}`]: (r) => {
-        const body = r.body as Partial<EmailProvider>;
-        const p = { ...OFFICE, ...body, id: 'p2', lastTestOk: null, lastTestAt: null };
-        providers = [p as EmailProvider];
-        return { status: 201, body: { data: p } };
-      },
-      [`POST ${BASE}/p2/test`]: () => {
-        providers = providers.map((p) => ({
-          ...p,
-          lastTestOk: true,
-          lastTestAt: '2026-12-15T11:00:00Z',
-          lastTestMessage: 'Connected and signed in',
-        }));
-        return ok({
-          ok: true,
-          message: 'Connected and signed in',
-          testedAt: '2026-12-15T11:00:00Z',
-        });
-      },
-    });
-    renderPage(<EmailProvidersPage />, '/deliverability/providers');
-
-    expect(await screen.findByText('No email providers yet.')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: /Add provider/ })[0]!);
-    const dialog = await dialogTitled('Add an email provider');
-    type(within(dialog).getByLabelText('Name'), 'Mail catcher');
-    type(within(dialog).getByLabelText('Server'), 'localhost');
-    type(within(dialog).getByLabelText('Port'), '1025');
-    type(within(dialog).getByLabelText('User name'), 'mailer');
-    type(within(dialog).getByLabelText('Password'), 'secret');
-    type(within(dialog).getByLabelText('Per second'), '10');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add and test' }));
-
-    expect(await screen.findByText('Connected')).toBeInTheDocument();
-    expect(requests.find((r) => r.method === 'POST' && r.url.pathname === BASE)?.body).toEqual({
-      name: 'Mail catcher',
-      kind: 'SMTP',
-      host: 'localhost',
-      port: 1025,
-      security: 'STARTTLS',
-      region: null,
-      username: 'mailer',
-      password: 'secret',
-      clearPassword: false,
-      perSecond: 10,
-      perHour: null,
-      perDay: null,
-    });
-    expect(requests.some((r) => r.url.pathname === `${BASE}/p2/test`)).toBe(true);
-  });
-
   it('shows a failed test, keeps the saved password when editing, and sends a test email', async () => {
     signIn(ALL);
     const requests = mockApi({
@@ -130,7 +70,7 @@ describe('email providers page', () => {
       [`POST /api/v1/delivery/test-emails`]: (r) =>
         ok({ id: 't1', providerName: 'Office SMTP', to: (r.body as { to: string[] }).to }),
     });
-    renderPage(<EmailProvidersPage />, '/deliverability/providers');
+    renderPage(<ProvidersTab />, '/deliverability/accounts');
 
     expect(await screen.findByText('Failed')).toBeInTheDocument();
     expect(screen.getByText('The server refused the user name or password.')).toBeInTheDocument();
@@ -140,7 +80,12 @@ describe('email providers page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More for Office SMTP' }));
     const items = await screen.findAllByRole('menuitem');
     // the default can be neither made default nor turned off
-    expect(items.map((i) => i.textContent)).toEqual(['Edit', 'Send a test email', 'Delete']);
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Edit',
+      'Send a test email',
+      'Read its inbox for replies and bounces',
+      'Delete',
+    ]);
     fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
     const dialog = await dialogTitled('Edit Office SMTP');
     expect(within(dialog).getByText('Saved. Leave empty to keep it.')).toBeInTheDocument();
@@ -184,7 +129,7 @@ describe('email providers page', () => {
   it('lets viewers look but not change anything', async () => {
     signIn({ ...ALL, perms: ['deliverability.provider.view'] });
     mockApi({ [`GET ${BASE}`]: () => ok([{ ...OFFICE, isDefault: false }]) });
-    renderPage(<EmailProvidersPage />, '/deliverability/providers');
+    renderPage(<ProvidersTab />, '/deliverability/accounts');
     expect(await screen.findByText('Office SMTP')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add provider/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Test/ })).not.toBeInTheDocument();

@@ -89,6 +89,7 @@ public abstract class PlatformIntegrationTest {
             storage = Files.createTempDirectory("platform-test-storage");
         }
         registry.add("mailpilot.storage.root", () -> storage.toString());
+        registry.add("mailpilot.storage.type", () -> "local");
     }
 
     protected static Path storageRoot() {

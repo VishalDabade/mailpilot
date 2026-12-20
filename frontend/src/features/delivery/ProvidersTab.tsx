@@ -1,12 +1,18 @@
 import {
   ApiOutlined,
   CheckCircleFilled,
+  CloudOutlined,
+  CloudServerOutlined,
+  DashboardOutlined,
+  LockOutlined,
+  StarFilled,
+  UnlockOutlined,
   CloseCircleFilled,
   DeleteOutlined,
   EditOutlined,
+  InboxOutlined,
   MinusCircleOutlined,
   MoreOutlined,
-  PlusOutlined,
   PoweroffOutlined,
   ReloadOutlined,
   SendOutlined,
@@ -29,10 +35,13 @@ import { useState } from 'react';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
+import { IconTile } from '@/shared/ui/IconTile';
 import { formatDateTime } from '@/shared/ui/format';
-import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
+import { AddAccountButton } from './AddAccountButton';
+import { BounceMailboxDialog } from './BounceMailboxDialog';
+import { bounceApi } from './bounceApi';
 import { ProviderDialog } from './ProviderDialog';
 import {
   KIND_LABELS,
@@ -46,35 +55,34 @@ import {
 } from './providerApi';
 import { SendTestDialog } from './SendTestDialog';
 
-function limits(p: EmailProvider): string {
-  const parts = [
+function limits(p: EmailProvider): string[] {
+  return [
     p.perSecond && `${p.perSecond.toLocaleString()} a second`,
     p.perHour && `${p.perHour.toLocaleString()} an hour`,
     p.perDay && `${p.perDay.toLocaleString()} a day`,
-  ].filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'No limits';
+  ].filter((x): x is string => Boolean(x));
 }
 
-/** The last connection test, in a word and an icon (never color alone). */
+/** The last connection test, as a pill with a word and an icon (never color alone). */
 function TestStatus({ p }: { p: EmailProvider }) {
-  const { token } = theme.useToken();
   if (p.lastTestOk === null || !p.lastTestAt) {
     return (
-      <Flex gap={6} align="center">
-        <MinusCircleOutlined style={{ color: token.colorTextTertiary }} />
-        <Typography.Text type="secondary">Not tested</Typography.Text>
-      </Flex>
+      <Tag variant="filled" icon={<MinusCircleOutlined />} style={{ marginInlineEnd: 0 }}>
+        Not tested
+      </Tag>
     );
   }
   return (
-    <Flex vertical gap={2} style={{ maxWidth: 320 }}>
-      <Flex gap={6} align="center">
-        {p.lastTestOk ? (
-          <CheckCircleFilled style={{ color: token.colorSuccess }} />
-        ) : (
-          <CloseCircleFilled style={{ color: token.colorError }} />
-        )}
-        <Typography.Text strong>{p.lastTestOk ? 'Connected' : 'Failed'}</Typography.Text>
+    <Flex vertical gap={4} style={{ maxWidth: 320 }}>
+      <Flex gap={8} align="center" wrap>
+        <Tag
+          variant="filled"
+          color={p.lastTestOk ? 'success' : 'error'}
+          icon={p.lastTestOk ? <CheckCircleFilled /> : <CloseCircleFilled />}
+          style={{ marginInlineEnd: 0 }}
+        >
+          {p.lastTestOk ? 'Connected' : 'Failed'}
+        </Tag>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {formatDateTime(p.lastTestAt)}
         </Typography.Text>
@@ -89,17 +97,20 @@ function TestStatus({ p }: { p: EmailProvider }) {
 }
 
 /**
- * Email providers (D-02): the SMTP servers (or Amazon SES) emails go out through. Add, edit, test the
- * connection, send a test email, choose the default, turn on or off, delete.
+ * Sending accounts, Accounts tab (D-02): the SMTP servers (or Amazon SES) emails go out through. Added with
+ * Add sending account (provider, sender and inbox together); here edit, test the connection, send a test
+ * email, read its inbox for replies and bounces, choose the default, turn on or off, delete.
  */
-export function EmailProvidersPage() {
+export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
   const { hasPermission } = useAuth();
+  const { token } = theme.useToken();
   const toast = useToast();
   const [modal, modalHolder] = Modal.useModal();
   const { data, error, isLoading, isRefreshing, reload } = useApiQuery('email-providers', (s) =>
     providersApi.list(s),
   );
-  const [editing, setEditing] = useState<EmailProvider | 'new' | null>(null);
+  const [editing, setEditing] = useState<EmailProvider | null>(null);
+  const [inboxFor, setInboxFor] = useState<EmailProvider | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
   const [sendingFrom, setSendingFrom] = useState<EmailProvider | null>(null);
   const canCreate = hasPermission(PROVIDER_PERMS.create);
@@ -134,10 +145,8 @@ export function EmailProvidersPage() {
   };
 
   const save = async (input: ProviderInput) => {
-    const r =
-      editing === 'new' || editing === null
-        ? await providersApi.create(input)
-        : await providersApi.update(editing.id, editing.version, input);
+    if (!editing) return;
+    const r = await providersApi.update(editing.id, editing.version, input);
     setEditing(null);
     toast.success(`${r.data.name} saved. Testing the connection…`);
     await runTest(r.data);
@@ -164,6 +173,16 @@ export function EmailProvidersPage() {
             icon: <SendOutlined />,
             label: 'Send a test email',
             onClick: () => setSendingFrom(p),
+          },
+        ]
+      : []),
+    ...(canCreate
+      ? [
+          {
+            key: 'inbox',
+            icon: <InboxOutlined />,
+            label: 'Read its inbox for replies and bounces',
+            onClick: () => setInboxFor(p),
           },
         ]
       : []),
@@ -209,19 +228,12 @@ export function EmailProvidersPage() {
   return (
     <>
       {modalHolder}
-      <PageHeader
-        title="Email providers"
-        subtitle="The SMTP servers or Amazon SES accounts your emails go out through. The default sends test emails, and later campaigns."
-        extra={
-          canCreate && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>
-              Add provider
-            </Button>
-          )
-        }
-      />
       <Card styles={{ body: { padding: 0 } }}>
-        <Flex justify="flex-end" style={{ padding: '12px 16px' }}>
+        <Flex justify="space-between" align="center" gap={12} style={{ padding: '12px 16px' }}>
+          <Typography.Text type="secondary">
+            The SMTP servers or Amazon SES accounts your emails go out through. The default sends
+            test emails, and campaigns whose domain has no provider of its own.
+          </Typography.Text>
           <Tooltip title="Refresh">
             <Button
               aria-label="Refresh"
@@ -249,17 +261,16 @@ export function EmailProvidersPage() {
                     type="secondary"
                     style={{ maxWidth: 420, margin: '0 auto 12px' }}
                   >
-                    Add the SMTP server your emails go out through, or an Amazon SES account.
+                    Add the address your emails come from: how it sends, and the inbox where replies
+                    and bounces arrive, in one form.
                   </Typography.Paragraph>
-                  {canCreate && (
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      onClick={() => setEditing('new')}
-                    >
-                      Add provider
-                    </Button>
-                  )}
+                  <AddAccountButton
+                    primary
+                    onSaved={() => {
+                      reload();
+                      onAdded?.();
+                    }}
+                  />
                 </EmptyState>
               ),
             }}
@@ -268,27 +279,57 @@ export function EmailProvidersPage() {
                 title: 'Name',
                 key: 'name',
                 render: (_: unknown, p) => (
-                  <Flex gap={6} align="center" wrap>
-                    <Typography.Text strong>{p.name}</Typography.Text>
-                    {p.isDefault && <Tag color="blue">Default</Tag>}
-                    {!p.enabled && <Tag icon={<PoweroffOutlined />}>Off</Tag>}
+                  <Flex gap={12} align="center">
+                    <IconTile
+                      icon={p.kind === 'AMAZON_SES' ? <CloudOutlined /> : <CloudServerOutlined />}
+                      tone={!p.enabled ? 'gray' : p.kind === 'AMAZON_SES' ? 'orange' : 'blue'}
+                    />
+                    <Flex vertical gap={2}>
+                      <Typography.Text strong>{p.name}</Typography.Text>
+                      {(p.isDefault || !p.enabled) && (
+                        <Flex gap={4}>
+                          {p.isDefault && (
+                            <Tag variant="filled" color="blue" icon={<StarFilled />}>
+                              Default
+                            </Tag>
+                          )}
+                          {!p.enabled && (
+                            <Tag variant="filled" icon={<PoweroffOutlined />}>
+                              Off
+                            </Tag>
+                          )}
+                        </Flex>
+                      )}
+                    </Flex>
                   </Flex>
                 ),
               },
               {
                 title: 'Kind',
                 key: 'kind',
-                render: (_: unknown, p) => <Tag>{KIND_LABELS[p.kind]}</Tag>,
+                render: (_: unknown, p) => (
+                  <Tag
+                    variant="filled"
+                    color={p.kind === 'AMAZON_SES' ? 'orange' : 'geekblue'}
+                    style={{ marginInlineEnd: 0 }}
+                  >
+                    {KIND_LABELS[p.kind]}
+                  </Tag>
+                ),
               },
               {
                 title: 'Server',
                 key: 'server',
                 render: (_: unknown, p) => (
-                  <Flex vertical>
-                    <span className="tabular">
+                  <Flex vertical gap={2}>
+                    <span
+                      className="tabular"
+                      style={{ fontFamily: token.fontFamilyCode, fontSize: 13 }}
+                    >
                       {p.host}:{p.port}
                     </span>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {p.security === 'NONE' ? <UnlockOutlined /> : <LockOutlined />}{' '}
                       {SECURITY_OPTIONS.find((o) => o.value === p.security)?.label}
                       {p.username ? ` · ${p.username}` : ' · no sign-in'}
                     </Typography.Text>
@@ -298,7 +339,27 @@ export function EmailProvidersPage() {
               {
                 title: 'Limits',
                 key: 'limits',
-                render: (_: unknown, p) => <span className="tabular">{limits(p)}</span>,
+                render: (_: unknown, p) => {
+                  const parts = limits(p);
+                  return parts.length ? (
+                    <Flex gap={4} wrap>
+                      {parts.map((l) => (
+                        <Tag
+                          key={l}
+                          variant="filled"
+                          color="purple"
+                          icon={<DashboardOutlined />}
+                          className="tabular"
+                          style={{ marginInlineEnd: 0 }}
+                        >
+                          {l}
+                        </Tag>
+                      ))}
+                    </Flex>
+                  ) : (
+                    <Typography.Text type="secondary">No limits</Typography.Text>
+                  );
+                },
               },
               {
                 title: 'Connection',
@@ -335,12 +396,27 @@ export function EmailProvidersPage() {
           />
         )}
       </Card>
-      {editing !== null && (
-        <ProviderDialog
-          provider={editing === 'new' ? null : editing}
-          onSave={save}
-          onClose={() => setEditing(null)}
+      {inboxFor && (
+        <BounceMailboxDialog
+          mailbox={null}
+          onSave={async (input) => {
+            const added = await bounceApi.addMailbox(input);
+            setInboxFor(null);
+            onAdded?.();
+            toast.success(`${added.data.name} added. Reading it now…`);
+            try {
+              const r = await bounceApi.read(added.data);
+              if (r.data.ok) toast.success(`${added.data.name}: ${r.data.message}.`);
+              else toast.error(`${added.data.name}: ${r.data.message}`);
+            } catch (err) {
+              toast.error(err instanceof ApiError ? err.message : 'The mailbox could not be read.');
+            }
+          }}
+          onClose={() => setInboxFor(null)}
         />
+      )}
+      {editing !== null && (
+        <ProviderDialog provider={editing} onSave={save} onClose={() => setEditing(null)} />
       )}
       {sendingFrom && (
         <SendTestDialog

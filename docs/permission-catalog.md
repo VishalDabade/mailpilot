@@ -91,7 +91,8 @@ suppression list, company settings) is shared by everyone:
 | `campaign.campaign.create` | Create campaigns | Start campaigns and duplicate them | yes | Super Admin, Admin, Manager, Campaign manager | D-03 |
 | `campaign.campaign.update` | Edit campaigns | Change draft campaigns: recipients, sender, subject, send time and email; archive and restore | yes | Super Admin, Admin, Manager, Campaign manager | D-03 |
 | `campaign.campaign.delete` | Delete campaigns | Delete draft campaigns for good | yes | Super Admin, Admin, Manager, Campaign manager | D-03 |
-| `campaign.reply.view` | View replies | Read replies to campaign emails, found in the senders' mailboxes, and mark them read | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | T-01 |
+| `campaign.reply.view` | View replies | Read replies to campaign emails, found in the senders' mailboxes, mark them read and choose the campaign they answer | yes | Super Admin, Admin, Manager, Campaign manager, Viewer | T-01 |
+| `campaign.reply.send` | Answer replies | Send an answer to a person who replied to a campaign email, from MailPilot | yes | Super Admin, Admin, Manager, Campaign manager | T-01 |
 | `deliverability.provider.view` | View email providers | See the SMTP servers and Amazon SES accounts emails are sent through (never their passwords) | no | Super Admin, Admin, Manager, Viewer | D-02 |
 | `deliverability.provider.create` | Add email providers | Add SMTP servers and Amazon SES accounts to send through | no | Super Admin, Admin, Manager | D-02 |
 | `deliverability.provider.update` | Edit email providers | Change providers and their passwords, test them, turn them on or off and choose the default | no | Super Admin, Admin, Manager | D-02 |

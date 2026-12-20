@@ -42,6 +42,10 @@ export function activityText(a: ActivityItem, fields: CustomField[]): string {
       return `Opened ${campaignOf(d)}${where(d)}`;
     case 'EMAIL_CLICKED':
       return `Clicked ${String(d.url ?? 'a link')} in ${campaignOf(d)}${where(d)}`;
+    case 'EMAIL_REPLIED':
+      return d.subject
+        ? `Replied to ${campaignOf(d)}: "${String(d.subject)}"`
+        : `Replied to ${campaignOf(d)}`;
     default:
       return humanize(a.type);
   }

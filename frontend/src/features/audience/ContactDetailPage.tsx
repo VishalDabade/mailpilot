@@ -1,11 +1,22 @@
 import {
+  AppstoreOutlined,
+  CalendarOutlined,
+  CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  FormOutlined,
+  HistoryOutlined,
+  IdcardOutlined,
   PlusOutlined,
+  SafetyCertificateOutlined,
   StopOutlined,
   SwapOutlined,
+  TagsOutlined,
+  ThunderboltOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons';
 import {
+  Alert,
   Button,
   Card,
   Col,
@@ -19,6 +30,7 @@ import {
   Table,
   Tabs,
   Tag,
+  theme,
   Tooltip,
   Typography,
 } from 'antd';
@@ -30,6 +42,9 @@ import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import { formatDate, formatDateTime, humanize } from '@/shared/ui/format';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { InitialsAvatar, OwnerPill } from '@/shared/ui/PersonCell';
+import { SectionTitle } from '@/shared/ui/SectionTitle';
+import { StatCard } from '@/shared/ui/StatCard';
 import { ErrorState } from '@/shared/ui/states';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { useToast } from '@/shared/ui/toast';
@@ -63,12 +78,18 @@ const SOURCES: Record<Contact['source'], string> = {
   API: 'API',
 };
 
+/** An empty value, muted. */
+function Blank() {
+  return <Typography.Text type="secondary">—</Typography.Text>;
+}
+
 /** One contact: attributes, custom values, tags, lists, groups, status with its history, and activity. */
 export function ContactDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { token } = theme.useToken();
   const loaded = useApiQuery(`contact:${id}`, (signal) => contactsApi.get(id, signal));
   const [contact, setContact] = useState<Contact | null>(null);
   const fields = useApiQuery('audience:fields', (signal) => fieldsApi.list(signal));
@@ -179,214 +200,180 @@ export function ContactDetailPage() {
   const settable = contact.status === 'SUBSCRIBED' || contact.status === 'UNSUBSCRIBED';
   const suppressed = ['BOUNCED', 'COMPLAINED', 'SUPPRESSED'].includes(contact.status);
 
+  const name = contactName(contact);
+  const hasName = Boolean(contact.firstName || contact.lastName);
+  const getsEmail = contact.status === 'SUBSCRIBED';
+  const location = [
+    contact.city,
+    contact.state,
+    contact.country ? countryName(contact.country) : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const detailStyles = {
+    label: { color: token.colorTextSecondary, width: 140 },
+    content: { fontWeight: 500 },
+  };
+
+  const actions = (
+    <Space wrap>
+      {canEdit &&
+        (settable ? (
+          <Button icon={<SwapOutlined />} onClick={() => setChangingStatus(true)}>
+            {contact.status === 'SUBSCRIBED' ? 'Unsubscribe' : 'Subscribe'}
+          </Button>
+        ) : (
+          <Tooltip title="MailPilot sets this status; it cannot be changed by hand.">
+            <Button icon={<SwapOutlined />} disabled>
+              Change status
+            </Button>
+          </Tooltip>
+        ))}
+      {canEdit && (
+        <Button icon={<EditOutlined />} onClick={() => setEditing(true)} disabled={!fields.data}>
+          Edit
+        </Button>
+      )}
+      {canSuppress && (
+        <Tooltip
+          title={
+            suppressed
+              ? 'This address already gets no email'
+              : 'Put this address on the suppression list'
+          }
+        >
+          <Button
+            icon={<StopOutlined />}
+            disabled={suppressed}
+            onClick={() => setSuppressing(true)}
+          >
+            Suppress
+          </Button>
+        </Tooltip>
+      )}
+      {canDelete && (
+        <Popconfirm
+          title="Delete this contact?"
+          description="It can be restored for 30 days, then it is removed for good."
+          okText="Delete"
+          okButtonProps={{ danger: true }}
+          onConfirm={() => void remove()}
+        >
+          <Button danger icon={<DeleteOutlined />} loading={deleting}>
+            Delete
+          </Button>
+        </Popconfirm>
+      )}
+    </Space>
+  );
+
+  const stats = [
+    <StatCard
+      key="email"
+      label="Email"
+      value={getsEmail ? 'Gets email' : 'Gets no email'}
+      hint={`${humanize(contact.status)} since ${formatDate(contact.statusChangedAt)}`}
+      icon={getsEmail ? <CheckCircleOutlined /> : <StopOutlined />}
+      tone={getsEmail ? 'green' : 'red'}
+    />,
+    seesLists && (
+      <StatCard
+        key="lists"
+        label="Lists"
+        value={contact.lists.length}
+        hint={contact.lists.length ? 'Lists this contact is on' : 'Not on any list yet'}
+        icon={<UnorderedListOutlined />}
+        tone="blue"
+      />
+    ),
+    seesGroups && (
+      <StatCard
+        key="groups"
+        label="Groups"
+        value={contact.groups.length}
+        hint={contact.groups.length ? 'Groups this contact is in' : 'Not in any group yet'}
+        icon={<AppstoreOutlined />}
+        tone="purple"
+      />
+    ),
+    <StatCard
+      key="added"
+      label="Added"
+      value={formatDate(contact.createdAt)}
+      hint={`Changed ${formatDate(contact.updatedAt)}`}
+      icon={<CalendarOutlined />}
+      tone="gold"
+    />,
+  ].filter(Boolean);
+
   return (
     <>
       <PageHeader
-        title={contactName(contact)}
-        subtitle={contact.firstName || contact.lastName ? contact.email : undefined}
-        breadcrumb={[{ label: 'Contacts', to: '/contacts' }, { label: contactName(contact) }]}
-        extra={
-          <Space wrap>
-            {canEdit &&
-              (settable ? (
-                <Button icon={<SwapOutlined />} onClick={() => setChangingStatus(true)}>
-                  {contact.status === 'SUBSCRIBED' ? 'Unsubscribe' : 'Subscribe'}
-                </Button>
-              ) : (
-                <Tooltip title="MailPilot sets this status; it cannot be changed by hand.">
-                  <Button icon={<SwapOutlined />} disabled>
-                    Change status
-                  </Button>
-                </Tooltip>
-              ))}
-            {canEdit && (
-              <Button
-                icon={<EditOutlined />}
-                onClick={() => setEditing(true)}
-                disabled={!fields.data}
-              >
-                Edit
-              </Button>
-            )}
-            {canSuppress && (
-              <Tooltip
-                title={
-                  suppressed
-                    ? 'This address already gets no email'
-                    : 'Put this address on the suppression list'
-                }
-              >
-                <Button
-                  icon={<StopOutlined />}
-                  disabled={suppressed}
-                  onClick={() => setSuppressing(true)}
-                >
-                  Suppress
-                </Button>
-              </Tooltip>
-            )}
-            {canDelete && (
-              <Popconfirm
-                title="Delete this contact?"
-                description="It can be restored for 30 days, then it is removed for good."
-                okText="Delete"
-                okButtonProps={{ danger: true }}
-                onConfirm={() => void remove()}
-              >
-                <Button danger icon={<DeleteOutlined />} loading={deleting}>
-                  Delete
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
+        title={
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+            <InitialsAvatar name={name} size={52} />
+            {name}
+          </span>
         }
+        subtitle={
+          hasName ? (
+            <Typography.Text
+              type="secondary"
+              copyable={{ text: contact.email, tooltips: ['Copy email', 'Copied'] }}
+              style={{ marginInlineStart: 66 }}
+            >
+              {contact.email}
+            </Typography.Text>
+          ) : undefined
+        }
+        breadcrumb={[{ label: 'Contacts', to: '/contacts' }, { label: name }]}
+        tags={<StatusBadge status={contact.status} />}
+        extra={actions}
       />
+
+      {suppressed && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="MailPilot sends nothing to this address: it bounced, complained or was suppressed."
+        />
+      )}
+
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        {stats.map((card, i) => (
+          <Col key={i} xs={12} xl={24 / stats.length}>
+            {card}
+          </Col>
+        ))}
+      </Row>
 
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={10}>
-          <Card title="Details">
-            <Descriptions column={1} size="small">
-              <Descriptions.Item label="Status">
-                <Space>
-                  <StatusBadge status={contact.status} />
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    since {formatDate(contact.statusChangedAt)}
-                  </Typography.Text>
-                </Space>
+          <Card title={<SectionTitle icon={<IdcardOutlined />} title="Profile" tone="blue" />}>
+            <Descriptions column={1} size="small" styles={detailStyles}>
+              <Descriptions.Item label="Name">
+                {[contact.firstName, contact.lastName].filter(Boolean).join(' ') || <Blank />}
               </Descriptions.Item>
               <Descriptions.Item label="Email">{contact.email}</Descriptions.Item>
-              <Descriptions.Item label="Name">
-                {[contact.firstName, contact.lastName].filter(Boolean).join(' ') || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Phone">{contact.phone ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label="Company">{contact.company ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label="Job title">{contact.jobTitle ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label="Country">{countryName(contact.country)}</Descriptions.Item>
-              <Descriptions.Item label="State">{contact.state ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label="City">{contact.city ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label="Phone">{contact.phone ?? <Blank />}</Descriptions.Item>
               <Descriptions.Item label="Date of birth">
-                {contact.dateOfBirth ? formatDate(contact.dateOfBirth) : '—'}
+                {contact.dateOfBirth ? formatDate(contact.dateOfBirth) : <Blank />}
               </Descriptions.Item>
-              <Descriptions.Item label="Source">{SOURCES[contact.source]}</Descriptions.Item>
-              <Descriptions.Item label="Consent">
-                {contact.consentAt ? formatDateTime(contact.consentAt) : '—'}
+              <Descriptions.Item label="Company">{contact.company ?? <Blank />}</Descriptions.Item>
+              <Descriptions.Item label="Job title">
+                {contact.jobTitle ?? <Blank />}
               </Descriptions.Item>
-              <Descriptions.Item label="Owner">{contact.ownerName}</Descriptions.Item>
-              <Descriptions.Item label="Added">
-                {formatDateTime(contact.createdAt)}
-              </Descriptions.Item>
-              <Descriptions.Item label="Last updated">
-                {formatDateTime(contact.updatedAt)}
-              </Descriptions.Item>
+              <Descriptions.Item label="Location">{location || <Blank />}</Descriptions.Item>
             </Descriptions>
           </Card>
 
-          <Card title="Tags" style={{ marginTop: 16 }}>
-            <Flex vertical gap={8}>
-              <Select
-                mode="multiple"
-                aria-label="Tags"
-                placeholder="No tags"
-                disabled={!canEdit}
-                value={tagIds}
-                onChange={setTagIds}
-                optionFilterProp="label"
-                loading={tags.isLoading}
-                options={(tags.data ?? []).map((t) => ({
-                  value: t.id,
-                  label: t.name,
-                  title: t.name,
-                }))}
-              />
-              {canEdit && tagsChanged && (
-                <Flex gap={8} justify="flex-end">
-                  <Button onClick={() => setTagIds(contact.tags.map((t) => t.id))}>Undo</Button>
-                  <Button type="primary" loading={savingTags} onClick={() => void saveTags()}>
-                    Save tags
-                  </Button>
-                </Flex>
-              )}
-            </Flex>
-          </Card>
-
-          {seesLists && (
-            <Card
-              title="Lists"
-              style={{ marginTop: 16 }}
-              extra={
-                canChangeLists && (
-                  <Button size="small" icon={<PlusOutlined />} onClick={() => setChoosing('list')}>
-                    Add to list
-                  </Button>
-                )
-              }
-            >
-              {contact.lists.length ? (
-                <Flex gap={8} wrap aria-label="Lists of this contact">
-                  {contact.lists.map((l) => (
-                    <Tag
-                      key={l.id}
-                      closable={canChangeLists}
-                      closeIcon={<span aria-label={`Take off ${l.name}`}>×</span>}
-                      onClose={(e) => {
-                        e.preventDefault();
-                        void takeOffList(l);
-                      }}
-                      style={{ marginInlineEnd: 0 }}
-                    >
-                      <Link to={`/lists/${l.id}`} title={`Added ${formatDate(l.addedAt)}`}>
-                        {l.name}
-                      </Link>
-                    </Tag>
-                  ))}
-                </Flex>
-              ) : (
-                <Typography.Text type="secondary">Not on any list.</Typography.Text>
-              )}
-            </Card>
-          )}
-
-          {seesGroups && (
-            <Card
-              title="Groups"
-              style={{ marginTop: 16 }}
-              extra={
-                canChangeGroups && (
-                  <Button size="small" icon={<PlusOutlined />} onClick={() => setChoosing('group')}>
-                    Add to group
-                  </Button>
-                )
-              }
-            >
-              {contact.groups.length ? (
-                <Flex gap={8} wrap aria-label="Groups of this contact">
-                  {contact.groups.map((g) => (
-                    <Tag
-                      key={g.id}
-                      color={g.color === 'default' ? undefined : g.color}
-                      closable={canChangeGroups}
-                      closeIcon={<span aria-label={`Take out of ${g.name}`}>×</span>}
-                      onClose={(e) => {
-                        e.preventDefault();
-                        void takeOutOfGroup(g);
-                      }}
-                      style={{ marginInlineEnd: 0 }}
-                    >
-                      <Link to={`/groups/${g.id}`} title={`Added ${formatDate(g.addedAt)}`}>
-                        {g.name}
-                      </Link>
-                    </Tag>
-                  ))}
-                </Flex>
-              ) : (
-                <Typography.Text type="secondary">Not in any group.</Typography.Text>
-              )}
-            </Card>
-          )}
-
           {(fields.data?.length ?? 0) > 0 && (
-            <Card title="Custom fields" style={{ marginTop: 16 }}>
-              <Descriptions column={1} size="small">
+            <Card
+              title={<SectionTitle icon={<FormOutlined />} title="Custom fields" tone="cyan" />}
+              style={{ marginTop: 16 }}
+            >
+              <Descriptions column={1} size="small" styles={detailStyles}>
                 {(fields.data ?? []).map((f) => (
                   <Descriptions.Item key={f.id} label={f.label}>
                     {customValueText(f, contact.custom[f.key])}
@@ -395,14 +382,167 @@ export function ContactDetailPage() {
               </Descriptions>
             </Card>
           )}
+
+          <Card
+            title={<SectionTitle icon={<SafetyCertificateOutlined />} title="Record" tone="gold" />}
+            style={{ marginTop: 16 }}
+          >
+            <Descriptions column={1} size="small" styles={detailStyles}>
+              <Descriptions.Item label="Status">
+                <Space>
+                  <StatusBadge status={contact.status} />
+                  <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>
+                    since {formatDate(contact.statusChangedAt)}
+                  </Typography.Text>
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label="Source">{SOURCES[contact.source]}</Descriptions.Item>
+              <Descriptions.Item label="Consent">
+                {contact.consentAt ? formatDateTime(contact.consentAt) : <Blank />}
+              </Descriptions.Item>
+              <Descriptions.Item label="Owner">
+                <OwnerPill name={contact.ownerName} />
+              </Descriptions.Item>
+              <Descriptions.Item label="Added">
+                {formatDateTime(contact.createdAt)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Last updated">
+                {formatDateTime(contact.updatedAt)}
+              </Descriptions.Item>
+            </Descriptions>
+          </Card>
         </Col>
+
         <Col xs={24} lg={14}>
-          <Card>
+          <Card
+            title={
+              <SectionTitle icon={<TagsOutlined />} title="Tags, lists and groups" tone="purple" />
+            }
+          >
+            <Flex vertical gap={20}>
+              <div>
+                <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+                  Tags
+                </Typography.Text>
+                <Flex vertical gap={8}>
+                  <Select
+                    mode="multiple"
+                    aria-label="Tags"
+                    placeholder="No tags"
+                    disabled={!canEdit}
+                    value={tagIds}
+                    onChange={setTagIds}
+                    optionFilterProp="label"
+                    loading={tags.isLoading}
+                    options={(tags.data ?? []).map((t) => ({
+                      value: t.id,
+                      label: t.name,
+                      title: t.name,
+                    }))}
+                  />
+                  {canEdit && tagsChanged && (
+                    <Flex gap={8} justify="flex-end">
+                      <Button onClick={() => setTagIds(contact.tags.map((t) => t.id))}>Undo</Button>
+                      <Button type="primary" loading={savingTags} onClick={() => void saveTags()}>
+                        Save tags
+                      </Button>
+                    </Flex>
+                  )}
+                </Flex>
+              </div>
+
+              {seesLists && (
+                <div>
+                  <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
+                    <Typography.Text strong>Lists</Typography.Text>
+                    {canChangeLists && (
+                      <Button
+                        size="small"
+                        icon={<PlusOutlined />}
+                        onClick={() => setChoosing('list')}
+                      >
+                        Add to list
+                      </Button>
+                    )}
+                  </Flex>
+                  {contact.lists.length ? (
+                    <Flex gap={8} wrap aria-label="Lists of this contact">
+                      {contact.lists.map((l) => (
+                        <Tag
+                          key={l.id}
+                          color="blue"
+                          closable={canChangeLists}
+                          closeIcon={<span aria-label={`Take off ${l.name}`}>×</span>}
+                          onClose={(e) => {
+                            e.preventDefault();
+                            void takeOffList(l);
+                          }}
+                          style={{ marginInlineEnd: 0 }}
+                        >
+                          <Link to={`/lists/${l.id}`} title={`Added ${formatDate(l.addedAt)}`}>
+                            {l.name}
+                          </Link>
+                        </Tag>
+                      ))}
+                    </Flex>
+                  ) : (
+                    <Typography.Text type="secondary">Not on any list.</Typography.Text>
+                  )}
+                </div>
+              )}
+
+              {seesGroups && (
+                <div>
+                  <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
+                    <Typography.Text strong>Groups</Typography.Text>
+                    {canChangeGroups && (
+                      <Button
+                        size="small"
+                        icon={<PlusOutlined />}
+                        onClick={() => setChoosing('group')}
+                      >
+                        Add to group
+                      </Button>
+                    )}
+                  </Flex>
+                  {contact.groups.length ? (
+                    <Flex gap={8} wrap aria-label="Groups of this contact">
+                      {contact.groups.map((g) => (
+                        <Tag
+                          key={g.id}
+                          color={g.color === 'default' ? undefined : g.color}
+                          closable={canChangeGroups}
+                          closeIcon={<span aria-label={`Take out of ${g.name}`}>×</span>}
+                          onClose={(e) => {
+                            e.preventDefault();
+                            void takeOutOfGroup(g);
+                          }}
+                          style={{ marginInlineEnd: 0 }}
+                        >
+                          <Link to={`/groups/${g.id}`} title={`Added ${formatDate(g.addedAt)}`}>
+                            {g.name}
+                          </Link>
+                        </Tag>
+                      ))}
+                    </Flex>
+                  ) : (
+                    <Typography.Text type="secondary">Not in any group.</Typography.Text>
+                  )}
+                </div>
+              )}
+            </Flex>
+          </Card>
+
+          <Card style={{ marginTop: 16 }}>
             <Tabs
               items={[
                 {
                   key: 'activity',
-                  label: 'Activity',
+                  label: (
+                    <span>
+                      <ThunderboltOutlined aria-hidden /> Activity
+                    </span>
+                  ),
                   children: (
                     <ContactActivity
                       contactId={contact.id}
@@ -413,7 +553,11 @@ export function ContactDetailPage() {
                 },
                 {
                   key: 'status',
-                  label: 'Status history',
+                  label: (
+                    <span>
+                      <HistoryOutlined aria-hidden /> Status history
+                    </span>
+                  ),
                   children: (
                     <Table<StatusChange>
                       rowKey="id"

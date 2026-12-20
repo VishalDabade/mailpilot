@@ -21,6 +21,7 @@ import {
   Typography,
 } from 'antd';
 import { useState } from 'react';
+import { SectionTitle } from '@/shared/ui/SectionTitle';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { formatDateTime } from '@/shared/ui/format';
@@ -85,14 +86,34 @@ export function CompanyEmailCard({ editable }: { editable: boolean }) {
 
   if (email.error && !email.data) {
     return (
-      <Card title="Email configuration">
+      <Card
+        id="settings-email"
+        title={
+          <SectionTitle
+            icon={<MailOutlined />}
+            title="Email configuration"
+            hint="The server MailPilot sends its own emails through"
+            tone="orange"
+          />
+        }
+      >
         <ErrorState error={email.error} onRetry={email.reload} />
       </Card>
     );
   }
   if (!email.data) {
     return (
-      <Card title="Email configuration">
+      <Card
+        id="settings-email"
+        title={
+          <SectionTitle
+            icon={<MailOutlined />}
+            title="Email configuration"
+            hint="The server MailPilot sends its own emails through"
+            tone="orange"
+          />
+        }
+      >
         <Skeleton active paragraph={{ rows: 6 }} />
       </Card>
     );
@@ -186,7 +207,15 @@ function EmailEditor({
 
   return (
     <Card
-      title="Email configuration"
+      id="settings-email"
+      title={
+        <SectionTitle
+          icon={<MailOutlined />}
+          title="Email configuration"
+          hint="The server MailPilot sends its own emails through"
+          tone="orange"
+        />
+      }
       style={{ marginTop: 16 }}
       extra={
         editable && (

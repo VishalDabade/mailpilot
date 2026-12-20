@@ -24,6 +24,7 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { OwnerPill } from '@/shared/ui/PersonCell';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
@@ -305,7 +306,11 @@ function Members({ segment }: { segment: Segment }) {
               dataIndex: 'status',
               render: (s: string) => <StatusBadge status={s} />,
             },
-            { title: 'Owner', dataIndex: 'ownerName', render: (v: string | null) => v ?? '—' },
+            {
+              title: 'Owner',
+              dataIndex: 'ownerName',
+              render: (v: string | null) => <OwnerPill name={v} />,
+            },
           ]}
         />
       )}

@@ -3,10 +3,16 @@ import {
   DeleteOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
+  GlobalOutlined,
+  MinusCircleOutlined,
   MoreOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RollbackOutlined,
+  StarFilled,
   StarOutlined,
+  StopOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -17,19 +23,21 @@ import {
   Form,
   Input,
   Modal,
+  Space,
   Switch,
   Table,
   Tag,
   Tooltip,
   Typography,
   type MenuProps,
+  theme,
 } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
-import { PageHeader } from '@/shared/ui/PageHeader';
+import { InitialsAvatar } from '@/shared/ui/PersonCell';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import {
@@ -316,9 +324,10 @@ function TrackingRulesCard() {
   );
 }
 
-/** Senders (D-01): From names and addresses; one is the default. */
-export function SendersPage() {
+/** Sending accounts, Senders tab (D-01): From names and addresses; one is the default. */
+export function SendersTab() {
   const { hasPermission } = useAuth();
+  const { token } = theme.useToken();
   const toast = useToast();
   const [modal, modalHolder] = Modal.useModal();
   const { data, error, isLoading, isRefreshing, reload } = useApiQuery('senders', (s) =>
@@ -385,17 +394,6 @@ export function SendersPage() {
   return (
     <>
       {modalHolder}
-      <PageHeader
-        title="Senders"
-        subtitle="The From names and addresses your emails can come from."
-        extra={
-          canCreate && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>
-              Add sender
-            </Button>
-          )
-        }
-      />
       <RulesCard
         onChanged={() => {
           rules.reload();
@@ -404,15 +402,26 @@ export function SendersPage() {
       />
       <TrackingRulesCard />
       <Card styles={{ body: { padding: 0 } }}>
-        <Flex justify="flex-end" style={{ padding: '12px 16px' }}>
-          <Tooltip title="Refresh">
-            <Button
-              aria-label="Refresh"
-              icon={<ReloadOutlined />}
-              onClick={reload}
-              loading={isRefreshing}
-            />
-          </Tooltip>
+        <Flex justify="space-between" align="center" gap={12} style={{ padding: '12px 16px' }}>
+          <Typography.Text type="secondary">
+            The From names and addresses your emails can come from. Add more addresses here that
+            send through an account you already have.
+          </Typography.Text>
+          <Space>
+            {canCreate && (
+              <Button icon={<PlusOutlined />} onClick={() => setEditing('new')}>
+                Add sender
+              </Button>
+            )}
+            <Tooltip title="Refresh">
+              <Button
+                aria-label="Refresh"
+                icon={<ReloadOutlined />}
+                onClick={reload}
+                loading={isRefreshing}
+              />
+            </Tooltip>
+          </Space>
         </Flex>
         {error && !data ? (
           <ErrorState error={error} onRetry={reload} />
@@ -445,30 +454,40 @@ export function SendersPage() {
                 title: 'Sender',
                 key: 'sender',
                 render: (_: unknown, s) => (
-                  <Flex vertical>
-                    <Flex gap={6} align="center" wrap>
-                      <Typography.Text strong>{s.name}</Typography.Text>
-                      {s.isDefault && <Tag color="blue">Default</Tag>}
-                      {s.warning && (
-                        <Tooltip title={s.warning}>
-                          <Tag
-                            color="warning"
-                            icon={<ExclamationCircleOutlined />}
-                            aria-label={`Delivery warning: ${s.warning}`}
-                          >
-                            Check delivery
+                  <Flex gap={12} align="center">
+                    <InitialsAvatar name={s.name || s.email} />
+                    <Flex vertical gap={2}>
+                      <Flex gap={6} align="center" wrap>
+                        <Typography.Text strong>{s.name}</Typography.Text>
+                        {s.isDefault && (
+                          <Tag variant="filled" color="blue" icon={<StarFilled />}>
+                            Default
                           </Tag>
-                        </Tooltip>
-                      )}
-                      {!s.canSend && (
-                        <Tooltip title="Domain verification is required and its domain is not verified.">
-                          <Tag color="warning" icon={<ExclamationCircleOutlined />}>
-                            Can&apos;t send
-                          </Tag>
-                        </Tooltip>
-                      )}
+                        )}
+                        {s.warning && (
+                          <Tooltip title={s.warning}>
+                            <Tag
+                              variant="filled"
+                              color="warning"
+                              icon={<ExclamationCircleOutlined />}
+                              aria-label={`Delivery warning: ${s.warning}`}
+                            >
+                              Check delivery
+                            </Tag>
+                          </Tooltip>
+                        )}
+                        {!s.canSend && (
+                          <Tooltip title="Domain verification is required and its domain is not verified.">
+                            <Tag variant="filled" color="error" icon={<StopOutlined />}>
+                              Can&apos;t send
+                            </Tag>
+                          </Tooltip>
+                        )}
+                      </Flex>
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        {s.email}
+                      </Typography.Text>
                     </Flex>
-                    <Typography.Text type="secondary">{s.email}</Typography.Text>
                   </Flex>
                 ),
               },
@@ -476,13 +495,20 @@ export function SendersPage() {
                 title: 'Reply-to',
                 key: 'replyTo',
                 render: (_: unknown, s) =>
-                  s.replyTo ?? <Typography.Text type="secondary">Same address</Typography.Text>,
+                  s.replyTo ? (
+                    <Typography.Text>
+                      <RollbackOutlined style={{ color: token.colorTextTertiary }} /> {s.replyTo}
+                    </Typography.Text>
+                  ) : (
+                    <Typography.Text type="secondary">Same address</Typography.Text>
+                  ),
               },
               {
                 title: 'Domain',
                 key: 'domain',
                 render: (_: unknown, s) => (
-                  <Flex gap={6} align="center" wrap>
+                  <Flex gap={8} align="center" wrap>
+                    <GlobalOutlined style={{ color: token.colorTextTertiary }} />
                     {canSeeDomains && s.domainId ? (
                       <Link to={`/deliverability/domains/${s.domainId}`}>{s.domainName}</Link>
                     ) : (
@@ -490,6 +516,7 @@ export function SendersPage() {
                     )}
                     {s.domainStatus === 'VERIFIED' ? (
                       <Tag
+                        variant="filled"
                         color="success"
                         icon={<CheckCircleOutlined />}
                         style={{ marginInlineEnd: 0 }}
@@ -497,7 +524,18 @@ export function SendersPage() {
                         Verified
                       </Tag>
                     ) : (
-                      <Tag style={{ marginInlineEnd: 0 }}>
+                      <Tag
+                        variant="filled"
+                        color={s.domainStatus === 'NOT_ADDED' ? 'default' : 'processing'}
+                        icon={
+                          s.domainStatus === 'NOT_ADDED' ? (
+                            <MinusCircleOutlined />
+                          ) : (
+                            <SyncOutlined />
+                          )
+                        }
+                        style={{ marginInlineEnd: 0 }}
+                      >
                         {s.domainStatus === 'NOT_ADDED' ? 'Not verified' : 'Verifying'}
                       </Tag>
                     )}

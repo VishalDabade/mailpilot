@@ -15,6 +15,8 @@ import {
   SettingOutlined,
   TagOutlined,
   TeamOutlined,
+  BgColorsOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import {
   Button,
@@ -41,6 +43,7 @@ import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
+import { OwnerPill } from '@/shared/ui/PersonCell';
 import { formatDate, formatDateTime } from '@/shared/ui/format';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
@@ -135,7 +138,11 @@ export function CreateTemplateButtons({ category }: { category?: string | null }
 
 function KindTag({ editor }: { editor: TemplateEditor }) {
   return (
-    <Tag icon={editor === 'CODE' ? <CodeOutlined /> : <LayoutOutlined />}>
+    <Tag
+      variant="filled"
+      color={editor === 'CODE' ? 'purple' : 'geekblue'}
+      icon={editor === 'CODE' ? <CodeOutlined /> : <LayoutOutlined />}
+    >
       {EDITOR_LABELS[editor]}
     </Tag>
   );
@@ -415,8 +422,10 @@ export function TemplatesPage() {
             <div
               key={t.id}
               role="listitem"
+              className="mp-lift"
               style={{
                 border: `1px solid ${token.colorBorderSecondary}`,
+                background: token.colorBgContainer,
                 borderRadius: token.borderRadiusLG,
                 overflow: 'hidden',
                 display: 'flex',
@@ -425,7 +434,11 @@ export function TemplatesPage() {
             >
               <Flex
                 justify="center"
-                style={{ background: token.colorFillQuaternary, padding: '16px 0' }}
+                style={{
+                  background: `linear-gradient(160deg, ${token.colorPrimaryBg} 0%, ${token.colorFillQuaternary} 70%)`,
+                  padding: '18px 0',
+                  borderBottom: `1px solid ${token.colorBorderSecondary}`,
+                }}
               >
                 <TemplateThumbnail template={t} width={168} onOpen={() => void showPreview(t)} />
               </Flex>
@@ -527,9 +540,18 @@ export function TemplatesPage() {
           title: 'Size',
           key: 'size',
           align: 'right',
-          render: (_: unknown, t) => <span className="tabular">{formatBytes(t.htmlBytes)}</span>,
+          render: (_: unknown, t) => (
+            <Typography.Text type="secondary" className="tabular">
+              {formatBytes(t.htmlBytes)}
+            </Typography.Text>
+          ),
         },
-        { title: 'Owner', dataIndex: 'ownerName', key: 'owner' },
+        {
+          title: 'Owner',
+          dataIndex: 'ownerName',
+          key: 'owner',
+          render: (name: string | null) => <OwnerPill name={name} />,
+        },
         {
           title: 'Created',
           key: 'createdAt',
@@ -561,10 +583,25 @@ export function TemplatesPage() {
         <Tabs
           activeKey={tab}
           onChange={(k) => update({ tab: k === 'starters' ? k : undefined })}
+          size="large"
           tabBarStyle={{ margin: 0, padding: '0 16px' }}
           items={[
-            { key: 'templates', label: 'Your templates' },
-            { key: 'starters', label: 'Starter designs' },
+            {
+              key: 'templates',
+              label: (
+                <span>
+                  <FileTextOutlined aria-hidden /> Your templates
+                </span>
+              ),
+            },
+            {
+              key: 'starters',
+              label: (
+                <span>
+                  <BgColorsOutlined aria-hidden /> Starter designs
+                </span>
+              ),
+            },
           ]}
         />
         {tab === 'starters' ? (

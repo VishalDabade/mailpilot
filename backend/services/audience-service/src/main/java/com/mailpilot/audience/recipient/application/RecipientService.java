@@ -100,7 +100,10 @@ public class RecipientService {
         b.add(" select (select count(*) from live) as memberships, count(*) as unique_contacts,"
                 + " count(*) filter (where o.contact_id is not null) as excluded,"
                 + statusColumns()
-                + " from (select distinct contact_id, status from live) u"
+                + ", count(distinct u.email) filter (where o.contact_id is null and u.status = 'SUBSCRIBED')"
+                + " as addresses"
+                + " from (select distinct l.contact_id, l.status, lower(k.email) as email from live l"
+                + " join contact k on k.id = l.contact_id) u"
                 + " left join left_out o on o.contact_id = u.contact_id");
         return jdbc.query(
                 con -> {
@@ -118,15 +121,18 @@ public class RecipientService {
                             notSubscribed.put(st.name(), rs.getLong(st.name().toLowerCase(Locale.ROOT)));
                         }
                     }
+                    // several people may each have a contact with one address: it receives once
+                    long subscribed = rs.getLong("subscribed");
+                    long addresses = rs.getLong("addresses");
                     return new RecipientCount(
                             c.chosen(),
                             c.excluded(),
                             memberships,
-                            memberships - unique,
+                            memberships - unique + (subscribed - addresses),
                             unique,
                             rs.getLong("excluded"),
                             notSubscribed,
-                            rs.getLong("subscribed"));
+                            addresses);
                 });
     }
 
@@ -142,7 +148,7 @@ public class RecipientService {
         }
         Long total = jdbc.query(
                 con -> {
-                    PreparedStatement ps = con.prepareStatement("select count(*)" + where.sql());
+                    PreparedStatement ps = con.prepareStatement("select count(distinct lower(k.email))" + where.sql());
                     SqlParts.bind(ps, where.args());
                     return ps;
                 },
@@ -153,9 +159,10 @@ public class RecipientService {
         List<Recipient> rows = jdbc.query(
                 con -> {
                     PreparedStatement ps = con.prepareStatement(
-                            "select k.id, k.email, k.first_name, k.last_name, k.company, k.owner_name"
+                            "select * from (select distinct on (lower(k.email)) k.id, k.email, k.first_name,"
+                                    + " k.last_name, k.company, k.owner_name"
                                     + where.sql()
-                                    + " order by k.email, k.id limit ? offset ?");
+                                    + " order by lower(k.email), k.id) k order by k.email, k.id limit ? offset ?");
                     SqlParts.bind(ps, args);
                     return ps;
                 },
@@ -169,7 +176,11 @@ public class RecipientService {
         return new PageImpl<>(rows, PageRequest.of(page, size), total == null ? 0 : total);
     }
 
-    /** The contacts who receive: subscribed, not suppressed, in what was chosen and not in what was left out. */
+    /**
+     * The contacts who receive: subscribed, not suppressed, in what was chosen and not in what was left out.
+     * Callers keep one contact per address (the first by id): several people may each have a contact with one
+     * address, and it receives once.
+     */
     private static Builder eligible(Selection s, Checked c, UUID owner) {
         Builder where = new Builder()
                 .add(" from contact k where k.deleted_at is null and k.status = 'SUBSCRIBED'")
@@ -226,7 +237,8 @@ public class RecipientService {
             List<UUID> ids = jdbc.query(
                     con -> {
                         PreparedStatement ps = con.prepareStatement(
-                                "select k.id" + where.sql() + " and k.id > ? order by k.id limit ?");
+                                "select x.id from (select distinct on (lower(k.email)) k.id" + where.sql()
+                                        + " order by lower(k.email), k.id) x where x.id > ? order by x.id limit ?");
                         SqlParts.bind(ps, args);
                         return ps;
                     },

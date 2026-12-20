@@ -8,10 +8,12 @@ import java.util.function.Predicate;
 
 /**
  * The default roles (project_plan.md section 10). Each is a rule over the catalog, so a default role
- * gets the permissions of new features as later steps add them. Super Admin, Admin and Viewer grant every
- * permission for all records; Manager and Campaign manager work on their own records only (OWN) wherever the
- * catalog allows it, so a new user sees only what they made. Seeing everyone's records is given by a role or a
- * user's own permissions with the ALL scope, never by a role's name.
+ * gets the permissions of new features as later steps add them. Every default role works on its own records
+ * only (OWN) wherever the catalog allows it, Super Admin and Admin included (user decision 2026-12-20): each
+ * person sees only the contacts, campaigns, templates and other records they made, and the role only decides
+ * which features they may use. Company setup (tags, custom fields, sending accounts, suppression) stays shared
+ * because those permissions have no OWN scope. Seeing everyone's records needs a custom role or a user's own
+ * permissions with the ALL scope, never a role's name.
  */
 public final class RoleTemplates {
 
@@ -52,11 +54,15 @@ public final class RoleTemplates {
             new Template(
                     SUPER_ADMIN,
                     "Super Admin",
-                    "Every permission. At least one active Super Admin always exists",
-                    false,
+                    "Every permission, on their own records. At least one active Super Admin always exists",
+                    true,
                     p -> true),
-            new Template(ADMIN, "Admin", "Everything except system administration", false, p -> !p.module()
-                    .equals("system")),
+            new Template(
+                    ADMIN,
+                    "Admin",
+                    "Everything except system administration, on their own records",
+                    true,
+                    p -> !p.module().equals("system")),
             new Template(
                     MANAGER,
                     "Manager",
@@ -81,8 +87,8 @@ public final class RoleTemplates {
             new Template(
                     VIEWER,
                     "Viewer",
-                    "Can look at everything outside administration, change nothing",
-                    false,
+                    "Can look at their own records outside administration, change nothing",
+                    true,
                     p -> p.action().equals("view") && !ADMIN_ONLY_MODULES.contains(p.module())));
 
     private RoleTemplates() {}

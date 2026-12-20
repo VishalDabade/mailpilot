@@ -187,7 +187,12 @@ public final class PermissionCatalog {
             own(
                     "campaign.reply.view",
                     "View replies",
-                    "Read replies to campaign emails, found in the senders' mailboxes, and mark them read"),
+                    "Read replies to campaign emails, found in the senders' mailboxes, mark them read and choose"
+                            + " the campaign they answer"),
+            own(
+                    "campaign.reply.send",
+                    "Answer replies",
+                    "Send an answer to a person who replied to a campaign email, from MailPilot"),
             // D-02: email providers
             p(
                     "deliverability.provider.view",

@@ -210,6 +210,17 @@ public final class NotificationCatalog {
                     true,
                     false),
             new Kind(
+                    "campaign.replied",
+                    Category.CAMPAIGN,
+                    "New replies",
+                    "People answered one of your campaigns; out-of-office and other automatic answers are left out.",
+                    "{count} new {replies} to {campaign}",
+                    "Latest from {from}. Open Replies to read and answer them.",
+                    true,
+                    false,
+                    false,
+                    false),
+            new Kind(
                     "deliverability.domain_verified",
                     Category.DELIVERABILITY,
                     "Domain verified",

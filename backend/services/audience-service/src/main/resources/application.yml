@@ -1,6 +1,9 @@
 spring:
   application:
     name: audience-service
+  # Local secrets kept out of git (MinIO login): KEY=value lines in .env.local at the project root
+  config:
+    import: optional:file:${MAILPILOT_LOCAL_ENV:../../../.env.local}[.properties]
   threads:
     virtual:
       enabled: true
@@ -72,6 +75,14 @@ mailpilot:
       public-key-location: ${JWT_PUBLIC_KEY_LOCATION:file:../../../.tools/dev-keys/jwt-public.pem}
   storage:
     root: ${STORAGE_ROOT:../../../storage}/audience
+    # local: files under root; s3: an S3-compatible store such as MinIO (this service's objects under its prefix)
+    type: ${STORAGE_TYPE:local}
+    s3:
+      endpoint: ${S3_ENDPOINT:}             # the API port (MinIO 9000), not the web console
+      bucket: ${S3_BUCKET:mailpilot}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      prefix: audience
     max-file-size: 1GB                # exports can be large; uploads are limited to 50 MB above
   # Signs the unsubscribe links of campaign emails; delivery-service needs the same value. Set
   # UNSUBSCRIBE_LINK_SECRET (at least 16 characters) everywhere else; changing it breaks links already sent.

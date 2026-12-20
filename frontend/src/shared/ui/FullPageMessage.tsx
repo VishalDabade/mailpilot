@@ -17,7 +17,7 @@ export function FullPageMessage({ title, children, busy = false }: Props) {
       component="main"
       align="center"
       justify="center"
-      style={{ minHeight: '100vh', padding: 16, background: token.colorBgLayout }}
+      style={{ minHeight: 'var(--mp-vh, 100vh)', padding: 16, background: token.colorBgLayout }}
     >
       <Card style={{ width: '100%', maxWidth: 420, textAlign: 'center' }} aria-busy={busy}>
         <BrandMark size="large" />

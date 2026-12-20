@@ -188,7 +188,7 @@ export function InboxReadinessCard({
         description={
           h.verdict === 'NO_PROVIDER' ? (
             <>
-              Add one under <Link to="/deliverability/providers">Email providers</Link>.
+              Add one under <Link to="/deliverability/accounts">Sending accounts</Link>.
             </>
           ) : (
             <>

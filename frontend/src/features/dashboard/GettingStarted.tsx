@@ -1,5 +1,5 @@
 import { CheckCircleFilled } from '@ant-design/icons';
-import { Alert, Button, Card, Flex, List, Progress, Tag, Typography, theme } from 'antd';
+import { Button, Card, Flex, List, Progress, Tag, Typography, theme } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TEMPLATE_PERMS, templatesApi } from '@/features/content/templateApi';
@@ -7,58 +7,7 @@ import { settingsApi } from '@/features/settings/api';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import type { AudienceOverview, DeliverySetup } from './dashboardApi';
-import { HIDDEN_KEY, setupSteps, trackingUnreachable } from './setupSteps';
-
-/**
- * Links MailPilot adds to emails that contacts cannot open: the unsubscribe link (always needed) and,
- * when tracking is on, the open and click links.
- */
-export function PublicLinksWarning({ setup }: { setup: DeliverySetup }) {
-  return (
-    <>
-      {!setup.unsubscribe.reachable && (
-        <Alert
-          type="warning"
-          showIcon
-          style={{ marginBottom: 16 }}
-          title="Your contacts cannot open the unsubscribe link"
-          description={
-            <>
-              Unsubscribe links start at{' '}
-              <Typography.Text code>{setup.unsubscribe.baseUrl}</Typography.Text>, which only works
-              on this computer. Before sending to real contacts, set{' '}
-              <Typography.Text code>UNSUBSCRIBE_BASE_URL</Typography.Text> (or{' '}
-              <Typography.Text code>APP_URL</Typography.Text>) to a public address that passes{' '}
-              <Typography.Text code>/unsubscribe/</Typography.Text> to MailPilot.
-            </>
-          }
-        />
-      )}
-      <TrackingWarning setup={setup} />
-    </>
-  );
-}
-
-/** Opens and clicks would not be counted: the tracking address cannot be reached by contacts. */
-function TrackingWarning({ setup }: { setup: DeliverySetup }) {
-  if (!trackingUnreachable(setup)) return null;
-  return (
-    <Alert
-      type="warning"
-      showIcon
-      style={{ marginBottom: 16 }}
-      title="Opens and clicks are not being counted"
-      description={
-        <>
-          Tracking links start at <Typography.Text code>{setup.tracking.baseUrl}</Typography.Text>,
-          which your contacts cannot reach. Emails are still delivered and their links still work.
-          To count opens and clicks, set <Typography.Text code>TRACKING_BASE_URL</Typography.Text>{' '}
-          to a public address that passes <Typography.Text code>/t/</Typography.Text> to MailPilot.
-        </>
-      }
-    />
-  );
-}
+import { HIDDEN_KEY, setupSteps } from './setupSteps';
 
 /**
  * First-time setup (module.md section 30, T-05): each step ticked off from real data, linking to where it

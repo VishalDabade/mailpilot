@@ -3,24 +3,36 @@ package com.mailpilot.delivery.reply.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mailpilot.common.events.EventPublisher;
+import com.mailpilot.common.events.notify.NotificationRequest.Recipient;
+import com.mailpilot.common.events.notify.Notifier;
+import com.mailpilot.common.security.MailPilotPrincipal;
 import com.mailpilot.common.security.MailPilotSecurity;
+import com.mailpilot.common.web.error.Exceptions.BusinessRuleException;
 import com.mailpilot.common.web.error.Exceptions.NotFoundException;
 import com.mailpilot.common.web.id.UuidV7;
+import com.mailpilot.delivery.reply.application.ReplyMatcher.Answered;
+import com.mailpilot.delivery.reply.application.ReplyMatcher.Match;
 import com.mailpilot.delivery.reply.application.ReplyParser.Attachment;
 import com.mailpilot.delivery.reply.application.ReplyParser.Parsed;
+import com.mailpilot.delivery.reply.application.ReplyViews.AnswerView;
+import com.mailpilot.delivery.reply.application.ReplyViews.Candidate;
 import com.mailpilot.delivery.reply.application.ReplyViews.Filters;
+import com.mailpilot.delivery.reply.application.ReplyViews.MailboxOption;
 import com.mailpilot.delivery.reply.application.ReplyViews.Option;
+import com.mailpilot.delivery.reply.application.ReplyViews.ReassignInput;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyDetail;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyRow;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplySummary;
+import com.mailpilot.delivery.tracking.application.TrackingEvents;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -33,51 +45,64 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Replies to campaign emails, found in the bounce mailboxes (the From addresses' inboxes). An email is kept
- * only when it answers an email MailPilot sent: named in its In-Reply-To or References headers, or else sent
- * from an address MailPilot emailed from this mailbox's address in the last {@link #ADDRESS_DAYS} days.
- * Everything else in the mailbox is never copied.
+ * only when it answers an email MailPilot sent (see {@link ReplyMatcher}); everything else in the mailbox is
+ * never copied.
  *
  * <p>Replies belong to the campaign's owner: with {@code campaign.reply.view} on OWN, only replies to one's
- * own campaigns are seen, and any other is "not found".
+ * own campaigns are seen, and any other is "not found". Read or unread is each person's own.
  */
 @Service
 public class ReplyService {
 
     public static final String VIEW = "campaign.reply.view";
-    static final int ADDRESS_DAYS = 180;
+    static final String REPLIED_KIND = "campaign.replied";
 
     private static final String ROW =
             """
             select r.id, r.from_email, r.from_name, r.subject, r.snippet, r.campaign_id, j.campaign_name,
                    r.contact_id, r.mailbox_id, b.name as mailbox_name, r.auto_reply,
-                   jsonb_array_length(r.attachments) > 0 as has_attachments, r.received_at, r.read_at
+                   jsonb_array_length(r.attachments) > 0 as has_attachments, r.received_at,
+                   exists (select 1 from reply_read x where x.reply_id = r.id and x.user_id = :me) as is_read
             from reply r
             join send_job j on j.id = r.job_id
             join bounce_mailbox b on b.id = r.mailbox_id
             """;
     private static final String MINE = "(cast(:owner as uuid) is null or r.owner_id = cast(:owner as uuid))";
 
+    private static final String UNREAD =
+            " and not exists (select 1 from reply_read x where x.reply_id = r.id and x.user_id = :me)";
+
     private final NamedParameterJdbcTemplate jdbc;
+    private final ReplyMatcher matcher;
+    private final EventPublisher publisher;
+    private final Notifier notifier;
     private final ObjectMapper json;
     private final Clock clock;
 
-    public ReplyService(NamedParameterJdbcTemplate jdbc, ObjectMapper json, Clock clock) {
+    public ReplyService(
+            NamedParameterJdbcTemplate jdbc,
+            ReplyMatcher matcher,
+            EventPublisher publisher,
+            Notifier notifier,
+            ObjectMapper json,
+            Clock clock) {
         this.jdbc = jdbc;
+        this.matcher = matcher;
+        this.publisher = publisher;
+        this.notifier = notifier;
         this.json = json;
         this.clock = clock;
     }
 
     // ---- reading the mailbox
 
-    /** The email it answers, and so its send, campaign, owner and contact. */
-    private record Answered(UUID messageId, UUID jobId, UUID campaignId, UUID ownerId, UUID contactId) {}
-
     /**
-     * Keeps the email when it is a reply to one MailPilot sent. Returns whether it was kept now (false for
-     * other emails and for replies already kept).
+     * Keeps the email when it is a reply to one MailPilot sent (see {@link ReplyMatcher}). Returns whether it
+     * was kept now (false for other emails and for replies already kept). A person's reply (not an automatic
+     * one) goes on the contact's timeline.
      *
      * @param mailboxAddress the mailbox's sign-in name (usually the From address replies come back to)
-     * @param headersOnly the email was too large to read whole: {@code raw} holds only its headers
+     * @param headersOnly the email was too large to keep whole: {@code raw} holds its headers and text only
      */
     @Transactional
     public boolean record(
@@ -92,16 +117,11 @@ public class ReplyService {
             return false;
         }
         Instant received = receivedAt == null ? Instant.now(clock) : receivedAt;
-        String matchedBy = "HEADER";
-        Optional<Answered> answered = byHeader(p.answers());
-        if (answered.isEmpty()) {
-            matchedBy = "ADDRESS";
-            answered = byAddress(p.fromEmail(), box, received);
-        }
-        if (answered.isEmpty()) {
+        Optional<Match> match = matcher.match(p.answers(), p.fromEmail(), p.subject(), box, received);
+        if (match.isEmpty()) {
             return false;
         }
-        Answered a = answered.get();
+        Answered a = match.get().answered();
         MapSqlParameterSource args = new MapSqlParameterSource()
                 .addValue("id", UuidV7.generate())
                 .addValue("mailbox", mailboxId)
@@ -112,11 +132,11 @@ public class ReplyService {
                 .addValue("campaign", a.campaignId())
                 .addValue("owner", a.ownerId())
                 .addValue("contact", a.contactId())
-                .addValue("matchedBy", matchedBy)
+                .addValue("matchedBy", match.get().by())
                 .addValue("fromEmail", p.fromEmail())
                 .addValue("fromName", p.fromName())
                 .addValue("subject", p.subject())
-                .addValue("snippet", headersOnly ? null : p.snippet())
+                .addValue("snippet", p.snippet())
                 .addValue("text", noNul(p.text()))
                 .addValue("html", noNul(p.html()))
                 .addValue("attachments", attachmentsJson(p.attachments()))
@@ -124,7 +144,7 @@ public class ReplyService {
                 .addValue("tooLarge", headersOnly)
                 .addValue("received", Timestamp.from(received))
                 .addValue("now", Timestamp.from(Instant.now(clock)));
-        return jdbc.update(
+        boolean kept = jdbc.update(
                         """
                         insert into reply (id, mailbox_id, uid, header_id, message_id, job_id, campaign_id, owner_id,
                                            contact_id, matched_by, from_email, from_name, subject, snippet, text_body,
@@ -136,53 +156,60 @@ public class ReplyService {
                         """,
                         args)
                 > 0;
-    }
-
-    private Optional<Answered> byHeader(List<UUID> ids) {
-        for (UUID id : ids) {
-            List<Answered> found = jdbc.query(
-                    """
-                    select m.id, m.job_id, j.campaign_id, j.owner_id, m.contact_id
-                    from send_message m join send_job j on j.id = m.job_id
-                    where m.id = :id
-                    """,
-                    new MapSqlParameterSource("id", id),
-                    ReplyService::answered);
-            if (!found.isEmpty()) {
-                return Optional.of(found.get(0));
-            }
+        if (kept && !p.autoReply() && a.contactId() != null) {
+            publisher.publish(
+                    TrackingEvents.ENGAGED,
+                    "contact/" + a.contactId(),
+                    new TrackingEvents.Engaged(
+                            a.contactId(),
+                            a.campaignId(),
+                            a.campaignName(),
+                            a.messageId(),
+                            "REPLY",
+                            null,
+                            null,
+                            null,
+                            received,
+                            p.subject()));
         }
-        return Optional.empty();
+        return kept;
     }
 
-    /** The latest email sent to that address; from this mailbox's address when it is one. */
-    private Optional<Answered> byAddress(String from, String box, Instant received) {
-        List<Answered> found = jdbc.query(
+    /**
+     * Tells each campaign owner, in the app, about the replies (automatic ones left out) a mailbox read kept
+     * since {@code since}: one notice per campaign.
+     */
+    @Transactional
+    public void tellOwners(UUID mailboxId, Instant since) {
+        record Fresh(UUID owner, UUID campaign, String name, long count, String latest) {}
+        List<Fresh> fresh = jdbc.query(
                 """
-                select m.id, m.job_id, j.campaign_id, j.owner_id, m.contact_id
-                from send_message m join send_job j on j.id = m.job_id
-                where lower(m.email) = :email and m.sent_at is not null
-                  and m.sent_at <= :received and m.sent_at > :since
-                  and (:box = '' or lower(j.from_email) = :box)
-                order by m.sent_at desc
-                limit 1
+                select r.owner_id, r.campaign_id, max(j.campaign_name) as name, count(*) as n,
+                       (array_agg(coalesce(nullif(r.from_name, ''), r.from_email) order by r.received_at desc))[1]
+                         as latest
+                from reply r join send_job j on j.id = r.job_id
+                where r.mailbox_id = :mailbox and r.created_at >= :since and not r.auto_reply
+                  and r.owner_id is not null
+                group by r.owner_id, r.campaign_id
                 """,
-                new MapSqlParameterSource()
-                        .addValue("email", from)
-                        .addValue("box", box.contains("@") ? box : "")
-                        .addValue("received", Timestamp.from(received.plus(Duration.ofMinutes(5))))
-                        .addValue("since", Timestamp.from(received.minus(Duration.ofDays(ADDRESS_DAYS)))),
-                ReplyService::answered);
-        return found.stream().findFirst();
-    }
-
-    private static Answered answered(ResultSet rs, int i) throws SQLException {
-        return new Answered(
-                rs.getObject(1, UUID.class),
-                rs.getObject(2, UUID.class),
-                rs.getObject(3, UUID.class),
-                rs.getObject(4, UUID.class),
-                rs.getObject(5, UUID.class));
+                new MapSqlParameterSource("mailbox", mailboxId).addValue("since", Timestamp.from(since)),
+                (rs, i) -> new Fresh(
+                        rs.getObject(1, UUID.class),
+                        rs.getObject(2, UUID.class),
+                        rs.getString(3),
+                        rs.getLong(4),
+                        rs.getString(5)));
+        for (Fresh f : fresh) {
+            notifier.notify(
+                    REPLIED_KIND,
+                    new Recipient(f.owner(), null, null),
+                    Map.of(
+                            "count", Long.toString(f.count()),
+                            "replies", f.count() == 1 ? "reply" : "replies",
+                            "campaign", f.name() == null ? "your campaign" : f.name(),
+                            "from", f.latest() == null ? "" : f.latest()),
+                    "/replies?campaignId=" + f.campaign());
+        }
     }
 
     // ---- the inbox
@@ -190,14 +217,22 @@ public class ReplyService {
     /**
      * Replies, latest first.
      *
-     * @param unread only those nobody has opened yet
+     * @param unread only those the caller has not opened yet
      * @param automatic false: leave out out-of-office and other automatic answers
+     * @param autoOnly only automatic answers (the "Other" tab)
      */
     @Transactional(readOnly = true)
     public Page<ReplyRow> list(
-            String q, UUID mailboxId, UUID campaignId, boolean unread, boolean automatic, int page, int size) {
+            String q,
+            UUID mailboxId,
+            UUID campaignId,
+            boolean unread,
+            boolean automatic,
+            boolean autoOnly,
+            int page,
+            int size) {
         StringBuilder where = new StringBuilder(" where " + MINE);
-        MapSqlParameterSource args = new MapSqlParameterSource("owner", owner().orElse(null));
+        MapSqlParameterSource args = scope();
         if (q != null && !q.isBlank()) {
             String like = "%"
                     + q.trim()
@@ -220,9 +255,11 @@ public class ReplyService {
             args.addValue("campaign", campaignId);
         }
         if (unread) {
-            where.append(" and r.read_at is null");
+            where.append(UNREAD);
         }
-        if (!automatic) {
+        if (autoOnly) {
+            where.append(" and r.auto_reply");
+        } else if (!automatic) {
             where.append(" and not r.auto_reply");
         }
         Long total = jdbc.queryForObject(
@@ -237,12 +274,13 @@ public class ReplyService {
 
     @Transactional(readOnly = true)
     public ReplyDetail get(UUID id) {
-        MapSqlParameterSource args = new MapSqlParameterSource("id", id).addValue("owner", owner().orElse(null));
+        MapSqlParameterSource args = scope().addValue("id", id);
         List<ReplyDetail> found = jdbc.query(
                 """
                 select r.id, r.from_email, r.from_name, r.subject, r.snippet, r.campaign_id, j.campaign_name,
                        r.contact_id, r.mailbox_id, b.name as mailbox_name, r.auto_reply,
-                       jsonb_array_length(r.attachments) > 0 as has_attachments, r.received_at, r.read_at,
+                       jsonb_array_length(r.attachments) > 0 as has_attachments, r.received_at,
+                       exists (select 1 from reply_read x where x.reply_id = r.id and x.user_id = :me) as is_read,
                        r.text_body, r.html_body, r.attachments, r.too_large, r.matched_by, b.username,
                        j.subject as answered_subject, m.sent_at
                 from reply r
@@ -261,55 +299,154 @@ public class ReplyService {
                         rs.getString("matched_by"),
                         rs.getString("username"),
                         rs.getString("answered_subject"),
-                        instant(rs.getTimestamp("sent_at"))));
-        return found.stream().findFirst().orElseThrow(() -> NotFoundException.of("Reply"));
+                        instant(rs.getTimestamp("sent_at")),
+                        List.of()));
+        ReplyDetail d = found.stream().findFirst().orElseThrow(() -> NotFoundException.of("Reply"));
+        return new ReplyDetail(
+                d.reply(),
+                d.text(),
+                d.html(),
+                d.attachments(),
+                d.tooLarge(),
+                d.matchedBy(),
+                d.mailboxAddress(),
+                d.answeredSubject(),
+                d.answeredAt(),
+                answers(id));
     }
 
-    /** Marks it read (opened) or unread again, for everyone who sees it. */
+    private List<AnswerView> answers(UUID replyId) {
+        return jdbc.query(
+                """
+                select id, from_email, to_email, cc_emails, bcc_emails, subject, text_body, html_body, status, error,
+                       sent_by_name, sent_at
+                from reply_answer where reply_id = :id order by sent_at, id
+                """,
+                new MapSqlParameterSource("id", replyId),
+                (rs, i) -> new AnswerView(
+                        rs.getObject(1, UUID.class),
+                        rs.getString(2),
+                        rs.getString(3),
+                        rs.getString(4),
+                        rs.getString(5),
+                        rs.getString(6),
+                        rs.getString(7),
+                        rs.getString(8),
+                        rs.getString(9),
+                        rs.getString(10),
+                        rs.getString(11),
+                        instant(rs.getTimestamp(12))));
+    }
+
+    /** Marks it read (opened) or unread again, for the caller only. */
     @Transactional
     public ReplyRow markRead(UUID id, boolean read) {
         get(id);
-        UUID me = MailPilotSecurity.currentUser().map(u -> u.userId()).orElse(null);
-        jdbc.update(
-                read
-                        ? "update reply set read_at = coalesce(read_at, :now), read_by = coalesce(read_by, :me)"
-                                + " where id = :id"
-                        : "update reply set read_at = null, read_by = null where id = :id",
-                new MapSqlParameterSource("id", id)
-                        .addValue("now", Timestamp.from(Instant.now(clock)))
-                        .addValue("me", me));
+        MapSqlParameterSource args = scope().addValue("id", id).addValue("now", Timestamp.from(Instant.now(clock)));
+        if (args.getValue("me") != null) {
+            jdbc.update(
+                    read
+                            ? "insert into reply_read (reply_id, user_id, read_at) values (:id, :me, :now)"
+                                    + " on conflict do nothing"
+                            : "delete from reply_read where reply_id = :id and user_id = :me",
+                    args);
+        }
         return get(id).reply();
+    }
+
+    // ---- which email it answers
+
+    /** Campaign emails sent to the person who replied, that the reply can be moved to. */
+    @Transactional(readOnly = true)
+    public List<Candidate> candidates(UUID id) {
+        ReplyDetail d = get(id);
+        return matcher.candidates(d.reply().fromEmail(), owner().orElse(null), messageOf(id));
+    }
+
+    /**
+     * Moves the reply to another email sent to the same address: its campaign, owner and contact follow.
+     * With OWN scope, only to one's own campaigns.
+     */
+    @Transactional
+    public ReplyDetail reassign(UUID id, ReassignInput in) {
+        ReplyDetail d = get(id);
+        if (in == null || in.messageId() == null) {
+            throw new BusinessRuleException("MESSAGE_REQUIRED", "Choose the campaign email it answers");
+        }
+        Answered a = matcher.sentTo(in.messageId(), d.reply().fromEmail(), owner().orElse(null))
+                .orElseThrow(() -> new BusinessRuleException(
+                        "NOT_SENT_TO_SENDER",
+                        "Choose a campaign email sent to " + d.reply().fromEmail()));
+        jdbc.update(
+                """
+                update reply set message_id = :message, job_id = :job, campaign_id = :campaign, owner_id = :owner,
+                                 contact_id = :contact, matched_by = 'MANUAL'
+                where id = :id
+                """,
+                new MapSqlParameterSource("id", id)
+                        .addValue("message", a.messageId())
+                        .addValue("job", a.jobId())
+                        .addValue("campaign", a.campaignId())
+                        .addValue("owner", a.ownerId())
+                        .addValue("contact", a.contactId()));
+        return get(id);
+    }
+
+    private UUID messageOf(UUID id) {
+        return jdbc.queryForObject(
+                "select message_id from reply where id = :id", new MapSqlParameterSource("id", id), UUID.class);
     }
 
     @Transactional(readOnly = true)
     public ReplySummary summary() {
         Long unread = jdbc.queryForObject(
-                "select count(*) from reply r where r.read_at is null and not r.auto_reply and " + MINE,
-                new MapSqlParameterSource("owner", owner().orElse(null)),
-                Long.class);
+                "select count(*) from reply r where not r.auto_reply and " + MINE + UNREAD, scope(), Long.class);
         return new ReplySummary(unread == null ? 0 : unread);
     }
 
     @Transactional(readOnly = true)
     public Filters filters() {
-        MapSqlParameterSource args = new MapSqlParameterSource("owner", owner().orElse(null));
-        List<Option> mailboxes = jdbc.query(
-                "select b.id, b.name, count(*) from reply r join bounce_mailbox b on b.id = r.mailbox_id where "
-                        + MINE
-                        + " group by b.id, b.name order by b.name",
+        MapSqlParameterSource args = scope();
+        List<MailboxOption> mailboxes = jdbc.query(
+                """
+                select b.id, b.name, b.username,
+                       count(r.id) filter (where not r.auto_reply) as replies,
+                       count(r.id) filter (where not r.auto_reply and not exists (
+                           select 1 from reply_read x where x.reply_id = r.id and x.user_id = :me)) as unread
+                from bounce_mailbox b
+                left join reply r on r.mailbox_id = b.id
+                     and (cast(:owner as uuid) is null or r.owner_id = cast(:owner as uuid))
+                where b.deleted_at is null
+                group by b.id, b.name, b.username
+                having cast(:owner as uuid) is null or count(r.id) > 0
+                order by b.name
+                """,
                 args,
-                (rs, i) -> new Option(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)));
+                (rs, i) -> new MailboxOption(
+                        rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getLong(5)));
+        Long automatic =
+                jdbc.queryForObject("select count(*) from reply r where r.auto_reply and " + MINE, args, Long.class);
         List<Option> campaigns = jdbc.query(
                 "select r.campaign_id, max(j.campaign_name), count(*) from reply r join send_job j on j.id = r.job_id"
                         + " where " + MINE
                         + " group by r.campaign_id order by max(r.received_at) desc limit 200",
                 args,
                 (rs, i) -> new Option(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)));
-        return new Filters(mailboxes, campaigns);
+        return new Filters(mailboxes, campaigns, automatic == null ? 0 : automatic);
     }
 
     private static Optional<UUID> owner() {
         return MailPilotSecurity.ownerLimit(VIEW);
+    }
+
+    /** The caller's owner limit ({@code :owner}) and id ({@code :me}, for their read state). */
+    private static MapSqlParameterSource scope() {
+        return new MapSqlParameterSource("owner", owner().orElse(null))
+                .addValue(
+                        "me",
+                        MailPilotSecurity.currentUser()
+                                .map(MailPilotPrincipal::userId)
+                                .orElse(null));
     }
 
     private static ReplyRow row(ResultSet rs, int i) throws SQLException {
@@ -327,7 +464,7 @@ public class ReplyService {
                 rs.getBoolean("auto_reply"),
                 rs.getBoolean("has_attachments"),
                 instant(rs.getTimestamp("received_at")),
-                rs.getTimestamp("read_at") != null);
+                rs.getBoolean("is_read"));
     }
 
     private static Instant instant(Timestamp t) {

@@ -1,6 +1,9 @@
 spring:
   application:
     name: platform-service
+  # Local secrets kept out of git (MinIO login): KEY=value lines in .env.local at the project root
+  config:
+    import: optional:file:${MAILPILOT_LOCAL_ENV:../../../.env.local}[.properties]
   threads:
     virtual:
       enabled: true
@@ -71,6 +74,14 @@ mailpilot:
     active-master-key: k1
   storage:
     root: ${STORAGE_ROOT:../../../storage}/platform
+    # local: files under root; s3: an S3-compatible store such as MinIO (this service's objects under its prefix)
+    type: ${STORAGE_TYPE:local}
+    s3:
+      endpoint: ${S3_ENDPOINT:}             # the API port (MinIO 9000), not the web console
+      bucket: ${S3_BUCKET:mailpilot}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      prefix: platform
   platform:
     # The company as it is before an administrator fills in the settings page
     company-defaults:

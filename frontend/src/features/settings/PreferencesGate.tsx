@@ -46,7 +46,7 @@ export function PreferencesGate({ children }: { children: ReactNode }) {
 
   if (!loaded) {
     return (
-      <Flex justify="center" align="center" style={{ minHeight: '100vh' }}>
+      <Flex justify="center" align="center" style={{ minHeight: 'var(--mp-vh, 100vh)' }}>
         <Spin size="large" aria-label="Loading your settings" />
       </Flex>
     );

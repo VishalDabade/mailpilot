@@ -202,6 +202,20 @@ public class ProviderService {
         }
     }
 
+    /**
+     * Connects and signs in with these settings, without saving anything (the one-step account form checks
+     * before it saves). The same rules as {@link #create}; a refusal throws {@link MailFailure}.
+     */
+    public String check(ProviderInput in) {
+        ProviderKind kind = kind(in.kind());
+        Connection c = connection(kind, in);
+        if (blank(in.password())) {
+            throw rule("PASSWORD_REQUIRED", "password", "Enter the password to sign in with");
+        }
+        mail.check(new SmtpSettings(c.host(), c.port(), c.security(), c.username(), checkedPassword(in.password())));
+        return "Signed in to " + c.host() + ":" + c.port();
+    }
+
     /** The SMTP host of the default provider (for the SPF advice of sending domains). */
     @Transactional(readOnly = true)
     public java.util.Optional<String> defaultHost() {
@@ -397,7 +411,7 @@ public class ProviderService {
                 p.getVersion() == null ? 0 : p.getVersion());
     }
 
-    static BusinessRuleException rule(String code, String field, String message) {
+    public static BusinessRuleException rule(String code, String field, String message) {
         return new BusinessRuleException(code, message, List.of(new ApiFieldError(field, code, message)));
     }
 }

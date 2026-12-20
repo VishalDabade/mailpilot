@@ -18,7 +18,6 @@ import {
   HistoryOutlined,
   IdcardOutlined,
   KeyOutlined,
-  LayoutOutlined,
   LinkOutlined,
   LockOutlined,
   LogoutOutlined,
@@ -45,6 +44,7 @@ import {
 import {
   Alert,
   Avatar,
+  Badge,
   Button,
   Drawer,
   Dropdown,
@@ -60,6 +60,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
+import { useUnreadReplies } from '@/features/replies/useUnreadReplies';
 import { useAuth } from '@/shared/auth/useAuth';
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { humanize } from '@/shared/ui/format';
@@ -79,7 +80,6 @@ const ICONS: Record<NavIcon, ReactNode> = {
   scheduled: <ClockCircleOutlined />,
   drafts: <EditOutlined />,
   abtest: <ExperimentOutlined />,
-  builder: <LayoutOutlined />,
   templates: <FileTextOutlined />,
   media: <PictureOutlined />,
   workflows: <ApartmentOutlined />,
@@ -114,7 +114,8 @@ function initials(name: string): string {
   return letters.join('').toUpperCase() || '?';
 }
 
-function menuItems(items: NavItem[]): MenuProps['items'] {
+/** `badges`: a count to show beside an item, by its path. */
+function menuItems(items: NavItem[], badges: Record<string, number>): MenuProps['items'] {
   const sections = new Map<string, NavItem[]>();
   for (const item of items)
     sections.set(item.section, [...(sections.get(item.section) ?? []), item]);
@@ -122,7 +123,23 @@ function menuItems(items: NavItem[]): MenuProps['items'] {
     type: 'group' as const,
     key: `section-${section}`,
     label: section,
-    children: entries.map((e) => ({ key: e.to, icon: ICONS[e.icon], label: e.label })),
+    children: entries.map((e) => ({
+      key: e.to,
+      icon: ICONS[e.icon],
+      label: badges[e.to] ? (
+        <Flex align="center" justify="space-between" gap={8}>
+          <span>{e.label}</span>
+          <Badge
+            count={badges[e.to]}
+            overflowCount={99}
+            size="small"
+            aria-label={`${badges[e.to]} unread`}
+          />
+        </Flex>
+      ) : (
+        e.label
+      ),
+    })),
   }));
 }
 
@@ -155,13 +172,16 @@ export function AppShell() {
   }, [collapsed]);
 
   const visible = useMemo(() => (user ? visibleNavItems(user) : []), [user]);
+  const unreadReplies = useUnreadReplies(visible.some((i) => i.to === '/replies'));
   if (!user) return null; // RequireAuth renders the shell only for a signed-in user
 
   const selected = activeNavItem(location.pathname, visible)?.to;
   const menu = (
     <Menu
       mode="inline"
-      items={menuItems(visible)}
+      theme="dark"
+      className="mp-nav"
+      items={menuItems(visible, { '/replies': unreadReplies })}
       selectedKeys={selected ? [selected] : []}
       onClick={({ key }) => navigate(key)}
       style={{ borderInlineEnd: 0 }}
@@ -194,7 +214,7 @@ export function AppShell() {
   ];
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
+    <Layout style={{ minHeight: 'var(--mp-vh, 100vh)' }}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -205,8 +225,11 @@ export function AppShell() {
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
           size={264}
-          title={<BrandMark />}
-          styles={{ body: { padding: '8px 0' } }}
+          title={<BrandMark brand />}
+          styles={{
+            header: { background: '#0f1a3a', borderBottom: '1px solid rgba(255,255,255,0.08)' },
+            body: { padding: '8px 0', background: '#0f1a3a' },
+          }}
         >
           <nav aria-label="Main">{menu}</nav>
         </Drawer>
@@ -217,19 +240,22 @@ export function AppShell() {
           collapsed={collapsed}
           trigger={null}
           style={{
-            borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
             position: 'sticky',
             top: 0,
-            height: '100vh',
+            height: 'var(--mp-vh, 100vh)',
             overflow: 'auto',
           }}
         >
           <Flex
             align="center"
             justify={collapsed ? 'center' : 'flex-start'}
-            style={{ height: 60, padding: collapsed ? 0 : '0 20px' }}
+            style={{
+              height: 72,
+              padding: collapsed ? 0 : '0 20px',
+              borderBottom: '1px solid rgba(255,255,255,0.08)',
+            }}
           >
-            <BrandMark collapsed={collapsed} />
+            <BrandMark collapsed={collapsed} brand />
           </Flex>
           <nav aria-label="Main" style={{ paddingTop: 4 }}>
             {menu}
@@ -237,7 +263,7 @@ export function AppShell() {
         </Layout.Sider>
       )}
 
-      <Layout>
+      <Layout className="mp-main">
         <Layout.Header
           style={{
             position: 'sticky',
@@ -301,6 +327,7 @@ export function AppShell() {
 
         <Layout.Content
           id="main"
+          className="mp-content"
           tabIndex={-1}
           style={{
             padding: mobile ? 16 : 24,

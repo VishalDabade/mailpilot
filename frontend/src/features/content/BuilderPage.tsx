@@ -118,7 +118,7 @@ export function BuilderPage() {
   }
   if (!detail.data) {
     return (
-      <Flex justify="center" align="center" style={{ height: '100vh' }}>
+      <Flex justify="center" align="center" style={{ height: 'var(--mp-vh, 100vh)' }}>
         <Spin size="large" aria-label="Loading template" />
       </Flex>
     );
@@ -357,7 +357,7 @@ function Builder({ initial }: { initial: TemplateDetail }) {
       });
 
   return (
-    <Flex vertical style={{ height: '100vh', background: token.colorBgLayout }}>
+    <Flex vertical style={{ height: 'var(--mp-vh, 100vh)', background: token.colorBgLayout }}>
       {/* top bar */}
       <Flex
         align="center"

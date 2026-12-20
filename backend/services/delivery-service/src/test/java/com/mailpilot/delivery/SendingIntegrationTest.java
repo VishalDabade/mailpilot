@@ -132,6 +132,8 @@ class SendingIntegrationTest {
         smtp = new FakeSmtpServer("mailer", "pw");
         INBOX.clear();
         jdbc.update("delete from campaign_unsubscribe");
+        jdbc.update("delete from reply_answer");
+        jdbc.update("delete from reply_read");
         jdbc.update("delete from reply");
         jdbc.update("delete from bounce_event");
         jdbc.update("delete from bounce_mailbox");
@@ -569,9 +571,24 @@ class SendingIntegrationTest {
 
     /** Starts a send of one campaign, owned by {@code owner}, to these addresses, and sends it. */
     private void sendCampaign(UUID sender, UUID campaignId, String name, UUID owner, String... emails) {
+        sendCampaign(sender, campaignId, name, "Hi", owner, emails);
+    }
+
+    private void sendCampaign(UUID sender, UUID campaignId, String name, String subject, UUID owner, String... emails) {
         UUID sendId = UUID.randomUUID();
         sending.requested(new SendingEvents.SendRequested(
-                sendId, campaignId, name, owner, sender, "Shop", "news@shop.example", null, "Hi", null, false, false));
+                sendId,
+                campaignId,
+                name,
+                owner,
+                sender,
+                "Shop",
+                "news@shop.example",
+                null,
+                subject,
+                null,
+                false,
+                false));
         sending.emailReady(new SendingEvents.EmailReady(sendId, campaignId, true, "<p>Hi</p>" + UNSUBSCRIBE));
         sending.recipients(new SendingEvents.Recipients(
                 sendId,
@@ -808,6 +825,17 @@ class SendingIntegrationTest {
                         .path("unread")
                         .asLong())
                 .isEqualTo(2);
+        // the folders: each sender mailbox with its address and unread replies from people; Other holds the rest
+        JsonNode folders = call(get(replies + "/filters").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(folders.path("mailboxes").path(0).path("address").asText()).isEqualTo("news@shop.example");
+        assertThat(folders.path("mailboxes").path(0).path("replies").asLong()).isEqualTo(2);
+        assertThat(folders.path("mailboxes").path(0).path("unread").asLong()).isEqualTo(2);
+        assertThat(folders.path("automatic").asLong()).isEqualTo(1);
+        JsonNode other = call(get(replies + "?autoOnly=true").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(other).hasSize(1);
+        assertThat(other.path(0).path("autoReply").asBoolean()).isTrue();
         assertThat(call(get(replies + "?q=pune").header("Authorization", boss), 200)
                         .path("data")
                         .path(0)
@@ -886,6 +914,233 @@ class SendingIntegrationTest {
 
         // without the permission
         call(get(replies).header("Authorization", admin), 403);
+    }
+
+    @Test
+    void repliesAreMatchedBySubjectToldToTheOwnerReadPerPersonMovedAndAnswered() throws Exception {
+        UUID sender = setUp(null);
+        UUID ana = UUID.randomUUID();
+        UUID winter = UUID.randomUUID();
+        UUID spring = UUID.randomUUID();
+        sendCampaign(sender, winter, "Winter sale", "Winter sale for {{first_name}}", ana, "cara@example.org");
+        sendCampaign(sender, spring, "Spring news", "Spring news", ana, "cara@example.org");
+        int campaignEmails = smtp.received.size();
+        // no In-Reply-To: the subject tells it answers the winter sale, though spring news was sent last
+        INBOX.add(mail(
+                "From: Cara <cara@example.org>",
+                "Subject: RE: Fwd: Winter sale for Cara",
+                "Message-ID: <reply-c@example.org>",
+                "",
+                "Is the sale on in Pune too?",
+                ""));
+        String boss = TestJwt.user()
+                .name("Ada Admin")
+                .perms(
+                        "deliverability.provider.create",
+                        "deliverability.provider.update",
+                        "campaign.reply.view",
+                        "campaign.reply.send",
+                        "analytics.report.view")
+                .bearer();
+        String boxId = call(
+                        post("/api/v1/delivery/bounce-mailboxes")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of(
+                                        "name", "Shop inbox",
+                                        "host", "imap.shop.example",
+                                        "port", 993,
+                                        "security", "SSL",
+                                        "username", "news@shop.example",
+                                        "password", "secret-pw"))),
+                        201)
+                .path("data")
+                .path("id")
+                .asText();
+        call(post("/api/v1/delivery/bounce-mailboxes/" + boxId + "/read").header("Authorization", boss), 200);
+
+        String replies = "/api/v1/delivery/replies";
+        String id = call(get(replies).header("Authorization", boss), 200)
+                .path("data")
+                .path(0)
+                .path("id")
+                .asText();
+        JsonNode detail =
+                call(get(replies + "/" + id).header("Authorization", boss), 200).path("data");
+        assertThat(detail.path("matchedBy").asText()).isEqualTo("SUBJECT");
+        assertThat(detail.path("reply").path("campaignName").asText()).isEqualTo("Winter sale");
+
+        // on the contact's timeline, and the campaign owner is told in the app
+        JsonNode engaged = json.readTree(jdbc.queryForObject(
+                "select payload::text from delivery_outbox_event where event_type = ?",
+                String.class,
+                com.mailpilot.delivery.tracking.application.TrackingEvents.ENGAGED));
+        assertThat(engaged.path("kind").asText()).isEqualTo("REPLY");
+        assertThat(engaged.path("campaignName").asText()).isEqualTo("Winter sale");
+        assertThat(engaged.path("subject").asText()).isEqualTo("RE: Fwd: Winter sale for Cara");
+        JsonNode notice = json.readTree(jdbc.queryForObject(
+                "select payload::text from delivery_outbox_event where event_type = ?",
+                String.class,
+                com.mailpilot.common.events.notify.NotificationRequest.EVENT_TYPE));
+        assertThat(notice.path("kind").asText()).isEqualTo("campaign.replied");
+        assertThat(notice.path("recipients").path(0).path("userId").asText()).isEqualTo(ana.toString());
+        assertThat(notice.path("params").path("count").asText()).isEqualTo("1");
+        assertThat(notice.path("params").path("replies").asText()).isEqualTo("reply");
+        assertThat(notice.path("params").path("from").asText()).isEqualTo("Cara");
+        assertThat(notice.path("link").asText()).isEqualTo("/replies?campaignId=" + winter);
+
+        // read is each person's own
+        String other =
+                TestJwt.user().name("Oli Other").perms("campaign.reply.view").bearer();
+        call(put(replies + "/" + id + "/read").header("Authorization", boss), 200);
+        assertThat(call(get(replies + "/summary").header("Authorization", boss), 200)
+                        .path("data")
+                        .path("unread")
+                        .asLong())
+                .isZero();
+        assertThat(call(get(replies + "/summary").header("Authorization", other), 200)
+                        .path("data")
+                        .path("unread")
+                        .asLong())
+                .isEqualTo(1);
+        assertThat(call(get(replies + "/" + id).header("Authorization", other), 200)
+                        .path("data")
+                        .path("reply")
+                        .path("read")
+                        .asBoolean())
+                .isFalse();
+
+        // the reply rate in the report
+        String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        JsonNode totals = call(
+                        get("/api/v1/delivery/reports/campaigns?from=" + today + "&to=" + today + "&tz=UTC")
+                                .header("Authorization", boss),
+                        200)
+                .path("data")
+                .path("totals");
+        assertThat(totals.path("replied").asLong()).isEqualTo(1);
+        assertThat(totals.path("replyRate").asDouble()).isEqualTo(0.5);
+
+        // moved by hand to the other email sent to Cara; never to one sent to someone else
+        JsonNode candidates = call(get(replies + "/" + id + "/candidates").header("Authorization", boss), 200)
+                .path("data");
+        assertThat(candidates).hasSize(2);
+        String springEmail = null;
+        for (JsonNode c : candidates) {
+            if (c.path("campaignName").asText().equals("Spring news")) {
+                springEmail = c.path("messageId").asText();
+                assertThat(c.path("current").asBoolean()).isFalse();
+            }
+        }
+        assertThat(springEmail).isNotNull();
+        sendCampaign(sender, UUID.randomUUID(), "Other", "Other", ana, "dev@example.com");
+        UUID notCaras = messageTo("dev@example.com");
+        call(
+                put(replies + "/" + id + "/campaign")
+                        .header("Authorization", boss)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("messageId", notCaras.toString()))),
+                422);
+        JsonNode moved = call(
+                        put(replies + "/" + id + "/campaign")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of("messageId", springEmail))),
+                        200)
+                .path("data");
+        assertThat(moved.path("matchedBy").asText()).isEqualTo("MANUAL");
+        assertThat(moved.path("reply").path("campaignName").asText()).isEqualTo("Spring news");
+
+        // answered from MailPilot: from the mailbox's address, in the same conversation, their reply quoted
+        call(
+                post(replies + "/" + id + "/answer")
+                        .header("Authorization", other)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Yes\"}"),
+                403);
+        call(
+                post(replies + "/" + id + "/answer")
+                        .header("Authorization", boss)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"  \"}"),
+                422);
+        int before = smtp.received.size();
+        JsonNode answered = call(
+                        post(replies + "/" + id + "/answer")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"text\":\"Yes, in every city.\\nSee you!\"}"),
+                        200)
+                .path("data");
+        assertThat(answered.path("answers")).hasSize(1);
+        assertThat(answered.path("answers").path(0).path("status").asText()).isEqualTo("SENT");
+        assertThat(answered.path("answers").path(0).path("subject").asText())
+                .isEqualTo("RE: Fwd: Winter sale for Cara");
+        assertThat(answered.path("answers").path(0).path("sentByName").asText()).isEqualTo("Ada Admin");
+        assertThat(smtp.received).hasSize(before + 1);
+        FakeSmtpServer.Received sent = smtp.received.get(before);
+        assertThat(sent.from()).isEqualTo("<news@shop.example>");
+        assertThat(sent.to()).containsExactly("<cara@example.org>");
+        assertThat(sent.data())
+                .contains("In-Reply-To: <reply-c@example.org>")
+                .contains("References: <reply-c@example.org>")
+                .contains("Yes, in every city.")
+                .contains("________________________________")
+                .contains("From: Cara <cara@example.org>")
+                .contains("Subject: RE: Fwd: Winter sale for Cara")
+                .contains("Is the sale on in Pune too?");
+        assertThat(campaignEmails).isEqualTo(2);
+
+        // the full editor: To, Cc and Bcc, formatted text; Bcc is never written into the email, scripts and
+        // event handlers never go out
+        before = smtp.received.size();
+        answered = call(
+                        post(replies + "/" + id + "/answer")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of(
+                                        "to",
+                                        List.of("cara@example.org", "team@cara.example"),
+                                        "cc",
+                                        List.of("dev@example.com", "CARA@example.org"),
+                                        "bcc",
+                                        List.of("boss@shop.example"),
+                                        "subject",
+                                        "Prices",
+                                        "html",
+                                        "<p onclick=\"x()\"><b>Sure</b> <a href=\"javascript:alert(1)\">no</a>"
+                                                + "<script>alert(1)</script></p>"))),
+                        200)
+                .path("data");
+        JsonNode second = answered.path("answers").path(1);
+        assertThat(second.path("toEmail").asText()).isEqualTo("cara@example.org, team@cara.example");
+        assertThat(second.path("cc").asText()).as("each address once").isEqualTo("dev@example.com");
+        assertThat(second.path("bcc").asText()).isEqualTo("boss@shop.example");
+        assertThat(second.path("html").asText()).isEqualTo("<p><b>Sure</b> <a>no</a></p>");
+        sent = smtp.received.get(before);
+        assertThat(sent.to())
+                .containsExactly(
+                        "<cara@example.org>", "<team@cara.example>", "<dev@example.com>", "<boss@shop.example>");
+        assertThat(sent.data())
+                .contains("Cc: dev@example.com")
+                .doesNotContain("Bcc")
+                .doesNotContain("boss@shop.example")
+                .doesNotContain("script")
+                .doesNotContain("onclick")
+                .doesNotContain("javascript");
+        // nobody to send to, or too many
+        call(
+                post(replies + "/" + id + "/answer")
+                        .header("Authorization", boss)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"to\":[],\"html\":\"Hi\"}"),
+                422);
+        call(
+                post(replies + "/" + id + "/answer")
+                        .header("Authorization", boss)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"to\":[\"not an address\"],\"html\":\"Hi\"}"),
+                422);
     }
 
     @Test
@@ -1465,5 +1720,77 @@ class SendingIntegrationTest {
                         .getResponse()
                         .getStatus())
                 .isEqualTo(403);
+    }
+
+    @Test
+    void aSendingAccountIsTestedThenSavedWholeOrNotAtAll() throws Exception {
+        String accounts = "/api/v1/delivery/sending-accounts";
+        Map<String, Object> account = new HashMap<>();
+        account.put("email", "News@Shop.Example");
+        account.put("name", "Shop News");
+        account.put("kind", "SMTP");
+        account.put("smtpHost", "127.0.0.1");
+        account.put("smtpPort", smtp.port());
+        account.put("smtpSecurity", "NONE");
+        account.put("smtpUsername", "mailer");
+        account.put("smtpPassword", "wrong");
+        account.put("readInbox", true);
+        account.put("imapHost", "outlook.office365.com");
+        account.put("imapPort", 993);
+        account.put("imapSecurity", "SSL");
+        account.put("imapAuth", "MICROSOFT");
+        account.put("tenantId", "hareandturtle.onmicrosoft.com");
+        account.put("clientId", "11111111-2222-3333-4444-555555555555");
+        account.put("imapPassword", "wrong");
+        account.put("makeDefault", true);
+
+        // the test signs in for sending and to the mailbox and looks at the domain, saving nothing
+        JsonNode checks = as(post(accounts + "/test"), account, 200).path("data");
+        assertThat(checks).hasSize(3);
+        assertThat(checks.get(0).path("part").asText()).isEqualTo("SENDING");
+        assertThat(checks.get(0).path("status").asText()).isEqualTo("FAIL");
+        assertThat(checks.get(1).path("part").asText()).isEqualTo("DOMAIN");
+        assertThat(checks.get(1).path("status").asText()).isEqualTo("WARN");
+        assertThat(checks.get(1).path("detail").asText()).contains("shop.example is not added");
+        assertThat(checks.get(2).path("status").asText()).isEqualTo("FAIL");
+        account.put("smtpPassword", "pw");
+        account.put("imapPassword", "app-secret");
+        checks = as(post(accounts + "/test"), account, 200).path("data");
+        assertThat(checks.get(0).path("status").asText()).isEqualTo("OK");
+        assertThat(checks.get(2).path("status").asText()).isEqualTo("OK");
+        assertThat(jdbc.queryForObject("select count(*) from email_provider", Long.class))
+                .isZero();
+
+        // a refused part saves nothing, and says which part of the form it is about
+        account.put("tenantId", "");
+        JsonNode refused = as(post(accounts), account, 422);
+        assertThat(refused.toString()).contains("Replies and bounces:");
+        assertThat(jdbc.queryForObject("select count(*) from email_provider", Long.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from sender", Long.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from bounce_mailbox", Long.class))
+                .isZero();
+
+        // saved together: provider named after the address, the sender, the inbox; both made the default
+        account.put("tenantId", "hareandturtle.onmicrosoft.com");
+        JsonNode saved = as(post(accounts), account, 201).path("data");
+        assertThat(saved.path("provider").path("name").asText()).isEqualTo("News@shop.example");
+        assertThat(saved.path("provider").path("isDefault").asBoolean()).isTrue();
+        assertThat(saved.path("sender").path("email").asText()).isEqualTo("News@shop.example");
+        assertThat(saved.path("sender").path("isDefault").asBoolean()).isTrue();
+        assertThat(saved.path("mailbox").path("name").asText()).isEqualTo("Shop News inbox");
+        assertThat(jdbc.queryForObject("select count(*) from bounce_mailbox", Long.class))
+                .isEqualTo(1);
+
+        // without the sender permission: refused
+        String providerOnly =
+                TestJwt.user().perms("deliverability.provider.create").bearer();
+        call(
+                post(accounts)
+                        .header("Authorization", providerOnly)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(account)),
+                403);
     }
 }

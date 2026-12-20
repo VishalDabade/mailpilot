@@ -173,7 +173,8 @@ class SuppressionIntegrationTest extends AudienceIntegrationTest {
                 null,
                 "Mobile",
                 "IN",
-                at));
+                at,
+                null));
         engagement.record(new com.mailpilot.audience.contact.application.EmailEngagement.Engaged(
                 java.util.UUID.fromString(id),
                 campaign,
@@ -183,7 +184,8 @@ class SuppressionIntegrationTest extends AudienceIntegrationTest {
                 "https://shop.example/sale",
                 "Unknown",
                 null,
-                at.plusSeconds(30)));
+                at.plusSeconds(30),
+                null));
         // a contact that is gone: nothing
         engagement.record(new com.mailpilot.audience.contact.application.EmailEngagement.Engaged(
                 java.util.UUID.randomUUID(),
@@ -194,7 +196,8 @@ class SuppressionIntegrationTest extends AudienceIntegrationTest {
                 null,
                 null,
                 null,
-                at));
+                at,
+                null));
 
         JsonNode items = call(get(BASE + "/contacts/" + id + "/activity").header("Authorization", token()), 200)
                 .path("data")

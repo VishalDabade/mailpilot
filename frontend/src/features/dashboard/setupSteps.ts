@@ -45,7 +45,7 @@ export function setupSteps({ setup, audience, companySaved, templates }: SetupIn
         'The SMTP server or service that sends your emails. Test the connection once it is added.',
       done: setup.providers > 0 && setup.providerTested,
       optional: false,
-      to: '/deliverability/providers',
+      to: '/deliverability/accounts',
       permission: 'deliverability.provider.view',
     },
     {
@@ -65,7 +65,7 @@ export function setupSteps({ setup, audience, companySaved, templates }: SetupIn
       detail: 'The From name and address your contacts see.',
       done: setup.senders > 0,
       optional: false,
-      to: '/deliverability/senders',
+      to: '/deliverability/accounts?tab=senders',
       permission: 'deliverability.sender.view',
     },
     {
@@ -113,7 +113,7 @@ export function setupSteps({ setup, audience, companySaved, templates }: SetupIn
       detail: 'Check that your provider delivers to your own inbox.',
       done: setup.testEmailsSent > 0,
       optional: false,
-      to: '/deliverability/providers',
+      to: '/deliverability/accounts',
       permission: 'deliverability.provider.view',
     },
     {

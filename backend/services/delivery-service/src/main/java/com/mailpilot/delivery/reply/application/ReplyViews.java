@@ -29,7 +29,8 @@ public final class ReplyViews {
 
     /**
      * One reply, to read. {@code html} is shown only in a sandboxed frame. {@code answered}: the email it
-     * answers (its subject and when it was sent).
+     * answers (its subject and when it was sent). {@code matchedBy}: HEADER, SUBJECT, ADDRESS or MANUAL.
+     * {@code answers}: what people sent back from MailPilot, oldest first.
      */
     public record ReplyDetail(
             ReplyRow reply,
@@ -40,7 +41,41 @@ public final class ReplyViews {
             String matchedBy,
             String mailboxAddress,
             String answeredSubject,
-            Instant answeredAt) {}
+            Instant answeredAt,
+            List<AnswerView> answers) {}
+
+    /**
+     * An answer sent from MailPilot. {@code toEmail}, {@code cc}, {@code bcc}: addresses separated by commas
+     * (null: none). {@code html}: the cleaned formatted text, without the quoted reply. {@code status}: SENT or
+     * FAILED.
+     */
+    public record AnswerView(
+            UUID id,
+            String fromEmail,
+            String toEmail,
+            String cc,
+            String bcc,
+            String subject,
+            String text,
+            String html,
+            String status,
+            String error,
+            String sentByName,
+            Instant sentAt) {}
+
+    /**
+     * What to send back. {@code to}: null means the person who replied. An empty subject means "Re: " and the
+     * reply's. {@code html} from the editor (cleaned before sending), else {@code text}.
+     */
+    public record AnswerInput(
+            List<String> to, List<String> cc, List<String> bcc, String subject, String html, String text) {}
+
+    /** A campaign email sent to the person who replied: the reply can be moved to answer it. */
+    public record Candidate(
+            UUID messageId, UUID campaignId, String campaignName, String subject, Instant sentAt, boolean current) {}
+
+    /** Which email the reply answers, chosen by a person. */
+    public record ReassignInput(UUID messageId) {}
 
     /** Unread replies, for the menu badge. */
     public record ReplySummary(long unread) {}
@@ -48,6 +83,15 @@ public final class ReplyViews {
     /** A choice in the inbox filters. */
     public record Option(UUID id, String name, long replies) {}
 
-    /** The inbox filters: mailboxes and campaigns that have replies the caller may see. */
-    public record Filters(List<Option> mailboxes, List<Option> campaigns) {}
+    /**
+     * A sender mailbox, for the folder list: its address (sign-in name), the replies from people in it and how
+     * many of those the caller has not opened.
+     */
+    public record MailboxOption(UUID id, String name, String address, long replies, long unread) {}
+
+    /**
+     * The inbox filters: mailboxes (every one for those who see all replies, else those with replies the caller
+     * may see) and campaigns that have replies; {@code automatic}: how many automatic replies there are.
+     */
+    public record Filters(List<MailboxOption> mailboxes, List<Option> campaigns, long automatic) {}
 }

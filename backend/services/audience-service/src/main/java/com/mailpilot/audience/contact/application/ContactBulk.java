@@ -347,16 +347,24 @@ public class ContactBulk {
         return new Outcome(changed.size(), ids.size() - changed.size());
     }
 
-    /** Gives the contacts to another person: they become its owner (creator), with their scope. */
+    /**
+     * Gives the contacts to another person: they become its owner (creator), with their scope. An address is
+     * unique per owner, so contacts whose address the new owner already has are left as they are (skipped), as
+     * is all but one of several chosen contacts with the same address.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Outcome owner(List<UUID> ids, UUID newOwner, String newOwnerName, UUID owner) {
         Instant now = Instant.now(clock);
         List<UUID> changed = ids(
-                "update contact set created_by = ?, owner_name = ?, updated_at = ?, updated_by = ?,"
+                "update contact k set created_by = ?, owner_name = ?, updated_at = ?, updated_by = ?,"
                         + " version = version + 1"
-                        + " where id = any(?) and deleted_at is null and created_by <> ?"
-                        + " and (cast(? as uuid) is null or created_by = cast(? as uuid))"
-                        + " returning id",
+                        + " where k.id = any(?) and k.deleted_at is null and k.created_by <> ?"
+                        + " and (cast(? as uuid) is null or k.created_by = cast(? as uuid))"
+                        + " and not exists (select 1 from contact o where o.deleted_at is null and o.created_by = ?"
+                        + " and lower(o.email) = lower(k.email))"
+                        + " and k.id = (select min(d.id::text)::uuid from contact d where d.id = any(?)"
+                        + " and d.deleted_at is null and lower(d.email) = lower(k.email))"
+                        + " returning k.id",
                 newOwner,
                 newOwnerName,
                 now,
@@ -364,7 +372,9 @@ public class ContactBulk {
                 ids,
                 newOwner,
                 owner,
-                owner);
+                owner,
+                newOwner,
+                ids);
         activity.recordMany(SubjectType.CONTACT, changed, OWNER_CHANGED, Map.of("to", newOwnerName));
         return new Outcome(changed.size(), ids.size() - changed.size());
     }

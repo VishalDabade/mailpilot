@@ -16,7 +16,6 @@ export type NavIcon =
   | 'drafts'
   | 'replies'
   | 'abtest'
-  | 'builder'
   | 'templates'
   | 'media'
   | 'workflows'
@@ -165,14 +164,6 @@ export const NAV_ITEMS: NavItem[] = [
   },
 
   {
-    to: '/builder',
-    label: 'Email builder',
-    icon: 'builder',
-    section: 'Email design',
-    anyPermission: ['design.template.create'],
-    step: 'C-02',
-  },
-  {
     to: '/templates',
     label: 'Templates',
     icon: 'templates',
@@ -257,28 +248,16 @@ export const NAV_ITEMS: NavItem[] = [
     step: 'D-01',
   },
   {
-    to: '/deliverability/senders',
-    label: 'Senders',
-    icon: 'senders',
-    section: 'Deliverability',
-    anyPermission: ['deliverability.sender.view'],
-    step: 'D-01',
-  },
-  {
-    to: '/deliverability/providers',
-    label: 'Email providers',
+    to: '/deliverability/accounts',
+    label: 'Sending accounts',
     icon: 'providers',
     section: 'Deliverability',
-    anyPermission: ['deliverability.provider.view'],
+    anyPermission: [
+      'deliverability.provider.view',
+      'deliverability.sender.view',
+      'deliverability.domain.view',
+    ],
     step: 'D-02',
-  },
-  {
-    to: '/deliverability/bounces',
-    label: 'Bounces',
-    icon: 'bounces',
-    section: 'Deliverability',
-    anyPermission: ['deliverability.domain.view'],
-    step: 'T-01',
   },
   {
     to: '/deliverability/suppression',

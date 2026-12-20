@@ -226,7 +226,7 @@ public class ContactService {
         Map<String, Object> custom = CustomValues.check(fields.findAll(), in.custom(), errors);
         List<Tag> chosen = tags(tagIds, errors);
         failOn(errors);
-        emailFree(details.email(), null);
+        emailFree(details.email(), null, ActorContext.currentOrSystem(), ContactAccess.CREATE);
 
         Instant now = Instant.now(clock);
         Contact c = Contact.create(
@@ -271,7 +271,7 @@ public class ContactService {
         Map<String, Object> custom = CustomValues.check(fields.findAll(), in.custom(), errors);
         failOn(errors);
         if (!details.email().equalsIgnoreCase(c.getEmail())) {
-            emailFree(details.email(), id);
+            emailFree(details.email(), id, c.getCreatedBy(), ContactAccess.UPDATE);
         }
         List<String> changed = new ArrayList<>(c.update(details));
         c.replaceCustom(custom).forEach(key -> changed.add("custom:" + key));
@@ -420,11 +420,11 @@ public class ContactService {
     public ContactView restore(UUID id) {
         Contact c = contacts.findDeleted(id).orElseThrow(() -> NotFoundException.of("Contact"));
         ContactAccess.check(c, ContactAccess.DELETE);
-        contacts.findByEmail(c.getEmail()).ifPresent(other -> {
+        if (clash(c.getEmail(), id, c.getCreatedBy(), ContactAccess.DELETE)) {
             throw new ConflictException(
                     "CONTACT_EMAIL_TAKEN",
                     "Another contact now has " + c.getEmail() + "; change or delete that one first");
-        });
+        }
         c.restore();
         contacts.saveAndFlush(c);
         activity.record(SubjectType.CONTACT, id, RESTORED, Map.of());
@@ -511,10 +511,22 @@ public class ContactService {
                 contacts.findById(id).orElseThrow(() -> NotFoundException.of("Contact")), permission);
     }
 
-    private void emailFree(String email, UUID self) {
-        contacts.findByEmail(email).filter(other -> !other.getId().equals(self)).ifPresent(other -> {
+    private void emailFree(String email, UUID self, UUID recordOwner, String permission) {
+        if (clash(email, self, recordOwner, permission)) {
             throw new ConflictException("CONTACT_EMAIL_TAKEN", "There is already a contact with " + email);
-        });
+        }
+    }
+
+    /**
+     * Another live contact has the address. An address is unique per owner; people who see every contact (ALL
+     * scope) also keep it unique across the company, as before. People limited to their own contacts (OWN)
+     * clash only with their own, so another person's contacts are never revealed.
+     */
+    private boolean clash(String email, UUID self, UUID recordOwner, String permission) {
+        boolean ownOnly = ContactAccess.ownerFilter(permission).isPresent();
+        return contacts.findAllByEmail(email).stream()
+                .filter(other -> !other.getId().equals(self))
+                .anyMatch(other -> !ownOnly || other.getCreatedBy().equals(recordOwner));
     }
 
     private List<Tag> tags(Collection<UUID> ids, List<ApiFieldError> errors) {

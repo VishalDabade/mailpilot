@@ -37,6 +37,8 @@ const METRICS: Metrics = {
   clickToOpenRate: 0.5,
   unsubscribeRate: 1 / 3,
   complaintRate: 0,
+  replied: 0,
+  replyRate: 0,
 };
 const REPORT: CampaignReport = {
   from: '2026-12-13',

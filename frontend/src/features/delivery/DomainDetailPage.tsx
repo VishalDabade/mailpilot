@@ -35,7 +35,8 @@ function StatusAlert({ d }: { d: SendingDomain }) {
         title={`${d.name} is verified.`}
         description={
           <>
-            You can add <Link to="/deliverability/senders">senders</Link> with addresses on it.
+            You can add <Link to="/deliverability/accounts?tab=senders">senders</Link> with
+            addresses on it.
             {d.records.some((r) => !r.required && r.ok === false) &&
               ' SPF or DMARC still need a change below: without them, more emails land in spam.'}
           </>

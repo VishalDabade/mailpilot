@@ -2,7 +2,6 @@ import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Button, Card, Col, Flex, Row, Segmented, Skeleton, Space, Typography } from 'antd';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AUDIENCE_PERMS } from '@/features/audience/api';
 import { CAMPAIGN_PERMS } from '@/features/campaigns/campaignApi';
 import { useCreateCampaign } from '@/features/campaigns/useCreateCampaign';
 import { DailyChart, StatTile } from '@/features/reports/ReportParts';
@@ -13,8 +12,8 @@ import { useAuth } from '@/shared/auth/useAuth';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { ErrorState } from '@/shared/ui/states';
 import { dashboardApi, DASHBOARD_VIEW } from './dashboardApi';
-import { CampaignTabs, RecentContacts, UsageCard } from './DashboardParts';
-import { GettingStarted, PublicLinksWarning } from './GettingStarted';
+import { CampaignTabs, UsageCard } from './DashboardParts';
+import { GettingStarted } from './GettingStarted';
 
 type Days = '7' | '30' | '90';
 const DAY_OPTIONS: { value: Days; label: string }[] = [
@@ -60,7 +59,6 @@ export function DashboardPage() {
   const canFigures = hasPermission(DASHBOARD_VIEW);
   const canCampaigns = hasPermission(CAMPAIGN_PERMS.view);
   const canReports = hasPermission(REPORT_VIEW);
-  const canContacts = hasPermission(AUDIENCE_PERMS.contactView);
   const key = `${period.from}:${period.to}`;
 
   const delivery = useApiQuery(canFigures ? `dashboard:delivery:${key}` : null, (signal) =>
@@ -167,6 +165,11 @@ export function DashboardPage() {
             note={`${count(t?.uniqueClicks ?? 0)} people clicked`}
           />
           <StatTile
+            label="Reply rate"
+            value={rate(t?.replyRate)}
+            note={`${count(t?.replied ?? 0)} people replied`}
+          />
+          <StatTile
             label="Bounce rate"
             value={rate(t?.bounceRate)}
             note={`${count(t?.bounced ?? 0)} bounced`}
@@ -250,7 +253,6 @@ export function DashboardPage() {
   return (
     <>
       {header}
-      {setup.data && <PublicLinksWarning setup={setup.data} />}
       {setup.data && a && <GettingStarted setup={setup.data} audience={a} />}
       {figures}
       {charts}
@@ -269,7 +271,6 @@ export function DashboardPage() {
         {canFigures && (
           <Col xs={24} xl={12}>
             <Flex vertical gap={16}>
-              {a?.recent && <RecentContacts items={a.recent} canOpen={canContacts} />}
               <UsageCard
                 contacts={a?.summary.total ?? null}
                 sentThisMonth={d?.sentThisMonth ?? null}

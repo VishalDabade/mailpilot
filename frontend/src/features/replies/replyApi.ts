@@ -2,6 +2,7 @@
 import { api } from '@/shared/api/client';
 
 export const REPLY_VIEW = 'campaign.reply.view';
+export const REPLY_SEND = 'campaign.reply.send';
 
 export interface ReplyRow {
   id: string;
@@ -34,13 +35,55 @@ export interface ReplyDetail {
   /** Shown only in a sandboxed frame: no scripts, remote images only when asked. */
   html: string | null;
   attachments: Attachment[];
-  /** Too large to keep: only its headers were read. */
+  /** Over 2 MB: its text was kept, its attachments stayed in the mailbox. */
   tooLarge: boolean;
-  /** HEADER: it names our email; ADDRESS: it came from an address we emailed. */
-  matchedBy: 'HEADER' | 'ADDRESS';
+  /**
+   * HEADER: it names our email; SUBJECT: it came from an address we emailed and answers that email's
+   * subject; ADDRESS: it came from an address we emailed (the last email sent there); MANUAL: chosen by a
+   * person.
+   */
+  matchedBy: 'HEADER' | 'SUBJECT' | 'ADDRESS' | 'MANUAL';
   mailboxAddress: string;
   answeredSubject: string | null;
   answeredAt: string | null;
+  /** Answers sent from MailPilot, oldest first. */
+  answers: Answer[];
+}
+
+export interface Answer {
+  id: string;
+  fromEmail: string;
+  /** Addresses separated by commas. */
+  toEmail: string;
+  cc: string | null;
+  bcc: string | null;
+  subject: string;
+  text: string;
+  /** The formatted answer (cleaned), without the quoted reply. */
+  html: string | null;
+  status: 'SENT' | 'FAILED';
+  error: string | null;
+  sentByName: string | null;
+  sentAt: string;
+}
+
+/** What the reply editor sends: the HTML is cleaned by the server before it goes out. */
+export interface AnswerDraft {
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  html: string;
+}
+
+/** A campaign email sent to the person who replied, that the reply can be moved to. */
+export interface Candidate {
+  messageId: string;
+  campaignId: string;
+  campaignName: string;
+  subject: string;
+  sentAt: string;
+  current: boolean;
 }
 
 export interface Option {
@@ -49,9 +92,22 @@ export interface Option {
   replies: number;
 }
 
+/** A sender mailbox in the folder list. */
+export interface MailboxOption {
+  id: string;
+  name: string;
+  /** Its sign-in name, usually the From address replies come back to. */
+  address: string;
+  /** Replies from people (automatic ones left out). */
+  replies: number;
+  unread: number;
+}
+
 export interface Filters {
-  mailboxes: Option[];
+  mailboxes: MailboxOption[];
   campaigns: Option[];
+  /** Automatic replies (out of office and the like), shown under Other. */
+  automatic: number;
 }
 
 export interface ReplyQuery {
@@ -63,6 +119,8 @@ export interface ReplyQuery {
   unread?: boolean;
   /** Include automatic replies. */
   auto?: boolean;
+  /** Only automatic replies (the Other tab). */
+  autoOnly?: boolean;
 }
 
 const BASE = '/api/v1/delivery/replies';
@@ -80,6 +138,7 @@ export const replyApi = {
         campaignId: q.campaignId,
         unread: q.unread ? true : undefined,
         auto: q.auto === false ? false : undefined,
+        autoOnly: q.autoOnly ? true : undefined,
       },
     }),
   get: (id: string, signal?: AbortSignal) => api.get<ReplyDetail>(one(id), { signal }),
@@ -87,7 +146,31 @@ export const replyApi = {
   filters: (signal?: AbortSignal) => api.get<Filters>(`${BASE}/filters`, { signal }),
   markRead: (id: string) => api.put<ReplyRow>(`${one(id)}/read`),
   markUnread: (id: string) => api.delete<ReplyRow>(`${one(id)}/read`),
+  candidates: (id: string, signal?: AbortSignal) =>
+    api.get<Candidate[]>(`${one(id)}/candidates`, { signal }),
+  reassign: (id: string, messageId: string) =>
+    api.put<ReplyDetail>(`${one(id)}/campaign`, { messageId }),
+  answer: (id: string, body: AnswerDraft) => api.post<ReplyDetail>(`${one(id)}/answer`, body),
 };
+
+const CHANGED = 'mailpilot:replies-changed';
+
+/** Tells the menu badge that read state changed. */
+export function repliesChanged(): void {
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+export function onRepliesChanged(listener: () => void): () => void {
+  window.addEventListener(CHANGED, listener);
+  return () => window.removeEventListener(CHANGED, listener);
+}
+
+const EMAIL = /^[^\s@<>()",;:\\[\]]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+/** Whether an address looks valid (the server checks again). */
+export function isEmail(value: string): boolean {
+  return EMAIL.test(value.trim());
+}
 
 /** A file size in words: 1.2 MB, 340 KB. */
 export function fileSize(bytes: number): string {

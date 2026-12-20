@@ -1,12 +1,11 @@
 import { Card, Flex, List, Tabs, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { activityText } from '@/features/audience/activityText';
 import type { Campaign } from '@/features/campaigns/campaignApi';
 import { count } from '@/features/reports/reportApi';
 import { formatDate, formatDateTime } from '@/shared/ui/format';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
-import type { CampaignOverview, RecentContact } from './dashboardApi';
+import type { CampaignOverview } from './dashboardApi';
 
 /** One campaign line: its name (opening it), its status and what matters about it now. */
 function CampaignItem({ c, detail }: { c: Campaign; detail: ReactNode }) {
@@ -120,38 +119,6 @@ export function CampaignTabs({ data }: { data: CampaignOverview }) {
             ),
           },
         ]}
-      />
-    </Card>
-  );
-}
-
-/** The latest sign-ups, status changes, opens and clicks, each with its contact. */
-export function RecentContacts({ items, canOpen }: { items: RecentContact[]; canOpen: boolean }) {
-  return (
-    <Card size="small" title="Recent contact activity">
-      <List
-        size="small"
-        dataSource={items}
-        locale={{ emptyText: 'No contact activity yet' }}
-        renderItem={(a) => (
-          <List.Item key={a.id}>
-            <div style={{ minWidth: 0, width: '100%' }}>
-              <Flex justify="space-between" gap={8} wrap>
-                {canOpen ? (
-                  <Link to={`/contacts/${a.contactId}`}>{a.email}</Link>
-                ) : (
-                  <Typography.Text>{a.email}</Typography.Text>
-                )}
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {formatDateTime(a.occurredAt)}
-                </Typography.Text>
-              </Flex>
-              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                {activityText(a, [])}
-              </Typography.Text>
-            </div>
-          </List.Item>
-        )}
       />
     </Card>
   );
