@@ -62,7 +62,6 @@ public final class DomainViews {
      * @param dkimSelector the provider's DKIM selector name typed for this domain, or null
      * @param providerId the email provider its emails go through; null: the default provider
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record DomainView(
             UUID id,
             String name,
@@ -96,7 +95,6 @@ public final class DomainViews {
      * @param canSend it may send: always while domain verification is optional, else when its domain is verified
      * @param warning why its emails may not arrive well with the provider used now, or null
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record SenderView(
             UUID id,
             String email,

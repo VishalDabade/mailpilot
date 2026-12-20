@@ -210,6 +210,8 @@ public class MediaService {
     }
 
     /** Stores the file and its thumbnail, then the record; the files are removed again if that fails. */
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     private MediaAsset save(String name, String altText, byte[] bytes, Inspected img, UUID resizedFrom, UUID folderId)
             throws IOException {

@@ -1,5 +1,6 @@
 package com.mailpilot.audience.report.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.audience.report.application.ContactReports.ContactReport;
@@ -119,7 +120,8 @@ public class AudienceDashboard {
         }
         try {
             return json.readValue(text, new TypeReference<LinkedHashMap<String, Object>>() {});
-        } catch (Exception e) {
+        } catch (JsonProcessingException unreadable) {
+            // an unreadable stored value shows the activity without details instead of failing the dashboard
             return Map.of();
         }
     }

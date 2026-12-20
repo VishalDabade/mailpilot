@@ -14,7 +14,6 @@ public class CompanyEmailCopy {
 
     public static final UUID THE_ONE = new UUID(0L, 1L);
 
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Values(
             boolean enabled,
             String fromEmail,

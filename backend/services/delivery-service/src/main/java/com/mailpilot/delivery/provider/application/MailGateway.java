@@ -21,7 +21,6 @@ public interface MailGateway {
      * {@code dkim}: the key MailPilot signs it with, or null. {@code cc}: shown to everyone; {@code bcc}: sent
      * to, never shown (only in the SMTP envelope).
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     record Outgoing(
             String fromEmail,
             String fromName,
@@ -42,6 +41,7 @@ public interface MailGateway {
         }
 
         /** Without copies. */
+        // Checkstyle ParameterNumber: one parameter per field of this value; a builder would only add ceremony.
         @SuppressWarnings("checkstyle:ParameterNumber")
         public Outgoing(
                 String fromEmail,
@@ -57,6 +57,7 @@ public interface MailGateway {
         }
 
         /** Not signed by MailPilot. */
+        // Checkstyle ParameterNumber: one parameter per field of this value; a builder would only add ceremony.
         @SuppressWarnings("checkstyle:ParameterNumber")
         public Outgoing(
                 String fromEmail,

@@ -20,7 +20,6 @@ public class CompanyEmail extends AuditedEntity {
     public static final UUID THE_ONE = new UUID(0L, 1L);
 
     /** What can be set. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Values(
             boolean enabled,
             String fromEmail,

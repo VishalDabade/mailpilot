@@ -77,6 +77,7 @@ public class ContactBulk {
     private final Clock clock;
     private final Suppressions suppressions;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public ContactBulk(
             JdbcTemplate jdbc,

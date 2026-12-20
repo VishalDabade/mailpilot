@@ -110,6 +110,7 @@ function CodeEditor({ initial }: { initial: TemplateDetail }) {
       return;
     }
     if (!tooBig) autosave.changed();
+    // autosave on each change of the HTML only; `autosave` and `tooBig` follow from it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html]);
 

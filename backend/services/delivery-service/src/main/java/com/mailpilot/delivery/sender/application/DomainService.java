@@ -112,6 +112,7 @@ public class DomainService {
     private final SecureRandom random = new SecureRandom();
     private final String trackingTarget;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public DomainService(
             SendingDomainRepository domains,

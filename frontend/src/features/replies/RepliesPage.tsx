@@ -198,7 +198,7 @@ function Reader({ id, onChanged }: { id: string; onChanged: (row: ReplyRow) => v
         <Alert
           type="info"
           showIcon
-          message="A large reply (over 2 MB)"
+          title="A large reply (over 2 MB)"
           description={
             d.text || d.html
               ? `Its text is shown here; its attachments stay in the ${d.mailboxAddress} mailbox.`
@@ -453,7 +453,7 @@ export function RepliesPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Replies are read from the senders’ mailboxes."
+          title="Replies are read from the senders’ mailboxes."
           description={
             <>
               Add each From address’s mailbox (its IMAP settings) under{' '}

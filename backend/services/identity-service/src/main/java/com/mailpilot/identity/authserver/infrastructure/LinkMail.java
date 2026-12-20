@@ -75,6 +75,8 @@ class LinkMail {
     }
 
     /** {@code company}: the company's own mail server (Company Settings), or null for MailPilot's. */
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     void send(
             String email,
@@ -109,6 +111,8 @@ class LinkMail {
         });
     }
 
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     private void sendNow(String email, String name, String subject, String text, URI link, CompanyEmail.Smtp company)
             throws Exception {

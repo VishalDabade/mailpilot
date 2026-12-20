@@ -35,7 +35,6 @@ public final class SendEvents {
      * Everything a send needs, as it was when Send was pressed. {@code ownContactsOf}: the person who sent it
      * may see only their own contacts (OWN scope), so only those receive; null for all.
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record SendRequested(
             UUID sendId,
             UUID campaignId,

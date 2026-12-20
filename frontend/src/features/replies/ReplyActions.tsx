@@ -125,7 +125,7 @@ export function MoveReplyDialog({
           onChange={(e) => setChosen(e.target.value as string)}
           style={{ width: '100%' }}
         >
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Space orientation="vertical" style={{ width: '100%' }}>
             {candidates.data.map((c) => (
               <Radio key={c.messageId} value={c.messageId}>
                 <Typography.Text strong>{c.campaignName}</Typography.Text>

@@ -203,6 +203,8 @@ public class TemplateService {
      * @param categoryId the category to file it in, or null
      */
     @Transactional
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public TemplateDetail create(
             String name, String editor, String html, String mjml, UUID categoryId, UUID campaignId) {
@@ -248,6 +250,8 @@ public class TemplateService {
      * otherwise one is kept when the last is older than {@link #AUTO_REVISION_EVERY}.
      */
     @Transactional
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public Saved save(UUID id, long expectedVersion, String project, String mjml, String html, boolean checkpoint) {
         EmailTemplate t = findToChange(id, UPDATE);

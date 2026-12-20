@@ -73,6 +73,7 @@ public class TrackingService {
     private final TrackingTokens tokens;
     private final Clock clock;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public TrackingService(
             TrackEventRepository events,

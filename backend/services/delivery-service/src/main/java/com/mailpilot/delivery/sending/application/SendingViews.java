@@ -17,7 +17,6 @@ public final class SendingViews {
      * @param bounced refused at once because of the address
      * @param cancelled not sent because the send was cancelled
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record SendView(
             UUID sendId,
             UUID campaignId,
@@ -39,7 +38,6 @@ public final class SendingViews {
             String failureReason) {}
 
     /** One recipient in the sending log; opens and clicks by people (T-02). */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record MessageView(
             UUID id,
             String email,

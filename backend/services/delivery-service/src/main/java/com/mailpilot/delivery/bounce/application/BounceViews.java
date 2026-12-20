@@ -25,7 +25,6 @@ public final class BounceViews {
      * @param checkOk the last read worked (null: not read yet)
      * @param reportsFound bounces and complaints found in it so far
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record MailboxView(
             UUID id,
             String name,
@@ -50,7 +49,6 @@ public final class BounceViews {
     public record ReadResult(
             boolean ok, int emailsRead, int reportsFound, int repliesFound, String message, MailboxView mailbox) {}
 
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record BounceView(
             UUID id,
             String kind,
@@ -69,7 +67,6 @@ public final class BounceViews {
      * @param level OK, WARN, FAIL, or NONE when nothing was sent
      * @param bounceRate hard and soft bounces per email sent, as a fraction
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record DomainRates(
             String domain,
             int days,

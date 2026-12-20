@@ -16,7 +16,6 @@ public final class TemplateViews {
      * @param favorite the person asking starred it
      * @param campaignId the campaign whose email this is (D-03); null for templates
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record TemplateSummary(
             UUID id,
             String name,

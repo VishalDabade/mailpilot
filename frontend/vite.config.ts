@@ -38,6 +38,22 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // React and Ant Design in their own long-cached chunks, apart from the app's code.
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          antd: ['antd', 'dayjs'],
+        },
+      },
+    },
+    // Three single libraries are above Vite's 500 kB hint: Ant Design (about 1.3 MB, the UI of every
+    // page, cached in its own chunk) and the email editors' GrapesJS (about 2.4 MB) and MJML (about
+    // 1.2 MB), which load only on the builder and code editor pages (lazy routes, coding-standards
+    // 12.6). The limit sits just above the largest of them; the app's own chunks stay small.
+    chunkSizeWarningLimit: 2500,
+  },
   test: {
     globals: true,
     environment: 'jsdom',

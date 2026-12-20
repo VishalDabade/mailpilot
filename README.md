@@ -87,7 +87,10 @@ Open http://localhost:5173, sign in, and choose a new password when asked. Invit
 from **Team & roles → Users**. Invitation and password reset links go to the mail catcher
 (http://localhost:8025) and, while `LOG_ACCOUNT_LINKS` is true, to the identity-service log.
 In production set `BOOTSTRAP_ADMIN_PASSWORD`, `LOG_ACCOUNT_LINKS=false` and
-`SESSION_COOKIE_SECURE=true`.
+`SESSION_COOKIE_SECURE=true`. Also set `MAILPILOT_ENVIRONMENT=production` (or any name but `local`):
+every service then refuses to start while a development value is still in use (the `local-dev-…`
+secrets, the development `MASTER_KEY`, the default admin password or `LOG_ACCOUNT_LINKS=true`), and
+its log names the settings to change.
 
 Try the chain gateway → token → permission → service:
 

@@ -69,6 +69,7 @@ export function ListsPage() {
   };
   useEffect(() => {
     if (debounced !== (query.q ?? '')) update({ q: debounced || undefined });
+    // run for a new debounced search text only; `update` and `query` are new on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 

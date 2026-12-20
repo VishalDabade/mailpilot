@@ -460,7 +460,7 @@ export function SendingAccountDialog({
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      message="Microsoft 365 does not allow mailbox passwords over IMAP."
+                      title="Microsoft 365 does not allow mailbox passwords over IMAP."
                       description="MailPilot signs in to the mailbox as an app instead. An administrator sets this up once."
                     />
                     <Row gutter={12}>
@@ -558,7 +558,7 @@ export function SendingAccountDialog({
               <Alert
                 type="error"
                 showIcon
-                message={error}
+                title={error}
                 closable
                 onClose={() => setError(null)}
                 style={{ marginTop: 12 }}

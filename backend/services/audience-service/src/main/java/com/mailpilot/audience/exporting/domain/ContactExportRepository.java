@@ -46,6 +46,7 @@ public interface ContactExportRepository extends JpaRepository<ContactExport, UU
     @Query(value = "update contact_export set written_rows = :rows where id = :id", nativeQuery = true)
     int progressed(@Param("id") UUID id, @Param("rows") int rows);
 
+    // Checkstyle ParameterNumber: one bind parameter per column the query writes.
     @SuppressWarnings("checkstyle:ParameterNumber")
     @Modifying(clearAutomatically = true)
     @Query(

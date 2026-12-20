@@ -84,6 +84,7 @@ function Editor({ segment }: { segment: Segment | null }) {
     if (!segment && first && rules.conditions.length === 0) {
       setRules({ match: 'ALL', conditions: [newCondition(first)] });
     }
+    // only when the fields arrive: later rule changes must not add the starting condition again
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fields.data]);
 

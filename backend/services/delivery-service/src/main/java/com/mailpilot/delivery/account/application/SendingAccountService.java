@@ -40,7 +40,6 @@ public class SendingAccountService {
      * What the form sends. {@code kind}: SMTP or AMAZON_SES. {@code readInbox}: also read the mailbox for replies
      * and bounces. {@code imapAuth}: PASSWORD or MICROSOFT (then {@code imapPassword} is the client secret).
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record AccountInput(
             String email,
             String name,

@@ -146,6 +146,7 @@ export function ContactsPage() {
 
   useEffect(() => {
     if (debouncedSearch !== (query.q ?? '')) update({ q: debouncedSearch || undefined });
+    // run for a new debounced search text only; `update` and `query` are new on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 

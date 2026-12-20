@@ -15,3 +15,14 @@ Dockerfile  text eol=lf
 *.png       binary
 *.jpg       binary
 *.pdf       binary
+
+# Frontend: LF in every checkout, as stored in git (Prettier checks line endings)
+frontend/**/*.ts    text eol=lf
+frontend/**/*.tsx   text eol=lf
+frontend/**/*.js    text eol=lf
+frontend/**/*.json  text eol=lf
+frontend/**/*.css   text eol=lf
+frontend/**/*.html  text eol=lf
+frontend/**/*.md    text eol=lf
+frontend/.prettierrc text eol=lf
+frontend/.prettierignore text eol=lf

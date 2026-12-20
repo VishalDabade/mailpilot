@@ -24,7 +24,6 @@ public class TrackingQueries {
      * @param machineOpens image loads by machines (Apple Mail Privacy Protection, scanners), not counted
      * @param machineClicks link checks by security scanners and other programs, not counted
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record EngagementView(
             boolean trackOpens,
             boolean trackClicks,

@@ -1,5 +1,6 @@
 package com.mailpilot.audience.campaign.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.audience.engagement.application.EngagementLog;
@@ -48,7 +49,6 @@ public class CampaignRecipients {
             List<UUID> excludeSegments) {}
 
     /** One contact, with what the email may show or depend on. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Recipient(
             UUID contactId,
             String email,
@@ -179,7 +179,8 @@ public class CampaignRecipients {
         }
         try {
             return json.readValue(text, new TypeReference<LinkedHashMap<String, Object>>() {});
-        } catch (Exception e) {
+        } catch (JsonProcessingException unreadable) {
+            // an unreadable stored value counts as no custom fields instead of failing the whole recipient list
             return Map.of();
         }
     }

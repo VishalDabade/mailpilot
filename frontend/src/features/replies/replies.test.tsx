@@ -204,8 +204,8 @@ describe('replies page', () => {
     message.innerHTML = '<b>Here it is!</b>';
     fireEvent.input(message);
 
-    // the draft is kept in the browser until sent
-    expect(localStorage.getItem('mailpilot:reply-draft:r1')).toContain('Here it is!');
+    // the draft is kept in memory only: contact data never goes into browser storage
+    expect(JSON.stringify({ ...localStorage })).not.toContain('Here it is!');
     fireEvent.click(inComposer.getByRole('button', { name: /Send/ }));
     await waitFor(() => {
       const sent = requests.find(

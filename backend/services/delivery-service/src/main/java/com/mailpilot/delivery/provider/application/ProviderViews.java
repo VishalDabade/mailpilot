@@ -13,7 +13,6 @@ public final class ProviderViews {
      * @param hasPassword a password is saved (it is never shown)
      * @param lastTestOk null: not tested since its settings last changed
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record ProviderView(
             UUID id,
             String name,
@@ -40,7 +39,6 @@ public final class ProviderViews {
      * What someone typed for a provider. {@code password}: null or empty keeps the saved one (when editing);
      * {@code clearPassword} removes it.
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record ProviderInput(
             String name,
             String kind,
@@ -60,7 +58,6 @@ public final class ProviderViews {
      * a typed address when {@code senderId} is null and {@code fromEmail} is given; with neither, from the
      * default sender.
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record TestEmailInput(
             UUID providerId,
             UUID senderId,

@@ -30,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class CampaignReports {
 
     /** Numbers of one campaign, or of all; a rate is null when there is nothing to divide by. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Metrics(
             long recipients,
             long sent,
@@ -52,6 +51,7 @@ public class CampaignReports {
             long replied,
             Double replyRate) {
 
+        // Checkstyle ParameterNumber: factory for a new record: one parameter per required column.
         @SuppressWarnings("checkstyle:ParameterNumber")
         static Metrics of(
                 long recipients,
@@ -98,7 +98,6 @@ public class CampaignReports {
             boolean trackClicks,
             Metrics metrics) {}
 
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Day(
             LocalDate date,
             long sent,

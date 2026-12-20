@@ -169,6 +169,8 @@ public class ReplyAnswers {
                         rs.getString(5)));
     }
 
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     private void keep(
             UUID replyId,

@@ -103,6 +103,7 @@ public class SegmentService {
     private final ObjectMapper json;
     private final Clock clock;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public SegmentService(
             SegmentRepository segments,

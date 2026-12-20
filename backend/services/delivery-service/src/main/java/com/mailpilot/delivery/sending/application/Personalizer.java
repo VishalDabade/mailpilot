@@ -1,5 +1,6 @@
 package com.mailpilot.delivery.sending.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mailpilot.delivery.sending.application.SendingEvents.Recipient;
@@ -85,7 +86,8 @@ final class Personalizer {
             JsonNode r = JSON.readTree(new String(Base64.getUrlDecoder().decode(code), StandardCharsets.UTF_8));
             String mode = r.path("mode").asText();
             return mode.equals("show") || mode.equals("hide") ? r : null;
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | JsonProcessingException damaged) {
+            // a damaged rule shows its block, as if it had no rule: the email is never left half rendered
             return null;
         }
     }

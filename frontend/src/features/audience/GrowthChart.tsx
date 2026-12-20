@@ -79,8 +79,10 @@ export function GrowthChart({ points, weekly }: { points: GrowthPoint[]; weekly:
   const band = plotW / Math.max(1, points.length);
   const barW = Math.max(1, Math.min(MAX_BAR, band - GAP));
   const xOf = (i: number) => PAD.left + i * band + (band - barW) / 2;
-  const ticks =
-    points.length > 1 ? [0, Math.floor((points.length - 1) / 2), points.length - 1] : [0];
+  // first, middle and last day; with two days the middle is the first, so each label is drawn once
+  const ticks = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].filter(
+    (i) => i >= 0,
+  );
   const hovered = hover === null ? undefined : points[hover];
 
   return (

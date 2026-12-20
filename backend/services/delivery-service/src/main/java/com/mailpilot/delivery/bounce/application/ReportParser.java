@@ -216,7 +216,8 @@ public final class ReportParser {
             return name == null
                     ? StandardCharsets.ISO_8859_1
                     : java.nio.charset.Charset.forName(MimeUtility.javaCharset(name));
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException unknownCharset) {
+            // reports come from any mail server: a charset Java does not know is read as Latin-1
             return StandardCharsets.ISO_8859_1;
         }
     }

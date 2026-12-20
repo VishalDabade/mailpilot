@@ -247,6 +247,8 @@ public class Campaign extends AuditedEntity {
      *
      * @return whether the status changed
      */
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public boolean progress(
             CampaignStatus newStatus, Integer total, Integer sent, Integer failed, String reason, Instant at) {

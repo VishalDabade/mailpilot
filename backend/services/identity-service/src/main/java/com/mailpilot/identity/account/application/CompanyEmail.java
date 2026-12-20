@@ -21,7 +21,6 @@ public class CompanyEmail {
     static final String PASSWORD_CONTEXT = "company_smtp_password";
 
     /** What platform-service sends. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Changed(
             boolean enabled,
             String fromEmail,
@@ -35,7 +34,6 @@ public class CompanyEmail {
             long version) {}
 
     /** The settings to send with, the password readable. {@code security}: NONE, STARTTLS or SSL. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Smtp(
             String fromEmail,
             String fromName,

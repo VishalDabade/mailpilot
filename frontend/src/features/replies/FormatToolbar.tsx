@@ -159,7 +159,7 @@ export function FormatToolbar({
     setLink(null);
   };
 
-  const divider = <Divider type="vertical" style={{ marginInline: 2, height: 18 }} />;
+  const divider = <Divider orientation="vertical" style={{ marginInline: 2, height: 18 }} />;
 
   return (
     <>

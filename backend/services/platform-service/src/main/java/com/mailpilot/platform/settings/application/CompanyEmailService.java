@@ -38,7 +38,6 @@ public class CompanyEmailService {
     private static final Pattern HOST = Pattern.compile("^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$");
 
     /** The settings to send with, the password readable (for this service's own mail sender). */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Smtp(
             String fromEmail,
             String fromName,
@@ -55,7 +54,6 @@ public class CompanyEmailService {
      *
      * @param hasPassword a password is saved
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record View(
             boolean enabled,
             String fromEmail,
@@ -72,7 +70,6 @@ public class CompanyEmailService {
             long version) {}
 
     /** What is typed. {@code password}: empty keeps the saved one; {@code clearPassword} removes it. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Input(
             boolean enabled,
             String fromEmail,
@@ -86,7 +83,6 @@ public class CompanyEmailService {
             boolean clearPassword) {}
 
     /** What identity-service is told; the password stays encrypted (both services share the key). */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Changed(
             boolean enabled,
             String fromEmail,

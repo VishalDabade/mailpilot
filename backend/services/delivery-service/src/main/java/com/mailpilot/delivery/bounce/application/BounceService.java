@@ -136,6 +136,8 @@ public class BounceService {
     }
 
     /** Records it once (null when it was recorded before) and asks for suppression when due. */
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     private BounceEvent record(
             BounceKind kind,

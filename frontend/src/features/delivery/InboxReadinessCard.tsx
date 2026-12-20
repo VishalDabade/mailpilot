@@ -1,8 +1,9 @@
 import { CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled } from '@ant-design/icons';
-import { Alert, Button, Card, Descriptions, Flex, Input, List, Typography, theme } from 'antd';
+import { Alert, Button, Card, Descriptions, Flex, Input, Typography, theme } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
+import { SimpleList } from '@/shared/ui/SimpleList';
 import { useToast } from '@/shared/ui/toast';
 import {
   domainsApi,
@@ -104,7 +105,7 @@ function Item({
   onChange: (d: SendingDomain) => void;
 }) {
   return (
-    <List.Item>
+    <>
       <Flex gap={12} align="flex-start" style={{ width: '100%' }}>
         <span role="img" aria-label={LEVEL_LABEL[item.level]}>
           <LevelIcon level={item.level} />
@@ -161,7 +162,7 @@ function Item({
           )}
         </Flex>
       </Flex>
-    </List.Item>
+    </>
   );
 }
 
@@ -201,9 +202,9 @@ export function InboxReadinessCard({
         style={{ marginBottom: h.items.length ? 8 : 0 }}
       />
       {h.items.length > 0 && (
-        <List
-          dataSource={h.items}
-          rowKey="key"
+        <SimpleList
+          items={h.items}
+          rowKey={(item) => item.key}
           renderItem={(item) => (
             <Item item={item} domain={domain} canEdit={canEdit} onChange={onChange} />
           )}

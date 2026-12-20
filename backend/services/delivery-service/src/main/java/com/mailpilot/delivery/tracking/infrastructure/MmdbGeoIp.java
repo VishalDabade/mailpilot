@@ -96,7 +96,8 @@ public final class MmdbGeoIp implements GeoIp {
             String country = text(rec, "country", "iso_code");
             String city = text(rec, "city", "names", "en");
             return country == null ? Optional.empty() : Optional.of(new Location(country, city));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException damagedRecord) {
+            // a damaged record in the GeoIP file means no location, never a lost open or click
             return Optional.empty();
         }
     }

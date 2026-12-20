@@ -77,6 +77,7 @@ public class BulkService {
     private final ObjectMapper json;
     private final Clock clock;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public BulkService(
             BulkActionRepository bulks,
@@ -250,6 +251,7 @@ public class BulkService {
         return own ? me.userId() : null;
     }
 
+    // Checkstyle MethodLength: one switch over every bulk action type; splitting it would scatter each action's checks.
     @SuppressWarnings("checkstyle:MethodLength")
     private Prepared prepare(BulkActionType type, Map<String, Object> raw) {
         Map<String, Object> p = new LinkedHashMap<>();

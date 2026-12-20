@@ -106,7 +106,8 @@ public final class PostgresTestDatabase {
     private static boolean isDockerAvailable() {
         try {
             return DockerClientFactory.instance().isDockerAvailable();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException dockerUnreachable) {
+            // no usable Docker: the tests use MAILPILOT_TEST_DB_URL or are skipped, as the caller decides
             return false;
         }
     }

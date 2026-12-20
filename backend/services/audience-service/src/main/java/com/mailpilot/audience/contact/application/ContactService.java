@@ -97,6 +97,7 @@ public class ContactService {
     private final Suppressions suppressions;
     private final EntityManager em;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public ContactService(
             ContactRepository contacts,

@@ -69,6 +69,7 @@ public interface ContactImportRepository extends JpaRepository<ContactImport, UU
     int counted(@Param("id") UUID id, @Param("rows") int rows);
 
     /** Saves a batch's results; {@code nextRow} is the last file row handled, where a restart carries on. */
+    // Checkstyle ParameterNumber: one bind parameter per column the query writes.
     @SuppressWarnings("checkstyle:ParameterNumber")
     @Modifying
     @Query(

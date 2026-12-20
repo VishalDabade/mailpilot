@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Optional;
@@ -112,7 +113,8 @@ public class TrackingController {
                 }
             }
             return remote;
-        } catch (Exception e) {
+        } catch (UnknownHostException unreadable) {
+            // the event is still counted, only without the visitor's address
             return null;
         }
     }

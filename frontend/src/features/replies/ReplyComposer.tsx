@@ -2,11 +2,12 @@
  * The reply editor, in the reading pane like a desktop mail program's inline reply: a bar with Send and
  * Discard (and who it is from), To with Cc and Bcc on demand, the subject, the formatting bar, the message
  * and, folded away, the reply being answered (it goes out quoted under the message). Addresses are typed and
- * split on Enter, comma, semicolon or space; invalid ones show in red. The draft is kept in this browser until
- * it is sent or discarded. Ctrl+Enter sends.
+ * split on Enter, comma, semicolon or space; invalid ones show in red. The draft is kept in memory until it is sent or
+ * discarded (contact data never goes into browser storage, coding-standards 12.6), so a reload loses it.
+ * Ctrl+Enter sends.
  */
 import { DeleteOutlined, EllipsisOutlined, SendOutlined } from '@ant-design/icons';
-import { Alert, Button, Flex, Input, Modal, Select, Tag, Tooltip, Typography, theme } from 'antd';
+import { Alert, App, Button, Flex, Input, Select, Tag, Tooltip, Typography, theme } from 'antd';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '@/shared/api/client';
 import { formatDateTime } from '@/shared/ui/format';
@@ -16,7 +17,22 @@ import { FormatToolbar } from './FormatToolbar';
 import { isEmail, replyApi, type ReplyDetail } from './replyApi';
 
 const MAX_RECIPIENTS = 20;
-const draftKey = (id: string) => `mailpilot:reply-draft:${id}`;
+const OLD_DRAFT_PREFIX = 'mailpilot:reply-draft:';
+
+/** Drafts of answers being written, by reply id: in memory only, gone after a reload or sign-out. */
+const drafts = new Map<string, Draft>();
+
+/** Earlier versions kept drafts in localStorage: remove what is left there. */
+function forgetStoredDrafts() {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith(OLD_DRAFT_PREFIX))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // storage blocked by the browser: nothing can be left there either
+  }
+}
+forgetStoredDrafts();
 
 interface Draft {
   to: string[];
@@ -27,21 +43,12 @@ interface Draft {
 }
 
 function readDraft(id: string): Draft | null {
-  try {
-    const raw = localStorage.getItem(draftKey(id));
-    return raw ? (JSON.parse(raw) as Draft) : null;
-  } catch {
-    return null;
-  }
+  return drafts.get(id) ?? null;
 }
 
 function saveDraft(id: string, d: Draft | null) {
-  try {
-    if (d) localStorage.setItem(draftKey(id), JSON.stringify(d));
-    else localStorage.removeItem(draftKey(id));
-  } catch {
-    // a kept draft is a convenience only
-  }
+  if (d) drafts.set(id, d);
+  else drafts.delete(id);
 }
 
 /** The editor's text without tags or spaces: empty means nothing was written. */
@@ -80,7 +87,7 @@ function Recipients({
         aria-label={label}
         value={value}
         open={false}
-        suffixIcon={null}
+        suffix={null}
         autoFocus={autoFocus}
         tokenSeparators={[',', ';', ' ']}
         style={{ flex: 1, minWidth: 0 }}
@@ -171,6 +178,7 @@ export function ReplyComposer({
 }) {
   const { token } = theme.useToken();
   const toast = useToast();
+  const { modal } = App.useApp();
   const id = detail.reply.id;
   const saved = useRef(readDraft(id));
   const subjectOf = detail.reply.subject ?? '';
@@ -212,7 +220,7 @@ export function ReplyComposer({
       close();
       return;
     }
-    Modal.confirm({
+    modal.confirm({
       title: 'Discard this answer?',
       content: 'What you wrote will be lost.',
       okText: 'Discard',
@@ -366,7 +374,7 @@ export function ReplyComposer({
         <Alert
           type="error"
           showIcon
-          message={error}
+          title={error}
           closable
           onClose={() => setError(null)}
           style={{ margin: '0 12px 12px' }}

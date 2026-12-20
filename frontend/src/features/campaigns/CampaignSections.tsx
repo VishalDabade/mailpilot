@@ -236,6 +236,7 @@ export function FromForm({ c, save, close }: { c: Campaign; save: Save; close: (
       const d = senders.data.find((s) => s.isDefault && s.canSend) ?? usable[0];
       if (d) setSenderId(d.id);
     }
+    // pick the default sender once, when the senders load; a later choice by the user wins
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [senders.data]);
 

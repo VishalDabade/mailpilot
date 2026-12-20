@@ -1,28 +1,27 @@
-import { Card, Flex, List, Tabs, Typography } from 'antd';
+import { Card, Flex, Tabs, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Campaign } from '@/features/campaigns/campaignApi';
 import { count } from '@/features/reports/reportApi';
 import { formatDate, formatDateTime } from '@/shared/ui/format';
+import { SimpleList } from '@/shared/ui/SimpleList';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import type { CampaignOverview } from './dashboardApi';
 
 /** One campaign line: its name (opening it), its status and what matters about it now. */
 function CampaignItem({ c, detail }: { c: Campaign; detail: ReactNode }) {
   return (
-    <List.Item>
-      <Flex justify="space-between" align="center" gap={12} style={{ width: '100%' }} wrap>
-        <div style={{ minWidth: 0 }}>
-          <Link to={`/campaigns/${c.id}`}>{c.name}</Link>
-          <div>
-            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              {detail}
-            </Typography.Text>
-          </div>
+    <Flex justify="space-between" align="center" gap={12} style={{ width: '100%' }} wrap>
+      <div style={{ minWidth: 0 }}>
+        <Link to={`/campaigns/${c.id}`}>{c.name}</Link>
+        <div>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {detail}
+          </Typography.Text>
         </div>
-        <StatusBadge status={c.status} />
-      </Flex>
-    </List.Item>
+      </div>
+      <StatusBadge status={c.status} />
+    </Flex>
   );
 }
 
@@ -39,11 +38,12 @@ function CampaignList({
 }) {
   return (
     <>
-      <List
+      <SimpleList
         size="small"
-        dataSource={items}
-        locale={{ emptyText: empty }}
-        renderItem={(c) => <CampaignItem key={c.id} c={c} detail={detail(c)} />}
+        items={items}
+        rowKey={(c) => c.id}
+        emptyText={empty}
+        renderItem={(c) => <CampaignItem c={c} detail={detail(c)} />}
       />
       {more && items.length > 0 && (
         <div style={{ marginTop: 8 }}>

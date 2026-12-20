@@ -89,6 +89,7 @@ public class ImportService {
     private final Clock clock;
     private final ContactFormService form;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public ImportService(
             ContactImportRepository imports,

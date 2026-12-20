@@ -40,7 +40,6 @@ public class CompanyEmailController {
     }
 
     /** {@code password}: empty keeps the saved one. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record EmailRequest(
             @NotNull @PositiveOrZero Long version,
             boolean enabled,

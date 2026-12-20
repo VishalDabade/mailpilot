@@ -1,5 +1,5 @@
 import { CheckCircleFilled } from '@ant-design/icons';
-import { Button, Card, Flex, List, Progress, Tag, Typography, theme } from 'antd';
+import { Button, Card, Flex, Progress, Tag, Typography, theme } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TEMPLATE_PERMS, templatesApi } from '@/features/content/templateApi';
@@ -8,6 +8,7 @@ import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import type { AudienceOverview, DeliverySetup } from './dashboardApi';
 import { HIDDEN_KEY, setupSteps } from './setupSteps';
+import { SimpleList } from '@/shared/ui/SimpleList';
 
 /**
  * First-time setup (module.md section 30, T-05): each step ticked off from real data, linking to where it
@@ -77,11 +78,12 @@ export function GettingStarted({
           Everything you need is set up.
         </Typography.Paragraph>
       )}
-      <List
+      <SimpleList
         size="small"
-        dataSource={steps}
+        items={steps}
+        rowKey={(s) => s.key}
         renderItem={(s, i) => (
-          <List.Item key={s.key}>
+          <>
             <Flex gap={12} align="start" style={{ width: '100%' }}>
               <span aria-hidden style={{ width: 22, textAlign: 'center', paddingTop: 1 }}>
                 {s.done ? (
@@ -109,7 +111,7 @@ export function GettingStarted({
                 )}
               </div>
             </Flex>
-          </List.Item>
+          </>
         )}
       />
     </Card>

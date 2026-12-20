@@ -29,7 +29,6 @@ public class DeliverySetup {
      * @param testEmailsSent test emails a provider accepted
      * @param campaignsSent campaign sends that sent at least one email
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Status(
             long providers,
             boolean providerTested,

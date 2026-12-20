@@ -33,7 +33,6 @@ public class ContactReports {
      * @param byStatus live contacts now per status
      * @param active contacts who opened or clicked in the period
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Summary(
             long total,
             Map<String, Long> byStatus,
@@ -56,7 +55,6 @@ public class ContactReports {
      * A list or group: members now, added in the period, members who opened or clicked, and how many
      * emails they opened and links they clicked (the first time each).
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record AudienceRow(
             UUID id,
             String name,

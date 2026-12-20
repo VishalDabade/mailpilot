@@ -42,6 +42,7 @@ public class TestEmail {
 
     protected TestEmail() {}
 
+    // Checkstyle ParameterNumber: factory for a new record: one parameter per required column.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public static TestEmail of(
             UUID sentBy,

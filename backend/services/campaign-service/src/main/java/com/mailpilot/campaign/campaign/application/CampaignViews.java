@@ -33,7 +33,6 @@ public final class CampaignViews {
      * @param contentId its own email in content-service
      * @param done how many of the five sections are done
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record CampaignView(
             UUID id,
             String name,
@@ -83,7 +82,6 @@ public final class CampaignViews {
     public record Tracking(Boolean opens, Boolean clicks) {}
 
     /** The sections to change; a null section stays as it is. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Changes(
             Setup setup,
             Recipients recipients,

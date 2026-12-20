@@ -176,7 +176,7 @@ function Totals({ totals: t }: { totals: Metrics }) {
 
 function withCount(value: number | null, n: number) {
   return (
-    <Space direction="vertical" size={0} style={{ textAlign: 'right' }}>
+    <Space orientation="vertical" size={0} style={{ textAlign: 'right' }}>
       <span>{rate(value)}</span>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         {count(n)}
@@ -198,7 +198,7 @@ function CampaignTable({ rows }: { rows: CampaignRow[] }) {
           title: 'Campaign',
           dataIndex: 'name',
           render: (name: string, r) => (
-            <Space direction="vertical" size={0}>
+            <Space orientation="vertical" size={0}>
               <Link to={`/reports/campaigns/${r.campaignId}`}>
                 <Typography.Text strong>{name}</Typography.Text>
               </Link>

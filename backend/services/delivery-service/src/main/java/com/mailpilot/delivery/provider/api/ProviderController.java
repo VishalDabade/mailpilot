@@ -43,7 +43,6 @@ public class ProviderController {
      * {@code kind} SMTP or AMAZON_SES. SMTP: host, port, security (NONE, STARTTLS, SSL). Amazon SES: region
      * (host and port follow from it). {@code password}: empty keeps the saved one when editing.
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record ProviderRequest(
             @Size(max = 200) String name,
             @NotNull String kind,

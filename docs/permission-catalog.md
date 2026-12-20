@@ -8,19 +8,21 @@ Format `module.submodule.action`. Scopes: `ALL` (every record) or `OWN` (records
 only on permissions marked "OWN allowed". Each build step adds the permissions of its feature.
 
 The default roles are rules over the catalog (`RoleTemplates`), so they pick up new permissions on
-their own. Manager and Campaign manager hold every "OWN allowed" permission with the `OWN` scope, so each
-of their users works only on records they created (user-level data isolation); the others hold `ALL`.
+their own. Every default role holds each "OWN allowed" permission with the `OWN` scope, so each user works
+only on records they created (user-level data isolation), Super Admin and Admin included (2026-12-20).
 Seeing everyone's records comes from holding a permission with `ALL` (a role or a user's own permissions),
 never from a role's name. Company setup (custom fields, tags, email providers, domains, senders, the
 suppression list, company settings) is shared by everyone:
 
 | Role | Rule |
 |---|---|
-| Super Admin | Every permission. At least one active Super Admin always exists |
-| Admin | Everything except the `system` module |
+| Super Admin (`OWN` where allowed) | Every permission. At least one active Super Admin always exists |
+| Admin (`OWN` where allowed) | Everything except the `system` module |
 | Manager (`OWN` where allowed) | Modules dashboard, audience (except `audience.contact.assign`), campaign, design, automation, growth, analytics, deliverability, plus `settings.company.view` (no audit log: it shows everyone's actions) |
 | Campaign manager (`OWN` where allowed) | Modules dashboard, campaign, design; `analytics.report.view/export`; audience view, create, update; `settings.company.view` |
-| Viewer | Every `view` permission outside access, audit and system |
+| Viewer (`OWN` where allowed) | Every `view` permission outside access, audit and system |
+
+Since 2026-12-20 every default role works on its own records only wherever a permission allows `OWN` (user decision): nobody sees another person's contacts, campaigns or templates unless a custom role or a personal exception grants `ALL`.
 
 ## Permissions
 

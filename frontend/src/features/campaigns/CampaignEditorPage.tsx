@@ -115,7 +115,10 @@ function FittedEmail({
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const fit = () => setScale(Math.min(1, el.clientWidth / width));
+    // a hidden box measures 0 wide: keep the last scale until it is shown (never divide by 0)
+    const fit = () => {
+      if (el.clientWidth > 0) setScale(Math.min(1, el.clientWidth / width));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);

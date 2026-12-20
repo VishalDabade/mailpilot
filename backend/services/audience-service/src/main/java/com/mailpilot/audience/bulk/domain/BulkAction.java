@@ -92,6 +92,7 @@ public class BulkAction {
 
     protected BulkAction() {}
 
+    // Checkstyle ParameterNumber: factory for a new record: one parameter per required column.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public static BulkAction queued(
             UUID id,

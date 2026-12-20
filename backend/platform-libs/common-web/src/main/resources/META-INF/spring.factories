@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=\
+com.mailpilot.common.web.autoconfigure.DevelopmentDefaultsGuard

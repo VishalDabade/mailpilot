@@ -30,6 +30,7 @@ public interface SendingDomainRepository extends JpaRepository<SendingDomain, UU
                     + " else verified_at end"
                     + " where id = :id",
             nativeQuery = true)
+    // Checkstyle ParameterNumber: one bind parameter per column the query writes.
     @SuppressWarnings("checkstyle:ParameterNumber")
     int recordCheck(
             @Param("id") UUID id,

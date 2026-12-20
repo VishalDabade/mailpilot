@@ -114,6 +114,7 @@ public class ContactImporter {
     private final ContactFormService form;
     private final Suppressions suppressions;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public ContactImporter(
             ContactRepository contacts,

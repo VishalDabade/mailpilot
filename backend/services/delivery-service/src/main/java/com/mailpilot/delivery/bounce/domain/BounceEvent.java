@@ -76,6 +76,7 @@ public class BounceEvent {
 
     protected BounceEvent() {}
 
+    // Checkstyle ParameterNumber: factory for a new record: one parameter per required column.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public static BounceEvent of(
             BounceKind kind,

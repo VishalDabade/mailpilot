@@ -48,7 +48,6 @@ public class RecipientReports {
      * @param status QUEUED, SENDING, SENT, DEFERRED, FAILED, BOUNCED, COMPLAINED or CANCELLED
      * @param bounce HARD, SOFT or BLOCKED when a bounce came back for this email; else null
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record RecipientRow(
             UUID messageId,
             UUID contactId,

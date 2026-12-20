@@ -61,6 +61,7 @@ public class SendingWorker {
     private final BounceService bounces;
     private final TrackingService tracking;
 
+    // Checkstyle ParameterNumber: Spring constructor injection: one parameter per collaborator this use case needs.
     @SuppressWarnings("checkstyle:ParameterNumber")
     public SendingWorker(
             SendJobRepository jobs,

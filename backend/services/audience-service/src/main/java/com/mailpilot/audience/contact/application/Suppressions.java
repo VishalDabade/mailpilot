@@ -260,6 +260,8 @@ public class Suppressions {
         });
     }
 
+    // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
+    // elsewhere.
     @SuppressWarnings("checkstyle:ParameterNumber")
     private void events(
             List<String> emails,

@@ -19,7 +19,6 @@ public final class TrackingEvents {
      * @param url the address clicked; null for an open or reply
      * @param subject a reply's subject; null otherwise
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Engaged(
             UUID contactId,
             UUID campaignId,
@@ -32,6 +31,7 @@ public final class TrackingEvents {
             Instant occurredAt,
             String subject) {
 
+        // Checkstyle ParameterNumber: one parameter per field of this value; a builder would only add ceremony.
         @SuppressWarnings("checkstyle:ParameterNumber")
         public Engaged(
                 UUID contactId,

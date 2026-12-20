@@ -15,7 +15,6 @@ import java.util.UUID;
 public class SendJob {
 
     /** What the campaign asked for. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Request(
             UUID sendId,
             UUID campaignId,

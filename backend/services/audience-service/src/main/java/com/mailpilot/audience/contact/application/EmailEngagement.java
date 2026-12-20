@@ -26,7 +26,6 @@ public class EmailEngagement {
     static final String REPLIED = "EMAIL_REPLIED";
 
     /** What delivery-service sends: kind OPEN, CLICK or REPLY; url for a click; subject for a reply. */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Engaged(
             UUID contactId,
             UUID campaignId,

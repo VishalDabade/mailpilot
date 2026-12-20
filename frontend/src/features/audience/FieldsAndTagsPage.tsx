@@ -77,7 +77,7 @@ function FieldsTab() {
             title: 'Label',
             key: 'label',
             render: (_: unknown, f) => (
-              <Space direction="vertical" size={0}>
+              <Space orientation="vertical" size={0}>
                 <Typography.Text strong>{f.label}</Typography.Text>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }} code>
                   {f.key}

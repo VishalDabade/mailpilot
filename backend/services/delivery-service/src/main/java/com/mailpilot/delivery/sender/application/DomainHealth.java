@@ -49,7 +49,6 @@ final class DomainHealth {
      * @param signing DKIM selector names found in DNS (the usual ones and the one typed)
      * @param mailpilotSigns MailPilot's own DKIM record is in DNS, so MailPilot signs the domain's emails
      */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     record Found(
             String domain,
             boolean checked,
@@ -60,6 +59,7 @@ final class DomainHealth {
             boolean mailpilotSigns) {
 
         /** MailPilot's own DKIM record not found. */
+        // Checkstyle ParameterNumber: one parameter per field of this value; a builder would only add ceremony.
         @SuppressWarnings("checkstyle:ParameterNumber")
         Found(
                 String domain,

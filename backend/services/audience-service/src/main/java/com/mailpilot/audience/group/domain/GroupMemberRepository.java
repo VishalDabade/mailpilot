@@ -16,6 +16,7 @@ import org.springframework.data.repository.query.Param;
  * <p>The timeline entry of each contact: {@code type} with {@code details} (JSON), at {@code at}, by
  * {@code by} called {@code byName}.
  */
+// Checkstyle ParameterNumber: one bind parameter per column the query writes.
 @SuppressWarnings("checkstyle:ParameterNumber")
 public interface GroupMemberRepository extends JpaRepository<GroupMember, GroupMember.Key> {
 

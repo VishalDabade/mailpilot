@@ -18,7 +18,6 @@ public final class SendingEvents {
     public static final String PROGRESSED = "delivery.campaign-send.progressed.v1";
 
     /** The part of the request delivery needs (the audience is campaign-service's and audience-service's). */
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record SendRequested(
             UUID sendId,
             UUID campaignId,
@@ -35,7 +34,6 @@ public final class SendingEvents {
 
     public record EmailReady(UUID sendId, UUID campaignId, boolean found, String html) {}
 
-    @SuppressWarnings("checkstyle:ParameterNumber")
     public record Recipient(
             UUID contactId,
             String email,

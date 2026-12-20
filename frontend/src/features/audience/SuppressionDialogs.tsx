@@ -295,25 +295,27 @@ export function SuppressionHistoryDrawer({
         <ErrorState error={error} onRetry={reload} />
       ) : (
         <Timeline
-          pending={isLoading ? 'Loading…' : undefined}
-          items={(data ?? []).map((e) => ({
-            color: e.action === 'ADDED' ? 'red' : 'green',
-            children: (
-              <div>
-                <Typography.Text strong>
-                  {e.action === 'ADDED'
-                    ? `Suppressed: ${reasonLabel(e.reason)}`
-                    : 'Taken off the list'}
-                </Typography.Text>
-                <br />
-                <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                  {formatDateTime(e.occurredAt)} · {e.actorName}
-                  {e.source ? ` · ${SOURCE_LABELS[e.source] ?? e.source}` : ''}
-                </Typography.Text>
-                {e.note && <div>{e.note}</div>}
-              </div>
-            ),
-          }))}
+          items={[
+            ...(data ?? []).map((e) => ({
+              color: e.action === 'ADDED' ? 'red' : 'green',
+              content: (
+                <div>
+                  <Typography.Text strong>
+                    {e.action === 'ADDED'
+                      ? `Suppressed: ${reasonLabel(e.reason)}`
+                      : 'Taken off the list'}
+                  </Typography.Text>
+                  <br />
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                    {formatDateTime(e.occurredAt)} · {e.actorName}
+                    {e.source ? ` · ${SOURCE_LABELS[e.source] ?? e.source}` : ''}
+                  </Typography.Text>
+                  {e.note && <div>{e.note}</div>}
+                </div>
+              ),
+            })),
+            ...(isLoading ? [{ key: 'loading', loading: true, content: 'Loading…' }] : []),
+          ]}
         />
       )}
     </Drawer>

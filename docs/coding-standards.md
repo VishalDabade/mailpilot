@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Version | 1.0, 2026-12-14 |
+| Version | 1.1, 2026-12-20 (file storage in MinIO; start-up check for development values) |
 | Based on | HRMS `coding strands.md` v2.0 (`D:\new-hrms\HRMS-SaaS\coding strands.md`) |
 | Applies to | Every backend service, the React frontend, the PostgreSQL database, background jobs, events, files and integrations |
 | Status | Mandatory for all new work |
@@ -13,7 +13,7 @@
 ### How to use this document
 
 1. **Every module follows the same rules.** Contacts, campaigns, sending, automation and reports all use the same error handling, logging, paging, security, database, testing and UI rules.
-2. **HRMS is the reference.** These standards are the HRMS standards with four changes: PostgreSQL instead of MySQL, **one database**, **no tenants**, and **local file storage** instead of object storage. When HRMS code already solves a problem, copy its pattern ([`reference-guide.md`](reference-guide.md)).
+2. **HRMS is the reference.** These standards are the HRMS standards with four changes: PostgreSQL instead of MySQL, **one database**, **no tenants**, and **self-hosted file storage** (MinIO, or local disk for development) instead of cloud object storage. When HRMS code already solves a problem, copy its pattern ([`reference-guide.md`](reference-guide.md)).
 3. **Decisions win over this document.** The decisions in `project_plan.md` section 2 are the source of truth. If they differ from this document, correct this document.
 4. **Enforce, don't only document.** Formatting, linting, architecture rules and tests run in the build and in CI. Section 20 is the pull-request checklist.
 
@@ -25,7 +25,7 @@
 | `BINARY(16)` ids, `DATETIME(6)`, utf8mb4 | `uuid`, `timestamptz`, UTF-8 |
 | `tenant_id`, `TenantAuditedEntity`, `common-tenant`, tenant guard, cross-tenant tests, §18 | Removed. One organization (`project_plan.md` D-01) |
 | Module entitlement by plan (`MODULE_NOT_ENTITLED`) | Removed. Usage limits instead (step S-02) |
-| S3-compatible object storage, signed URLs | Local disk behind `FileStorage` (common-storage) |
+| S3-compatible object storage, signed URLs | Self-hosted MinIO (S3-compatible) or local disk behind `FileStorage` (common-storage), chosen by `mailpilot.storage.type` |
 | Redis allowed for caching | No Redis. Local Caffeine cache only |
 | Kubernetes, Helm, Argo CD, Terraform | One server with docker-compose until the deployment target is decided (Q-06) |
 | `com.hrms`, `hrms-web`, `HrmsException`, `@HrmsIntegrationTest` | `com.mailpilot`, `mailpilot-web`, `MailPilotException`, `@MailPilotIntegrationTest` |
@@ -70,7 +70,7 @@
 | Events | Transactional outbox in PostgreSQL, delivered between services by signed HTTP push. No message broker |
 | Work queues | PostgreSQL job tables read with `FOR UPDATE SKIP LOCKED`; db-scheduler for timed work |
 | Frontend | React 18 + TypeScript, Vite, Ant Design 6, react-router ([`ui-library.md`](ui-library.md)) |
-| Files | Local server disk (`mailpilot.storage.root`) |
+| Files | Self-hosted MinIO bucket, one prefix per service (`mailpilot.storage.type=s3`); local disk for development (`mailpilot.storage.root`) |
 | Runtime | Docker images; docker-compose |
 
 Shared backend libraries (`backend/platform-libs/`) implement most rules once. Services must use them:
@@ -81,7 +81,7 @@ Shared backend libraries (`backend/platform-libs/`) implement most rules once. S
 | `common-security` | Token checks, `@RequiresPermission`, `MailPilotPrincipal`, access-denied logging |
 | `common-audit` | `AuditedEntity` base class and audit events |
 | `common-events` | Outbox, HTTP relay, idempotent handlers |
-| `common-storage` | `FileStorage` on local disk |
+| `common-storage` | `FileStorage` on MinIO (S3) or local disk |
 | `common-crypto` | Encryption of secrets stored in the database |
 | `common-test` | `@MailPilotIntegrationTest` (Testcontainers PostgreSQL), test users and tokens, architecture rules |
 
@@ -565,6 +565,7 @@ MailPilot holds contact personal data, consent records and the company's sending
 - Provider credentials, SMTP passwords, DKIM private keys and API key secrets encrypted with `common-crypto`.
 - Files only on the server disk, outside the web root, served by the API (13).
 - Secrets come from environment variables or a secrets file outside git, never from code or images.
+- The `local-dev-…` secrets, development `MASTER_KEY`, default first-admin password and account-link logging in `application.yml` are for local development only. With `MAILPILOT_ENVIRONMENT` set to anything but `local`, every service refuses to start while one of them is still in use (`DevelopmentDefaultsGuard`, common-web).
 - Mask secrets in the UI (show the last 4 characters).
 
 ### 9.4 Personal data and consent (GDPR, India DPDP Act 2023, CAN-SPAM)
@@ -760,7 +761,7 @@ Lazy-load module routes; split large bundles (the email builder, automation buil
 
 ## 13. Files
 
-Uploads (images, import files) and generated files (exports, reports) live on the **server's local disk**.
+Uploads (images, import files) and generated files (exports, reports) live in the **self-hosted MinIO bucket** (each service under its own prefix), or on local disk in development. The layout below is the same in both.
 
 ### 13.1 Storage layout
 
