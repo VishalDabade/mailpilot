@@ -82,7 +82,7 @@ export const auditApi = {
 };
 
 const ACTIONS: Record<AuditAction, { label: string; color?: string }> = {
-  CREATE: { label: 'Created', color: 'green' },
+  CREATE: { label: 'Created', color: 'blue' },
   UPDATE: { label: 'Changed', color: 'blue' },
   SOFT_DELETE: { label: 'Deleted', color: 'red' },
   RESTORE: { label: 'Restored', color: 'cyan' },

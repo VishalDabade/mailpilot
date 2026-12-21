@@ -1,3 +1,4 @@
+import { tagColor } from '@/shared/ui/tones';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Card, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useState } from 'react';
@@ -205,9 +206,7 @@ function TagsTab() {
           {
             title: 'Tag',
             key: 'name',
-            render: (_: unknown, t) => (
-              <Tag color={t.color === 'default' ? undefined : t.color}>{t.name}</Tag>
-            ),
+            render: (_: unknown, t) => <Tag color={tagColor(t.color)}>{t.name}</Tag>,
           },
           {
             title: 'Contacts',

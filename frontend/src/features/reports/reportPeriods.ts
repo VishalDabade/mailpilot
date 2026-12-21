@@ -24,4 +24,4 @@ export function presetPeriod(preset: Exclude<Preset, 'custom'>, today = dayjs())
  * Colors by job: a recessive neutral for the volume bars, then blue and amber for the lines (a pair
  * that stays apart for color-blind readers; bars and lines differ by shape too).
  */
-export const SERIES_COLORS = { volume: '#c3c8d2', first: '#15803d', second: '#2563eb' };
+export const SERIES_COLORS = { volume: '#c3c8d2', first: '#1677ff', second: '#13c2c2' };

@@ -135,7 +135,7 @@ class LinkMail {
         String button = link == null
                 ? ""
                 : "<p><a href=\"" + HtmlUtils.htmlEscape(link.toString(), "UTF-8")
-                        + "\" style=\"display:inline-block;background:#15803d;color:#ffffff;padding:10px 16px;"
+                        + "\" style=\"display:inline-block;background:#1677ff;color:#ffffff;padding:10px 16px;"
                         + "border-radius:6px;text-decoration:none\">" + HtmlUtils.htmlEscape(subject, "UTF-8")
                         + "</a></p>";
         helper.setText(

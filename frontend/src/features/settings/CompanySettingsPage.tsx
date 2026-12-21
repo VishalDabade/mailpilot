@@ -332,7 +332,7 @@ function CompanyEditor({
                   icon={<EnvironmentOutlined />}
                   title="Address"
                   hint="Where your company is"
-                  tone="green"
+                  tone="blue"
                 />
               }
               style={{ marginBottom: 16 }}
@@ -621,7 +621,7 @@ function ProfilePreview({
       <div
         style={{
           height: 64,
-          background: 'linear-gradient(120deg, #15803d 0%, #16a34a 55%, #4ade80 100%)',
+          background: token.colorPrimary,
         }}
       />
       <div style={{ padding: '0 20px 18px', marginTop: -26 }}>

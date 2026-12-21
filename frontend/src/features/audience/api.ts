@@ -218,7 +218,6 @@ export interface TagSummary extends TagRef {
 export const TAG_COLORS = [
   'default',
   'blue',
-  'green',
   'red',
   'orange',
   'gold',
@@ -226,7 +225,6 @@ export const TAG_COLORS = [
   'cyan',
   'magenta',
   'geekblue',
-  'lime',
   'volcano',
 ] as const;
 

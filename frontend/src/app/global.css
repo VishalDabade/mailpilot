@@ -12,16 +12,14 @@ body,
  */
 :root {
   color-scheme: light;
-  --mp-brand: #15803d;
-  --mp-surface: #ffffff;
+  --mp-brand: #1677ff;
   --mp-zoom: 1;
   --mp-vh: 100vh;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --mp-brand: #4ade80;
-  --mp-surface: #141414;
+  --mp-brand: #4096ff;
 }
 
 @media (min-width: 1200px) {
@@ -106,20 +104,11 @@ body {
 
 /* Buttons drawn without the usual button look (builder tiles, swatches, thumbnails) still show focus. */
 .mp-focus:focus-visible {
-  outline: 2px solid #16a34a;
+  outline: 2px solid var(--mp-brand);
   outline-offset: 2px;
 }
 
-/* ---- SaaS look, app-wide (colours only; layouts stay as they are) ---- */
-
-/* A soft page background behind the cards. */
-.mp-main {
-  background: linear-gradient(180deg, #f9fcfa 0%, #f1f8f4 100%);
-}
-
-[data-theme='dark'] .mp-main {
-  background: #0b0f0d;
-}
+/* ---- App-wide: Ant Design draws everything; only these few touches are added ---- */
 
 /* Sidebar: a thin scroll bar, shown only under the pointer. */
 .mp-sider {
@@ -132,92 +121,6 @@ body {
   scrollbar-color: color-mix(in srgb, var(--mp-brand) 35%, transparent) transparent;
 }
 
-/* Sidebar: section titles in small capitals; the open page outlined with a bright edge. */
-.mp-nav .ant-menu-item-group-title {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding-top: 18px;
-}
-
-.mp-nav .ant-menu-item-selected {
-  font-weight: 600;
-  box-shadow:
-    inset 0 0 0 1px rgba(22, 163, 74, 0.25),
-    inset 3px 0 0 #16a34a;
-}
-
-.mp-nav .ant-menu-item .anticon {
-  color: #16a34a;
-}
-
-/* Page actions: secondary buttons in green; red for what deletes or stops. */
-.mp-page-actions .ant-btn-variant-outlined:not(:disabled) {
-  --mp-tone: var(--mp-brand);
-  color: var(--mp-tone);
-  border-color: color-mix(in srgb, var(--mp-tone) 35%, transparent);
-  background: color-mix(in srgb, var(--mp-tone) 3%, var(--mp-surface));
-}
-
-.mp-page-actions .ant-btn-variant-outlined:not(:disabled):hover {
-  color: var(--mp-tone);
-  border-color: var(--mp-tone);
-  background: color-mix(in srgb, var(--mp-tone) 9%, var(--mp-surface));
-}
-
-.mp-page-actions .ant-btn:has(.anticon-delete, .anticon-stop, .anticon-rest) {
-  --mp-tone: #dc2626;
-}
-
-[data-theme='dark'] .mp-page-actions .ant-btn:has(.anticon-delete, .anticon-stop, .anticon-rest) {
-  --mp-tone: #f87171;
-}
-
-/* Cards holding a table: a thin green line along the top. */
-.mp-content .ant-card:has(.ant-table-wrapper) {
-  position: relative;
-}
-
-.mp-content .ant-card:has(.ant-table-wrapper)::before {
-  content: '';
-  position: absolute;
-  inset: -1px -1px auto;
-  height: 3px;
-  border-radius: 10px 10px 0 0;
-  background: linear-gradient(90deg, var(--mp-brand) 0%, #22c55e 60%, #86efac 100%);
-  pointer-events: none;
-  z-index: 1;
-}
-
-/* only the outer card gets the line */
-.mp-content .ant-card .ant-card:has(.ant-table-wrapper)::before {
-  content: none;
-}
-
-/* Sorted column: its header in the brand colour. */
-.ant-table-thead > tr > th.ant-table-column-sort {
-  color: var(--mp-brand);
-}
-
-/* Tags and statuses as soft pills. */
-.ant-tag {
-  border-radius: 999px;
-  padding-inline: 10px;
-  font-weight: 500;
-}
-
-/* Pagination: the current page filled. */
-.ant-pagination .ant-pagination-item-active {
-  background: #15803d;
-  border-color: #15803d;
-}
-
-.ant-pagination .ant-pagination-item-active a,
-.ant-pagination .ant-pagination-item-active:hover a {
-  color: #ffffff;
-}
-
 /* Cards in a grid (templates, images) rise a little under the pointer. */
 .mp-lift {
   transition:
@@ -228,8 +131,8 @@ body {
 
 .mp-lift:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(21, 128, 61, 0.12);
-  border-color: rgba(21, 128, 61, 0.35) !important;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--mp-brand) 14%, transparent);
+  border-color: color-mix(in srgb, var(--mp-brand) 40%, transparent) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

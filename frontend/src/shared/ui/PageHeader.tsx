@@ -45,7 +45,7 @@ export function PageHeader({ title, subtitle, breadcrumb, tags, extra }: Props) 
           )}
         </div>
         {extra && (
-          <Space wrap size={8} className="mp-page-actions">
+          <Space wrap size={8}>
             {extra}
           </Space>
         )}

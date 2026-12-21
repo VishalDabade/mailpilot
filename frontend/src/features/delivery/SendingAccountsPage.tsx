@@ -145,7 +145,7 @@ export function SendingAccountsPage() {
                   : 'Every sender can send'
               }
               icon={<CheckCircleOutlined />}
-              tone="green"
+              tone="blue"
             />
           </Col>
         )}

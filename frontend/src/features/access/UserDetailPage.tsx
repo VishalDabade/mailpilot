@@ -282,7 +282,7 @@ export function UserDetailPage() {
                 Locked
               </Tag>
             )}
-            {isMe && <Tag color="green">You</Tag>}
+            {isMe && <Tag color="blue">You</Tag>}
           </>
         }
         extra={actions}
@@ -330,7 +330,7 @@ export function UserDetailPage() {
             value={user.permissions.length}
             hint={`In ${areas.length} ${areas.length === 1 ? 'area' : 'areas'}`}
             icon={<KeyOutlined />}
-            tone="green"
+            tone="blue"
           />
         </Col>
         <Col xs={12} xl={6}>
@@ -439,7 +439,7 @@ export function UserDetailPage() {
                     const p = catalog.data?.find((c) => c.code === o.permission);
                     return (
                       <div key={o.permission}>
-                        <Tag color={o.effect === 'GRANT' ? 'success' : 'error'}>
+                        <Tag color={o.effect === 'GRANT' ? 'blue' : 'error'}>
                           {o.effect === 'GRANT' ? 'Allowed' : 'Refused'}
                         </Tag>
                         {p?.name ?? o.permission}
@@ -494,7 +494,7 @@ export function UserDetailPage() {
                       {codes.map((p) => (
                         <Tag
                           key={p}
-                          color={ownScope.has(p) ? 'gold' : 'green'}
+                          color={ownScope.has(p) ? 'gold' : 'blue'}
                           style={{
                             marginInlineEnd: 0,
                             fontFamily: token.fontFamilyCode,

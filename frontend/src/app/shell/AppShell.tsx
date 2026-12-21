@@ -181,7 +181,6 @@ export function AppShell() {
     <Menu
       mode="inline"
       theme="light"
-      className="mp-nav"
       items={menuItems(visible, { '/replies': unreadReplies })}
       selectedKeys={selected ? [selected] : []}
       onClick={({ key }) => navigate(key)}
@@ -265,7 +264,7 @@ export function AppShell() {
         </Layout.Sider>
       )}
 
-      <Layout className="mp-main">
+      <Layout>
         <Layout.Header
           style={{
             position: 'sticky',

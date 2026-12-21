@@ -9,7 +9,7 @@ import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { deviceName } from './device';
 
 const OUTCOMES: Record<SignIn['outcome'], { text: string; color: string }> = {
-  SUCCESS: { text: 'Signed in', color: 'success' },
+  SUCCESS: { text: 'Signed in', color: 'blue' },
   WRONG_PASSWORD: { text: 'Wrong password', color: 'warning' },
   LOCKED: { text: 'Refused: locked', color: 'error' },
   DISABLED: { text: 'Refused: not active', color: 'error' },

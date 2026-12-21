@@ -21,15 +21,15 @@ const CHANGES: Record<ChangeKind, { text: string; color?: string }> = {
   ROLE_CREATED: { text: 'Role created', color: 'blue' },
   ROLE_DELETED: { text: 'Role deleted', color: 'red' },
   ROLE_RENAMED: { text: 'Role renamed' },
-  ADDED: { text: 'Permission added', color: 'green' },
+  ADDED: { text: 'Permission added', color: 'blue' },
   REMOVED: { text: 'Permission removed', color: 'orange' },
   SCOPE_CHANGED: { text: 'Scope changed' },
-  GRANTED: { text: 'Allowed for user', color: 'green' },
+  GRANTED: { text: 'Allowed for user', color: 'blue' },
   DENIED: { text: 'Refused for user', color: 'red' },
   EXCEPTION_REMOVED: { text: 'Exception removed' },
   ROLE_ASSIGNED: { text: 'Role given', color: 'blue' },
   ROLE_UNASSIGNED: { text: 'Role taken away', color: 'orange' },
-  ACTIVATED: { text: 'Switched on', color: 'green' },
+  ACTIVATED: { text: 'Switched on', color: 'blue' },
   DEACTIVATED: { text: 'Switched off', color: 'red' },
 };
 

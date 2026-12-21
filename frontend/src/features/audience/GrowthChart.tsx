@@ -4,8 +4,8 @@ import type { GrowthPoint } from './recipientApi';
 
 /** Series colours added green, taken out blue (not red or orange, which look like green to some people). */
 const SERIES = {
-  light: { added: '#15803d', removed: '#2563eb' },
-  dark: { added: '#4ade80', removed: '#338ced' },
+  light: { added: '#1677ff', removed: '#8c8c8c' },
+  dark: { added: '#4096ff', removed: '#8c8c8c' },
 };
 const HEIGHT = 200;
 const PAD = { top: 12, right: 8, bottom: 26, left: 44 };

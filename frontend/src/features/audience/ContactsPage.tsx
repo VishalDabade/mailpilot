@@ -1,3 +1,4 @@
+import { tagColor } from '@/shared/ui/tones';
 import {
   ClearOutlined,
   DeleteOutlined,
@@ -205,11 +206,7 @@ export function ContactsPage() {
       render: (_: unknown, c) => (
         <Flex gap={4} wrap>
           {c.tags.map((t) => (
-            <Tag
-              key={t.id}
-              color={t.color === 'default' ? undefined : t.color}
-              style={{ marginInlineEnd: 0 }}
-            >
+            <Tag key={t.id} color={tagColor(t.color)} style={{ marginInlineEnd: 0 }}>
               {t.name}
             </Tag>
           ))}

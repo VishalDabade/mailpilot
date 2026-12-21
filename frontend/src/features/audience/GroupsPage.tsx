@@ -1,3 +1,4 @@
+import { tagColor } from '@/shared/ui/tones';
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -273,7 +274,7 @@ export function GroupsPage() {
                   <Flex vertical style={{ minWidth: 0, maxWidth: 420 }}>
                     <Flex gap={8} align="center">
                       <Tag
-                        color={g.color === 'default' ? undefined : g.color}
+                        color={tagColor(g.color)}
                         style={{ marginInlineEnd: 0, width: 10, height: 10, padding: 0 }}
                         aria-hidden
                       />

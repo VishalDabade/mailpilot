@@ -79,7 +79,7 @@ export function RateLevelTag({ level }: { level: RateLevel }) {
       : level === 'WARN'
         ? ['warning', <ExclamationCircleFilled key="i" />, 'Watch']
         : level === 'OK'
-          ? ['success', <CheckCircleFilled key="i" />, 'Healthy']
+          ? ['blue', <CheckCircleFilled key="i" />, 'Healthy']
           : ['default', <MinusCircleOutlined key="i" />, 'Nothing sent'];
   return (
     <Tag variant="filled" color={color} icon={icon} style={{ marginInlineEnd: 0 }}>
@@ -100,7 +100,7 @@ function ReadStatus({ m }: { m: BounceMailbox }) {
       <Flex gap={8} align="center" wrap>
         <Tag
           variant="filled"
-          color={m.checkOk ? 'success' : 'error'}
+          color={m.checkOk ? 'blue' : 'error'}
           icon={m.checkOk ? <CheckCircleFilled /> : <CloseCircleFilled />}
           style={{ marginInlineEnd: 0 }}
         >
@@ -223,7 +223,7 @@ function Mailboxes() {
                         </Tag>
                       )}
                       {viaMicrosoft(m.authMethod) && (
-                        <Tag variant="filled" color="green">
+                        <Tag variant="filled" color="blue">
                           Microsoft 365
                         </Tag>
                       )}
@@ -250,7 +250,7 @@ function Mailboxes() {
               dataIndex: 'repliesFound',
               key: 'replies',
               align: 'right',
-              render: (n: number) => <CountPill n={n} tone="green" />,
+              render: (n: number) => <CountPill n={n} tone="blue" />,
             },
             {
               title: '',
@@ -327,7 +327,7 @@ function Rates() {
           icon={<BarChartOutlined />}
           title="By From domain, last 30 days"
           hint="Keep bounces under 2% and complaints under 0.1%"
-          tone="green"
+          tone="blue"
         />
       }
       style={{ marginTop: 16 }}

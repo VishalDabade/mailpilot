@@ -46,7 +46,7 @@ const SHOW: { value: RecipientShow; label: string }[] = [
 const STATUS: Record<string, { label: string; color?: string }> = {
   QUEUED: { label: 'Waiting' },
   SENDING: { label: 'Sending' },
-  SENT: { label: 'Sent', color: 'success' },
+  SENT: { label: 'Sent', color: 'blue' },
   DEFERRED: { label: 'Trying again', color: 'warning' },
   FAILED: { label: 'Failed', color: 'error' },
   BOUNCED: { label: 'Bounced', color: 'error' },

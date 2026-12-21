@@ -329,7 +329,7 @@ export function UsersPage() {
             hint="Can sign in"
             value={counts.data?.ACTIVE}
             icon={<CheckCircleOutlined />}
-            tone="green"
+            tone="blue"
           />
         </Col>
         <Col xs={12} xl={6}>

@@ -140,7 +140,7 @@ function KindTag({ editor }: { editor: TemplateEditor }) {
   return (
     <Tag
       variant="filled"
-      color={editor === 'CODE' ? 'lime' : 'green'}
+      color={editor === 'CODE' ? 'geekblue' : 'blue'}
       icon={editor === 'CODE' ? <CodeOutlined /> : <LayoutOutlined />}
     >
       {EDITOR_LABELS[editor]}

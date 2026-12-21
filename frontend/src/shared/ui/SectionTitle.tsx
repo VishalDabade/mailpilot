@@ -7,7 +7,7 @@ export function SectionTitle({
   icon,
   title,
   hint,
-  tone: wanted = 'green',
+  tone: wanted = 'blue',
 }: {
   icon: ReactNode;
   title: string;

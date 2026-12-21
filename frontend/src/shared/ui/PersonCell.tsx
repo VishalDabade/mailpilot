@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 /** Soft avatar tones; a person keeps the same one (picked from their name). */
-const TONES = ['green', 'cyan'] as const;
+const TONES = ['blue', 'geekblue'] as const;
 
 function initialsOf(name: string): string {
   const parts = name
@@ -20,7 +20,7 @@ function initialsOf(name: string): string {
 function toneOf(name: string) {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TONES[h % TONES.length] ?? 'green';
+  return TONES[h % TONES.length] ?? 'blue';
 }
 
 /** Initials in a soft coloured circle. */

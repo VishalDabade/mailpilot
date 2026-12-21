@@ -52,7 +52,7 @@ export function KindTag({ kind, snapshotAt }: { kind: SegmentKind; snapshotAt?: 
       : KIND_HELP[kind];
   return (
     <Tooltip title={tip}>
-      <Tag color={kind === 'DYNAMIC' ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>
+      <Tag color={kind === 'DYNAMIC' ? 'geekblue' : 'default'} style={{ marginInlineEnd: 0 }}>
         {KIND_LABELS[kind]}
       </Tag>
     </Tooltip>

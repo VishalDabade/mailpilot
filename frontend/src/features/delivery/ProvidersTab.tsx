@@ -77,7 +77,7 @@ function TestStatus({ p }: { p: EmailProvider }) {
       <Flex gap={8} align="center" wrap>
         <Tag
           variant="filled"
-          color={p.lastTestOk ? 'success' : 'error'}
+          color={p.lastTestOk ? 'blue' : 'error'}
           icon={p.lastTestOk ? <CheckCircleFilled /> : <CloseCircleFilled />}
           style={{ marginInlineEnd: 0 }}
         >
@@ -289,7 +289,7 @@ export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
                       {(p.isDefault || !p.enabled) && (
                         <Flex gap={4}>
                           {p.isDefault && (
-                            <Tag variant="filled" color="green" icon={<StarFilled />}>
+                            <Tag variant="filled" color="blue" icon={<StarFilled />}>
                               Default
                             </Tag>
                           )}
@@ -310,7 +310,7 @@ export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
                 render: (_: unknown, p) => (
                   <Tag
                     variant="filled"
-                    color={p.kind === 'AMAZON_SES' ? 'orange' : 'green'}
+                    color={p.kind === 'AMAZON_SES' ? 'orange' : 'blue'}
                     style={{ marginInlineEnd: 0 }}
                   >
                     {KIND_LABELS[p.kind]}
@@ -347,7 +347,7 @@ export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
                         <Tag
                           key={l}
                           variant="filled"
-                          color="lime"
+                          color="geekblue"
                           icon={<DashboardOutlined />}
                           className="tabular"
                           style={{ marginInlineEnd: 0 }}

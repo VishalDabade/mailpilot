@@ -20,12 +20,12 @@ import { ACCESS_PERMS, accessApi, type Role } from './api';
 /** A colour and icon per role, so the list reads at a glance; custom roles share one. */
 const ROLE_LOOKS: Record<string, { tone: string; icon: ReactNode }> = {
   SUPER_ADMIN: { tone: 'gold', icon: <CrownOutlined /> },
-  ADMIN: { tone: 'green', icon: <SafetyCertificateOutlined /> },
-  MANAGER: { tone: 'green', icon: <TeamOutlined /> },
-  CAMPAIGN_MANAGER: { tone: 'green', icon: <TeamOutlined /> },
-  VIEWER: { tone: 'green', icon: <UserOutlined /> },
+  ADMIN: { tone: 'blue', icon: <SafetyCertificateOutlined /> },
+  MANAGER: { tone: 'blue', icon: <TeamOutlined /> },
+  CAMPAIGN_MANAGER: { tone: 'blue', icon: <TeamOutlined /> },
+  VIEWER: { tone: 'blue', icon: <UserOutlined /> },
 };
-const CUSTOM_LOOK = { tone: 'lime', icon: <KeyOutlined /> };
+const CUSTOM_LOOK = { tone: 'geekblue', icon: <KeyOutlined /> };
 
 export function RoleIcon({
   role,
@@ -185,7 +185,7 @@ export function RolesPage() {
               label="Role assignments"
               value={roles.reduce((n, r) => n + r.userCount, 0)}
               icon={<TeamOutlined />}
-              tone="green"
+              tone="blue"
             />
           </Col>
         </Row>
@@ -260,7 +260,7 @@ export function RolesPage() {
                             width: `${Math.round((n / most) * 100)}%`,
                             height: '100%',
                             borderRadius: 999,
-                            background: 'linear-gradient(90deg, #15803d, #4ade80)',
+                            background: token.colorPrimary,
                           }}
                         />
                       </span>

@@ -297,7 +297,7 @@ export function SuppressionHistoryDrawer({
         <Timeline
           items={[
             ...(data ?? []).map((e) => ({
-              color: e.action === 'ADDED' ? 'red' : 'green',
+              color: e.action === 'ADDED' ? 'red' : 'blue',
               content: (
                 <div>
                   <Typography.Text strong>

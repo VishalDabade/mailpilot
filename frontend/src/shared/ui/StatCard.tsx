@@ -8,7 +8,7 @@ export function StatCard({
   value,
   hint,
   icon,
-  tone: wanted = 'green',
+  tone: wanted = 'blue',
 }: {
   label: string;
   value: ReactNode;

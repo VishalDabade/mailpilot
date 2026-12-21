@@ -1,3 +1,4 @@
+import { tagColor } from '@/shared/ui/tones';
 import {
   AimOutlined,
   CopyOutlined,
@@ -185,9 +186,7 @@ export function GroupDetailPage() {
 
       <Space wrap style={{ marginBottom: 16 }}>
         <StatusBadge status={group.status} />
-        <Tag color={group.color === 'default' ? undefined : group.color}>
-          {group.category ?? 'No category'}
-        </Tag>
+        <Tag color={tagColor(group.color)}>{group.category ?? 'No category'}</Tag>
       </Space>
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>

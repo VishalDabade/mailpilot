@@ -42,7 +42,7 @@ import {
 } from './domainApi';
 
 const VERDICT_COLOR: Record<HealthVerdict, string | undefined> = {
-  GOOD: 'success',
+  GOOD: 'blue',
   AT_RISK: 'warning',
   SPAM: 'error',
   NOT_CHECKED: undefined,

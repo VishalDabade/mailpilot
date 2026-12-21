@@ -5,7 +5,7 @@ import { brandTone } from './tones';
 /** An icon on a soft coloured square, for the first column of a table (tone: an Ant Design colour name). */
 export function IconTile({
   icon,
-  tone: wanted = 'green',
+  tone: wanted = 'blue',
   size = 36,
 }: {
   icon: ReactNode;

@@ -1,3 +1,4 @@
+import { tagColor } from '@/shared/ui/tones';
 import {
   AppstoreOutlined,
   CalendarOutlined,
@@ -274,7 +275,7 @@ export function ContactDetailPage() {
       value={getsEmail ? 'Gets email' : 'Gets no email'}
       hint={`${humanize(contact.status)} since ${formatDate(contact.statusChangedAt)}`}
       icon={getsEmail ? <CheckCircleOutlined /> : <StopOutlined />}
-      tone={getsEmail ? 'green' : 'red'}
+      tone={getsEmail ? 'blue' : 'red'}
     />,
     seesLists && (
       <StatCard
@@ -470,7 +471,7 @@ export function ContactDetailPage() {
                       {contact.lists.map((l) => (
                         <Tag
                           key={l.id}
-                          color="green"
+                          color="blue"
                           closable={canChangeLists}
                           closeIcon={<span aria-label={`Take off ${l.name}`}>×</span>}
                           onClose={(e) => {
@@ -510,7 +511,7 @@ export function ContactDetailPage() {
                       {contact.groups.map((g) => (
                         <Tag
                           key={g.id}
-                          color={g.color === 'default' ? undefined : g.color}
+                          color={tagColor(g.color)}
                           closable={canChangeGroups}
                           closeIcon={<span aria-label={`Take out of ${g.name}`}>×</span>}
                           onClose={(e) => {

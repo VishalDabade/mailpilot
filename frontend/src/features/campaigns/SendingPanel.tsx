@@ -46,7 +46,7 @@ const POLL_MS = 3000;
 const STATUS_COLORS: Record<MessageStatus, string> = {
   QUEUED: 'default',
   SENDING: 'processing',
-  SENT: 'success',
+  SENT: 'blue',
   DEFERRED: 'warning',
   FAILED: 'error',
   BOUNCED: 'error',
