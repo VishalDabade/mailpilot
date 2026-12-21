@@ -1,7 +1,7 @@
 /**
  * Add or change a mailbox read for bounces and replies (T-01). It signs in with a password, or for Microsoft
- * 365 / Office 365 with an app registered in Microsoft Entra (OAuth, client credentials): Microsoft no longer
- * allows IMAP sign-in with a password.
+ * 365 / Office 365 with an app registered in Microsoft Entra (OAuth, client credentials), through Microsoft
+ * Graph or over IMAP: Microsoft no longer allows IMAP sign-in with a password.
  */
 import {
   Alert,
@@ -22,6 +22,7 @@ import { ApiError } from '@/shared/api/client';
 import {
   IMAP_SECURITY,
   MICROSOFT_IMAP,
+  viaMicrosoft,
   type BounceMailbox,
   type MailboxAuth,
   type MailboxInput,
@@ -57,9 +58,8 @@ const FIELDS: (keyof Values)[] = [
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** What to do in Microsoft Entra and Exchange Online, once, by an administrator. */
-export function MicrosoftSetup() {
-  const code = { fontSize: 12 };
+/** What to do in Microsoft Entra (and for IMAP in Exchange Online), once, by an administrator. */
+export function MicrosoftSetup({ graph }: { graph: boolean }) {
   return (
     <Collapse
       size="small"
@@ -80,11 +80,12 @@ export function MicrosoftSetup() {
               </li>
               <li>
                 <Typography.Text strong>
-                  API permissions → Add a permission → APIs my organization uses
+                  API permissions → Add a permission{graph ? '' : ' → APIs my organization uses'}
                 </Typography.Text>{' '}
-                → <em>Office 365 Exchange Online</em> → <em>Application permissions</em> →{' '}
-                <Typography.Text code>IMAP.AccessAsApp</Typography.Text>. Then{' '}
-                <em>Grant admin consent</em>.
+                → <em>{graph ? 'Microsoft Graph' : 'Office 365 Exchange Online'}</em> →{' '}
+                <em>Application permissions</em> →{' '}
+                <Typography.Text code>{graph ? 'Mail.Read' : 'IMAP.AccessAsApp'}</Typography.Text>.
+                Then <em>Grant admin consent</em>.
               </li>
               <li>
                 <Typography.Text strong>
@@ -94,37 +95,72 @@ export function MicrosoftSetup() {
               </li>
               <li>
                 From the app’s <em>Overview</em>, copy the <em>Directory (tenant) ID</em> and the{' '}
-                <em>Application (client) ID</em>. From <em>Enterprise applications</em> → the same
-                app, copy its <em>Object ID</em>.
+                <em>Application (client) ID</em>.
+                {!graph && (
+                  <>
+                    {' '}
+                    From <em>Enterprise applications</em> → the same app, copy its{' '}
+                    <em>Object ID</em>.
+                  </>
+                )}
               </li>
-              <li>
-                In <Typography.Text strong>Exchange Online PowerShell</Typography.Text> (
-                <Typography.Text code style={code}>
-                  Connect-ExchangeOnline
-                </Typography.Text>
-                ), let the app into the mailbox:
-                <Typography.Paragraph copyable style={{ margin: '6px 0 0' }}>
-                  <Typography.Text code style={code}>
-                    New-ServicePrincipal -AppId &lt;client id&gt; -ObjectId &lt;enterprise app
-                    object id&gt;
-                  </Typography.Text>
-                </Typography.Paragraph>
-                <Typography.Paragraph copyable style={{ margin: '4px 0 0' }}>
-                  <Typography.Text code style={code}>
-                    Add-MailboxPermission -Identity &lt;mailbox address&gt; -User &lt;enterprise app
-                    object id&gt; -AccessRights FullAccess
-                  </Typography.Text>
-                </Typography.Paragraph>
-              </li>
-              <li>
-                Make sure IMAP is on for the mailbox (Microsoft 365 admin center → Users → the user
-                → Mail → Manage email apps → IMAP).
-              </li>
+              {graph ? <GraphLimit /> : <ImapAccess />}
             </ol>
           ),
         },
       ]}
     />
+  );
+}
+
+const code = { fontSize: 12 };
+
+/** Mail.Read lets the app read every mailbox; this keeps it to one. */
+function GraphLimit() {
+  return (
+    <li>
+      Recommended: the permission covers every mailbox in the organization. Limit the app to this
+      one in <Typography.Text strong>Exchange Online PowerShell</Typography.Text> (
+      <Typography.Text code style={code}>
+        Connect-ExchangeOnline
+      </Typography.Text>
+      ):
+      <Typography.Paragraph copyable style={{ margin: '6px 0 0' }}>
+        <Typography.Text code style={code}>
+          New-ApplicationAccessPolicy -AppId &lt;client id&gt; -PolicyScopeGroupId &lt;mailbox
+          address&gt; -AccessRight RestrictAccess -Description &quot;MailPilot&quot;
+        </Typography.Text>
+      </Typography.Paragraph>
+    </li>
+  );
+}
+
+function ImapAccess() {
+  return (
+    <>
+      <li>
+        In <Typography.Text strong>Exchange Online PowerShell</Typography.Text> (
+        <Typography.Text code style={code}>
+          Connect-ExchangeOnline
+        </Typography.Text>
+        ), let the app into the mailbox:
+        <Typography.Paragraph copyable style={{ margin: '6px 0 0' }}>
+          <Typography.Text code style={code}>
+            New-ServicePrincipal -AppId &lt;client id&gt; -ObjectId &lt;enterprise app object id&gt;
+          </Typography.Text>
+        </Typography.Paragraph>
+        <Typography.Paragraph copyable style={{ margin: '4px 0 0' }}>
+          <Typography.Text code style={code}>
+            Add-MailboxPermission -Identity &lt;mailbox address&gt; -User &lt;enterprise app object
+            id&gt; -AccessRights FullAccess
+          </Typography.Text>
+        </Typography.Paragraph>
+      </li>
+      <li>
+        Make sure IMAP is on for the mailbox (Microsoft 365 admin center → Users → the user → Mail →
+        Manage email apps → IMAP).
+      </li>
+    </>
   );
 }
 
@@ -143,15 +179,18 @@ export function BounceMailboxDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const editing = mailbox !== null;
+  // Microsoft 365's server is filled in, not chosen
+  const byPassword = mailbox && !viaMicrosoft(mailbox.authMethod) ? mailbox : null;
   const auth = Form.useWatch('authMethod', form) ?? mailbox?.authMethod ?? 'PASSWORD';
-  const microsoft = auth === 'MICROSOFT';
+  const microsoft = viaMicrosoft(auth);
+  const graph = auth === 'GRAPH';
   // a password is no client secret: switching asks for the new one
-  const secretKept = editing && mailbox.authMethod === auth;
+  const secretKept = editing && viaMicrosoft(mailbox.authMethod) === microsoft;
 
   const submit = async (v: Values) => {
     setBusy(true);
     setError(null);
-    const ms = v.authMethod === 'MICROSOFT';
+    const ms = viaMicrosoft(v.authMethod);
     try {
       await onSave({
         name: v.name,
@@ -206,9 +245,9 @@ export function BounceMailboxDialog({
         initialValues={{
           name: mailbox?.name ?? '',
           authMethod: mailbox?.authMethod ?? 'PASSWORD',
-          host: mailbox?.authMethod === 'MICROSOFT' ? '' : (mailbox?.host ?? ''),
-          port: mailbox?.port ?? 993,
-          security: mailbox?.security ?? 'SSL',
+          host: byPassword?.host ?? '',
+          port: byPassword?.port ?? 993,
+          security: byPassword?.security ?? 'SSL',
           username: mailbox?.username ?? '',
           password: '',
           tenantId: mailbox?.tenantId ?? '',
@@ -228,7 +267,8 @@ export function BounceMailboxDialog({
           <Segmented<MailboxAuth>
             options={[
               { value: 'PASSWORD', label: 'Password' },
-              { value: 'MICROSOFT', label: 'Microsoft 365 (OAuth)' },
+              { value: 'GRAPH', label: 'Microsoft 365' },
+              { value: 'MICROSOFT', label: 'Microsoft 365 over IMAP' },
             ]}
           />
         </Form.Item>
@@ -236,11 +276,11 @@ export function BounceMailboxDialog({
         {microsoft ? (
           <>
             <Typography.Paragraph type="secondary" style={{ marginTop: -8 }}>
-              Microsoft 365 and Office 365 do not allow IMAP sign-in with a password. MailPilot
-              signs in as an app you register in Microsoft Entra, reading {MICROSOFT_IMAP.host} on
-              port {MICROSOFT_IMAP.port} (SSL/TLS).
+              {graph
+                ? 'MailPilot reads the mailbox through Microsoft Graph, signed in as an app you register in Microsoft Entra. The app needs the Mail.Read permission, which can only read.'
+                : `MailPilot reads ${MICROSOFT_IMAP.host} on port ${MICROSOFT_IMAP.port} (SSL/TLS), signed in as an app you register in Microsoft Entra. The app needs IMAP.AccessAsApp and full access to the mailbox.`}
             </Typography.Paragraph>
-            <MicrosoftSetup />
+            <MicrosoftSetup graph={graph} />
             <Row gutter={12}>
               <Col xs={24} sm={12}>
                 <Form.Item
@@ -355,7 +395,7 @@ export function BounceMailboxDialog({
               extra={
                 secretKept
                   ? 'Leave empty to keep the saved password.'
-                  : 'Kept encrypted; never shown again. For Microsoft 365 or Office 365, choose Microsoft 365 (OAuth) above.'
+                  : 'Kept encrypted; never shown again. For Microsoft 365 or Office 365, choose Microsoft 365 above.'
               }
               rules={secretKept ? [] : [{ required: true, message: 'Enter the password' }]}
             >

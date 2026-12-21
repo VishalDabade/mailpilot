@@ -3,16 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 /** Soft avatar tones; a person keeps the same one (picked from their name). */
-const TONES = [
-  'green',
-  'purple',
-  'blue',
-  'cyan',
-  'magenta',
-  'gold',
-  'geekblue',
-  'volcano',
-] as const;
+const TONES = ['green', 'cyan'] as const;
 
 function initialsOf(name: string): string {
   const parts = name
@@ -29,7 +20,7 @@ function initialsOf(name: string): string {
 function toneOf(name: string) {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TONES[h % TONES.length] ?? 'blue';
+  return TONES[h % TONES.length] ?? 'green';
 }
 
 /** Initials in a soft coloured circle. */
@@ -86,7 +77,7 @@ export function PersonCell({
   );
 }
 
-/** Who owns a record, as a small blue pill with a dot. */
+/** Who owns a record, as a small green pill with a dot. */
 export function OwnerPill({ name }: { name: string | null | undefined }) {
   const { token } = theme.useToken();
   if (!name) return <Typography.Text type="secondary">—</Typography.Text>;

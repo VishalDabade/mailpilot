@@ -68,6 +68,8 @@ class SendingIntegrationTest {
     static final java.util.concurrent.atomic.AtomicReference<MailboxReader.Settings> SIGNED_IN =
             new java.util.concurrent.atomic.AtomicReference<>();
 
+    static final List<String> GRAPH_READS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     @TestConfiguration
     static class CleanDatabase {
         @Bean
@@ -88,11 +90,27 @@ class SendingIntegrationTest {
         @Bean
         @org.springframework.context.annotation.Primary
         com.mailpilot.delivery.bounce.application.MicrosoftTokens fakeMicrosoft() {
-            return (tenant, clientId, secret) -> {
+            return (tenant, clientId, secret, resource) -> {
                 if (secret.equals("wrong")) {
                     throw new MailboxReader.MailboxFailure("Microsoft refused the client secret", null);
                 }
                 return "token-for-" + clientId + "@" + tenant;
+            };
+        }
+
+        /** Microsoft Graph: the same inbox, given once; the cursor is remembered by the caller. */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        com.mailpilot.delivery.bounce.application.GraphMailbox fakeGraph() {
+            return new com.mailpilot.delivery.bounce.application.GraphMailbox() {
+                @Override
+                public void check(Box box) {}
+
+                @Override
+                public Page read(Box box, String cursor, int max, int firstDays) {
+                    GRAPH_READS.add(box.address() + "|" + box.folder() + "|" + cursor);
+                    return new Page("link-" + GRAPH_READS.size(), List.of(), false);
+                }
             };
         }
 
@@ -612,7 +630,8 @@ class SendingIntegrationTest {
                 .perms(
                         "deliverability.provider.view",
                         "deliverability.provider.create",
-                        "deliverability.provider.update")
+                        "deliverability.provider.update",
+                        "deliverability.provider.delete")
                 .bearer();
         String app = "11111111-2222-3333-4444-555555555555";
         Map<String, Object> body = new java.util.HashMap<>(Map.of(
@@ -674,6 +693,32 @@ class SendingIntegrationTest {
         assertThat(used.password()).isEqualTo("token-for-" + app + "@hareandturtle.onmicrosoft.com");
         assertThat(used.username()).isEqualTo("hntapps@hareandturtle.ai");
 
+        // the same app can read through Microsoft Graph instead: the saved secret is kept, reading goes on
+        // from the link Graph gave last, and starts again when the settings change
+        Map<String, Object> graph = new java.util.HashMap<>(body);
+        graph.remove("password");
+        graph.put("authMethod", "GRAPH");
+        graph.put("version", box.path("version").asLong());
+        box = call(
+                        put(mailboxes + "/" + id)
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(graph)),
+                        200)
+                .path("data");
+        assertThat(box.path("authMethod").asText()).isEqualTo("GRAPH");
+        assertThat(box.path("host").asText()).isEqualTo("graph.microsoft.com");
+        GRAPH_READS.clear();
+        for (int i = 0; i < 2; i++) {
+            read = call(post(mailboxes + "/" + id + "/read").header("Authorization", boss), 200)
+                    .path("data");
+            assertThat(read.path("ok").asBoolean()).as(read.toString()).isTrue();
+        }
+        assertThat(GRAPH_READS)
+                .containsExactly("hntapps@hareandturtle.ai|INBOX|null", "hntapps@hareandturtle.ai|INBOX|link-1");
+        assertThat(jdbc.queryForObject("select graph_cursor from bounce_mailbox where id = ?::uuid", String.class, id))
+                .isEqualTo("link-2");
+
         // a refused secret is the mailbox's last read, in words
         Map<String, Object> wrong = new java.util.HashMap<>(body);
         wrong.put("password", "wrong");
@@ -710,6 +755,17 @@ class SendingIntegrationTest {
                         .path("code")
                         .asText())
                 .isEqualTo("PASSWORD_REQUIRED");
+
+        // removed: gone from the list, and its name is free again
+        call(delete(mailboxes + "/" + id).header("Authorization", boss), 204);
+        assertThat(call(get(mailboxes).header("Authorization", boss), 200).path("data"))
+                .isEmpty();
+        call(
+                post(mailboxes)
+                        .header("Authorization", boss)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)),
+                201);
     }
 
     @Test
@@ -928,6 +984,8 @@ class SendingIntegrationTest {
         // no In-Reply-To: the subject tells it answers the winter sale, though spring news was sent last
         INBOX.add(mail(
                 "From: Cara <cara@example.org>",
+                "To: Shop <news@shop.example>, \"Lee, Kim\" <kim@example.org>",
+                "Cc: Pat@example.net, cara@example.org",
                 "Subject: RE: Fwd: Winter sale for Cara",
                 "Message-ID: <reply-c@example.org>",
                 "",
@@ -1128,6 +1186,48 @@ class SendingIntegrationTest {
                 .doesNotContain("script")
                 .doesNotContain("onclick")
                 .doesNotContain("javascript");
+        // Reply all: everyone on their email but us, each once
+        JsonNode all = answered.path("replyAll");
+        assertThat(all.path("to").toString()).isEqualTo("[\"cara@example.org\",\"kim@example.org\"]");
+        assertThat(all.path("cc").toString()).isEqualTo("[\"Pat@example.net\"]");
+        assertThat(sent.data()).contains("Pat@example.net; cara@example.org");
+
+        // a template: filled in for the contact and cleaned, its design and style sheet kept; it can go alone
+        JsonNode design = call(
+                        post(replies + "/" + id + "/template")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of(
+                                        "html",
+                                        "<html><head><style>.c{color:red}</style></head><body><table><tr>"
+                                                + "<td class=\"c\" onclick=\"x()\">Dear {{first_name | \"friend\"}}</td>"
+                                                + "</tr></table><a href=\"{{unsubscribe_url}}\">Unsubscribe</a>"
+                                                + "</body></html>"))),
+                        200)
+                .path("data");
+        assertThat(design.path("css").asText()).isEqualTo(".c{color:red}");
+        assertThat(design.path("html").asText())
+                .contains("<td class=\"c\">Dear X</td>")
+                .contains("/unsubscribe/")
+                .doesNotContain("{{");
+        call(
+                post(replies + "/" + id + "/template")
+                        .header("Authorization", other)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"html\":\"Hi\"}"),
+                403);
+        before = smtp.received.size();
+        answered = call(
+                        post(replies + "/" + id + "/answer")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of("html", "<br>", "design", design))),
+                        200)
+                .path("data");
+        assertThat(answered.path("answers").path(2).path("text").asText()).startsWith("Dear X");
+        assertThat(answered.path("answers").path(2).path("html").asText()).contains(".c{color:red}");
+        assertThat(smtp.received.get(before).data()).contains("Dear X").contains(".c{color:red}");
+
         // nobody to send to, or too many
         call(
                 post(replies + "/" + id + "/answer")

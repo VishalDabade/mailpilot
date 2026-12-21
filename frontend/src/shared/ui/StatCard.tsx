@@ -1,5 +1,6 @@
 import { Card, Flex, Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
+import { brandTone } from './tones';
 
 /** A figure in a card, with a soft coloured icon (tone: an Ant Design colour name such as blue). */
 export function StatCard({
@@ -7,7 +8,7 @@ export function StatCard({
   value,
   hint,
   icon,
-  tone = 'blue',
+  tone: wanted = 'green',
 }: {
   label: string;
   value: ReactNode;
@@ -16,6 +17,7 @@ export function StatCard({
   tone?: string;
 }) {
   const { token } = theme.useToken();
+  const tone = brandTone(wanted);
   const t = token as unknown as Record<string, string>;
   return (
     <Card styles={{ body: { padding: '16px 18px' } }} style={{ height: '100%' }}>

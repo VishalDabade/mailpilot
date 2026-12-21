@@ -71,7 +71,7 @@ export function RoleSummary({
             width: `${share}%`,
             height: '100%',
             borderRadius: 999,
-            background: 'linear-gradient(90deg, #2f5bd3, #8b5cf6)',
+            background: 'linear-gradient(90deg, #15803d, #4ade80)',
             transition: 'width 0.2s',
           }}
         />

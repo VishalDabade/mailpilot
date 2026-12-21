@@ -59,6 +59,7 @@ import {
   type DomainRates,
   type MailboxInput,
   type RateLevel,
+  viaMicrosoft,
 } from './bounceApi';
 import { PROVIDER_PERMS } from './providerApi';
 
@@ -210,8 +211,8 @@ function Mailboxes() {
               render: (_: unknown, m) => (
                 <Flex gap={12} align="center">
                   <IconTile
-                    icon={m.authMethod === 'MICROSOFT' ? <WindowsOutlined /> : <InboxOutlined />}
-                    tone={!m.enabled ? 'gray' : m.authMethod === 'MICROSOFT' ? 'blue' : 'cyan'}
+                    icon={viaMicrosoft(m.authMethod) ? <WindowsOutlined /> : <InboxOutlined />}
+                    tone={!m.enabled ? 'gray' : viaMicrosoft(m.authMethod) ? 'blue' : 'cyan'}
                   />
                   <Flex vertical gap={2}>
                     <Flex gap={6} align="center" wrap>
@@ -221,14 +222,16 @@ function Mailboxes() {
                           Off
                         </Tag>
                       )}
-                      {m.authMethod === 'MICROSOFT' && (
-                        <Tag variant="filled" color="blue">
+                      {viaMicrosoft(m.authMethod) && (
+                        <Tag variant="filled" color="green">
                           Microsoft 365
                         </Tag>
                       )}
                     </Flex>
                     <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                      {m.username} · {m.host}:{m.port} · {m.folder}
+                      {m.username} ·{' '}
+                      {m.authMethod === 'GRAPH' ? 'Microsoft Graph' : `${m.host}:${m.port}`} ·{' '}
+                      {m.folder}
                     </Typography.Text>
                   </Flex>
                 </Flex>
@@ -247,7 +250,7 @@ function Mailboxes() {
               dataIndex: 'repliesFound',
               key: 'replies',
               align: 'right',
-              render: (n: number) => <CountPill n={n} tone="blue" />,
+              render: (n: number) => <CountPill n={n} tone="green" />,
             },
             {
               title: '',
@@ -324,7 +327,7 @@ function Rates() {
           icon={<BarChartOutlined />}
           title="By From domain, last 30 days"
           hint="Keep bounces under 2% and complaints under 0.1%"
-          tone="blue"
+          tone="green"
         />
       }
       style={{ marginTop: 16 }}

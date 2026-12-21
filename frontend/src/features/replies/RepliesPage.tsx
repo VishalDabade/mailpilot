@@ -8,7 +8,8 @@ import {
   MailOutlined,
   PaperClipOutlined,
   RobotOutlined,
-  SendOutlined,
+  RollbackOutlined,
+  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import {
@@ -40,7 +41,7 @@ import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import { AnswerList, MoveReplyDialog } from './ReplyActions';
 import { FolderPane, MailboxPicker, MessageList, type Show, type Tab } from './ReplyPanes';
-import { ReplyComposer } from './ReplyComposer';
+import { ReplyComposer, type ReplyMode } from './ReplyComposer';
 import {
   fileSize,
   framedHtml,
@@ -66,11 +67,11 @@ function Reader({ id, onChanged }: { id: string; onChanged: (row: ReplyRow) => v
   const detail = useApiQuery(`reply:${id}`, (s) => replyApi.get(id, s));
   const [view, setView] = useState<'html' | 'text'>('html');
   const [images, setImages] = useState(false);
-  const [answering, setAnswering] = useState(false);
+  const [answering, setAnswering] = useState<ReplyMode | null>(null);
   const [moving, setMoving] = useState(false);
 
   // opening an unread reply marks it read
-  useEffect(() => setAnswering(false), [id]);
+  useEffect(() => setAnswering(null), [id]);
 
   useEffect(() => {
     setImages(false);
@@ -108,6 +109,7 @@ function Reader({ id, onChanged }: { id: string; onChanged: (row: ReplyRow) => v
     detail.reload();
   };
   const canAnswer = hasPermission(REPLY_SEND);
+  const others = d.replyAll.to.length + d.replyAll.cc.length > 1;
   const subject = r.subject ?? '(no subject)';
   const mailto = `mailto:${encodeURIComponent(r.fromEmail)}?subject=${encodeURIComponent(
     /^re:/i.test(subject) ? subject : `Re: ${subject}`,
@@ -123,19 +125,33 @@ function Reader({ id, onChanged }: { id: string; onChanged: (row: ReplyRow) => v
           <Typography.Text>{sender(r)}</Typography.Text>
           <br />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {formatDateTime(r.receivedAt)} · to {d.mailboxAddress}
+            {formatDateTime(r.receivedAt)} · to {d.to.length ? d.to.join('; ') : d.mailboxAddress}
+            {d.cc.length > 0 && ` · Cc ${d.cc.join('; ')}`}
           </Typography.Text>
         </div>
         <Space wrap>
           {canAnswer ? (
-            <Button
-              type="primary"
-              icon={<SendOutlined />}
-              onClick={() => setAnswering(true)}
-              disabled={answering}
-            >
-              Answer
-            </Button>
+            <>
+              <Button
+                type="primary"
+                icon={<RollbackOutlined />}
+                aria-label="Reply"
+                onClick={() => setAnswering('reply')}
+                disabled={answering === 'reply'}
+              >
+                Reply
+              </Button>
+              <Tooltip title={others ? undefined : 'Nobody else was on this email'}>
+                <Button
+                  icon={<TeamOutlined />}
+                  aria-label="Reply all"
+                  onClick={() => setAnswering('replyAll')}
+                  disabled={!others || answering === 'replyAll'}
+                >
+                  Reply all
+                </Button>
+              </Tooltip>
+            </>
           ) : (
             <Button icon={<MailOutlined />} href={mailto}>
               Reply
@@ -184,11 +200,12 @@ function Reader({ id, onChanged }: { id: string; onChanged: (row: ReplyRow) => v
 
       {answering && (
         <ReplyComposer
-          key={d.reply.id}
+          key={`${d.reply.id}:${answering}`}
           detail={d}
-          onClose={() => setAnswering(false)}
+          mode={answering}
+          onClose={() => setAnswering(null)}
           onSent={(next) => {
-            setAnswering(false);
+            setAnswering(null);
             changed(next);
           }}
         />

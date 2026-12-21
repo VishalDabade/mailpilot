@@ -62,6 +62,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { useUnreadReplies } from '@/features/replies/useUnreadReplies';
 import { useAuth } from '@/shared/auth/useAuth';
+import { ThemeSwitch } from './ThemeSwitch';
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { humanize } from '@/shared/ui/format';
 import { activeNavItem, visibleNavItems, type NavIcon, type NavItem } from './navigation';
@@ -179,7 +180,7 @@ export function AppShell() {
   const menu = (
     <Menu
       mode="inline"
-      theme="dark"
+      theme="light"
       className="mp-nav"
       items={menuItems(visible, { '/replies': unreadReplies })}
       selectedKeys={selected ? [selected] : []}
@@ -225,16 +226,16 @@ export function AppShell() {
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
           size={264}
-          title={<BrandMark brand />}
+          title={<BrandMark />}
           styles={{
-            header: { background: '#0f1a3a', borderBottom: '1px solid rgba(255,255,255,0.08)' },
-            body: { padding: '8px 0', background: '#0f1a3a' },
+            body: { padding: '8px 0' },
           }}
         >
           <nav aria-label="Main">{menu}</nav>
         </Drawer>
       ) : (
         <Layout.Sider
+          className="mp-sider"
           width={240}
           collapsedWidth={72}
           collapsed={collapsed}
@@ -244,6 +245,7 @@ export function AppShell() {
             top: 0,
             height: 'var(--mp-vh, 100vh)',
             overflow: 'auto',
+            borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
           }}
         >
           <Flex
@@ -252,10 +254,10 @@ export function AppShell() {
             style={{
               height: 72,
               padding: collapsed ? 0 : '0 20px',
-              borderBottom: '1px solid rgba(255,255,255,0.08)',
+              borderBottom: `1px solid ${token.colorBorderSecondary}`,
             }}
           >
-            <BrandMark collapsed={collapsed} brand />
+            <BrandMark collapsed={collapsed} />
           </Flex>
           <nav aria-label="Main" style={{ paddingTop: 4 }}>
             {menu}
@@ -287,6 +289,7 @@ export function AppShell() {
           />
           {mobile && <BrandMark />}
           <div style={{ flex: 1 }} />
+          <ThemeSwitch />
           <NotificationBell />
           <Dropdown menu={{ items: userMenu }} trigger={['click']} placement="bottomRight">
             <Button type="text" style={{ height: 44, paddingInline: 8 }} aria-label="Account menu">

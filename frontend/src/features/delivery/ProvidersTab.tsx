@@ -289,7 +289,7 @@ export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
                       {(p.isDefault || !p.enabled) && (
                         <Flex gap={4}>
                           {p.isDefault && (
-                            <Tag variant="filled" color="blue" icon={<StarFilled />}>
+                            <Tag variant="filled" color="green" icon={<StarFilled />}>
                               Default
                             </Tag>
                           )}
@@ -310,7 +310,7 @@ export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
                 render: (_: unknown, p) => (
                   <Tag
                     variant="filled"
-                    color={p.kind === 'AMAZON_SES' ? 'orange' : 'geekblue'}
+                    color={p.kind === 'AMAZON_SES' ? 'orange' : 'green'}
                     style={{ marginInlineEnd: 0 }}
                   >
                     {KIND_LABELS[p.kind]}
@@ -347,7 +347,7 @@ export function ProvidersTab({ onAdded }: { onAdded?: () => void }) {
                         <Tag
                           key={l}
                           variant="filled"
-                          color="purple"
+                          color="lime"
                           icon={<DashboardOutlined />}
                           className="tabular"
                           style={{ marginInlineEnd: 0 }}

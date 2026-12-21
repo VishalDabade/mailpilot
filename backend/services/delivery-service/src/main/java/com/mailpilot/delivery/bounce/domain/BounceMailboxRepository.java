@@ -26,7 +26,8 @@ public interface BounceMailboxRepository extends JpaRepository<BounceMailbox, UU
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value = "update bounce_mailbox set uid_validity = :validity, last_uid = :uid, checked_at = :at,"
+            value = "update bounce_mailbox set uid_validity = :validity, last_uid = :uid, graph_cursor = :cursor,"
+                    + " checked_at = :at,"
                     + " check_ok = true, check_message = :message, reports_found = reports_found + :found,"
                     + " replies_found = replies_found + :replies"
                     + " where id = :id",
@@ -35,6 +36,7 @@ public interface BounceMailboxRepository extends JpaRepository<BounceMailbox, UU
             @Param("id") UUID id,
             @Param("validity") Long validity,
             @Param("uid") Long uid,
+            @Param("cursor") String cursor,
             @Param("at") Instant at,
             @Param("message") String message,
             @Param("found") int found,
@@ -52,8 +54,9 @@ public interface BounceMailboxRepository extends JpaRepository<BounceMailbox, UU
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value = "update bounce_mailbox set uid_validity = null, last_uid = null, checked_at = null,"
-                    + " check_ok = null, check_message = null where id = :id",
+            value =
+                    "update bounce_mailbox set uid_validity = null, last_uid = null, graph_cursor = null, checked_at = null,"
+                            + " check_ok = null, check_message = null where id = :id",
             nativeQuery = true)
     int restartReading(@Param("id") UUID id);
 }

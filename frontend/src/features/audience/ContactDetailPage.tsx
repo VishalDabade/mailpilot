@@ -470,7 +470,7 @@ export function ContactDetailPage() {
                       {contact.lists.map((l) => (
                         <Tag
                           key={l.id}
-                          color="blue"
+                          color="green"
                           closable={canChangeLists}
                           closeIcon={<span aria-label={`Take off ${l.name}`}>×</span>}
                           onClose={(e) => {

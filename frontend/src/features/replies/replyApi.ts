@@ -48,6 +48,17 @@ export interface ReplyDetail {
   answeredAt: string | null;
   /** Answers sent from MailPilot, oldest first. */
   answers: Answer[];
+  /** Who the reply was addressed to; empty when not known. */
+  to: string[];
+  cc: string[];
+  /** Who Reply all answers: the sender and everyone else on the reply, without our own addresses. */
+  replyAll: { to: string[]; cc: string[] };
+}
+
+/** An email template used in an answer: its style sheet and its body, filled in for the contact. */
+export interface ReplyDesign {
+  css: string;
+  html: string;
 }
 
 export interface Answer {
@@ -74,6 +85,8 @@ export interface AnswerDraft {
   bcc: string[];
   subject: string;
   html: string;
+  /** A template shown below the text. */
+  design?: ReplyDesign;
 }
 
 /** A campaign email sent to the person who replied, that the reply can be moved to. */
@@ -150,6 +163,8 @@ export const replyApi = {
     api.get<Candidate[]>(`${one(id)}/candidates`, { signal }),
   reassign: (id: string, messageId: string) =>
     api.put<ReplyDetail>(`${one(id)}/campaign`, { messageId }),
+  /** A template's HTML made ready for the answer: filled in for the contact, and cleaned. */
+  template: (id: string, html: string) => api.post<ReplyDesign>(`${one(id)}/template`, { html }),
   answer: (id: string, body: AnswerDraft) => api.post<ReplyDetail>(`${one(id)}/answer`, body),
 };
 

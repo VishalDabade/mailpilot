@@ -1,5 +1,6 @@
 /** Sending accounts: an address set up in one step (provider, sender, mailbox for replies and bounces). */
 import { api } from '@/shared/api/client';
+import type { MailboxAuth } from './bounceApi';
 import type { SmtpSecurity } from './providerApi';
 
 const BASE = '/api/v1/delivery/sending-accounts';
@@ -96,10 +97,10 @@ export interface AccountInput {
   imapPort?: number;
   imapSecurity?: SmtpSecurity;
   imapUsername?: string;
-  /** The mailbox password, or with MICROSOFT the client secret. */
+  /** The mailbox password, or with MICROSOFT or GRAPH the client secret. */
   imapPassword?: string;
   folder?: string;
-  imapAuth?: 'PASSWORD' | 'MICROSOFT';
+  imapAuth?: MailboxAuth;
   tenantId?: string;
   clientId?: string;
   makeDefault: boolean;

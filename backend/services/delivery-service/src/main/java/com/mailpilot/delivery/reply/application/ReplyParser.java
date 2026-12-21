@@ -35,12 +35,14 @@ public final class ReplyParser {
     static final int MAX_HTML = 1_000_000;
     static final int MAX_ATTACHMENTS = 50;
     static final int SNIPPET = 200;
+    static final int MAX_ADDRESSES = 100;
 
     /** An attachment's name and size in bytes (-1 when unknown); the file itself is not kept. */
     public record Attachment(String name, long size) {}
 
     /**
      * @param answers MailPilot email ids named in In-Reply-To first, then References (latest first)
+     * @param to the addresses in its To header; {@code cc}: in its Cc header
      * @param headerId the email's own Message-ID, or a stand-in made from its UID when it has none
      */
     public record Parsed(
@@ -53,7 +55,9 @@ public final class ReplyParser {
             String html,
             List<Attachment> attachments,
             boolean autoReply,
-            boolean fromDaemon) {
+            boolean fromDaemon,
+            List<String> to,
+            List<String> cc) {
 
         /** A short preview: the first lines that are not quoted from the email answered. */
         public String snippet() {
@@ -82,6 +86,7 @@ public final class ReplyParser {
     private static final Session SESSION = Session.getInstance(new Properties());
     private static final Pattern OUR_ID =
             Pattern.compile("<([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})@[^>]+>");
+    private static final Pattern ADDRESS = Pattern.compile("[^\\s@,;<>]+@[^\\s@,;<>]+");
     private static final Pattern DAEMON = Pattern.compile("(?i)^(mailer-daemon|postmaster)@");
     /** "On Mon, … wrote:" and Outlook's "From: … Sent: …" start the quoted email. */
     private static final Pattern QUOTE_START =
@@ -128,10 +133,31 @@ public final class ReplyParser {
                     cut(body.html, MAX_HTML),
                     List.copyOf(body.attachments),
                     automatic(m),
-                    DAEMON.matcher(email).find()));
+                    DAEMON.matcher(email).find(),
+                    addresses(m.getHeader("To", ",")),
+                    addresses(m.getHeader("Cc", ","))));
         } catch (MessagingException e) {
             return Optional.empty();
         }
+    }
+
+    /** The addresses in a To or Cc header; what is not an address is left out. */
+    private static List<String> addresses(String header) {
+        List<String> out = new ArrayList<>();
+        if (header == null) {
+            return out;
+        }
+        try {
+            for (InternetAddress a : InternetAddress.parseHeader(header, false)) {
+                String email = a.getAddress() == null ? "" : a.getAddress().trim();
+                if (email.length() <= 320 && ADDRESS.matcher(email).matches() && out.size() < MAX_ADDRESSES) {
+                    out.add(email);
+                }
+            }
+        } catch (MessagingException e) {
+            // a broken header: keep what was read
+        }
+        return out;
     }
 
     /** MailPilot email ids in a header; References lists the oldest first, so it is read backwards. */

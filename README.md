@@ -99,8 +99,9 @@ TOKEN=$(java tools/dev-token/DevToken.java --perms system.monitoring.view)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/api/v1/identity/ping
 ```
 
-Without Docker, `node tools/dev-mail/inbox.mjs` replaces Mailpit, and any PostgreSQL 17 works if
-`DB_HOST`, `DB_USER` and `DB_PASSWORD` point to it.
+Without Docker, `node tools/dev-mail/inbox.mjs` replaces Mailpit. The services read their database and
+secrets from `.env.local` at the project root (never in git; see `.env.example`). For a local database
+set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` there.
 
 ## Tests
 

@@ -207,7 +207,7 @@ class SmtpEmailSender implements EmailSender, CompanyEmailService.Tester {
         String button = email.link() == null
                 ? ""
                 : "<p style=\"margin:24px 0\"><a href=\"" + HtmlUtils.htmlEscape(email.link())
-                        + "\" style=\"background:#1677ff;color:#ffffff;padding:10px 18px;border-radius:6px;"
+                        + "\" style=\"background:#15803d;color:#ffffff;padding:10px 18px;border-radius:6px;"
                         + "text-decoration:none;display:inline-block\">Open MailPilot</a></p>";
         String logo = withLogo
                 ? "<img src=\"cid:logo\" alt=\"" + HtmlUtils.htmlEscape(companyName)

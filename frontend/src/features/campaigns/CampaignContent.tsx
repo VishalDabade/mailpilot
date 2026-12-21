@@ -28,7 +28,12 @@ export type DesignChoice =
 export function ChooseDesignDialog({
   onChoose,
   onClose,
+  title = 'Choose a design',
+  blank = true,
 }: {
+  title?: string;
+  /** Offer to start from scratch. */
+  blank?: boolean;
   /** Throws to keep the dialog open with the error. */
   onChoose: (choice: DesignChoice) => Promise<void>;
   onClose: () => void;
@@ -125,7 +130,7 @@ export function ChooseDesignDialog({
   return (
     <Modal
       open
-      title="Choose a design"
+      title={title}
       footer={null}
       onCancel={onClose}
       width={860}
@@ -203,16 +208,18 @@ export function ChooseDesignDialog({
           },
         ]}
       />
-      <Flex justify="flex-end" gap={8} style={{ marginTop: 12 }}>
-        <Button
-          icon={<FileAddOutlined />}
-          loading={busy === 'blank'}
-          disabled={busy !== null}
-          onClick={() => void choose('blank', { kind: 'blank' })}
-        >
-          Start from scratch
-        </Button>
-      </Flex>
+      {blank && (
+        <Flex justify="flex-end" gap={8} style={{ marginTop: 12 }}>
+          <Button
+            icon={<FileAddOutlined />}
+            loading={busy === 'blank'}
+            disabled={busy !== null}
+            onClick={() => void choose('blank', { kind: 'blank' })}
+          >
+            Start from scratch
+          </Button>
+        </Flex>
+      )}
     </Modal>
   );
 }

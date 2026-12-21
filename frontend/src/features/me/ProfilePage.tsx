@@ -90,7 +90,7 @@ export function ProfilePage() {
                 <Descriptions.Item label="Roles">
                   <Flex gap={4} wrap>
                     {me.data.roles.map((r) => (
-                      <Tag key={r} color="blue" style={{ marginInlineEnd: 0 }}>
+                      <Tag key={r} color="green" style={{ marginInlineEnd: 0 }}>
                         {humanize(r)}
                       </Tag>
                     ))}

@@ -282,7 +282,7 @@ export function UserDetailPage() {
                 Locked
               </Tag>
             )}
-            {isMe && <Tag color="blue">You</Tag>}
+            {isMe && <Tag color="green">You</Tag>}
           </>
         }
         extra={actions}
@@ -494,7 +494,7 @@ export function UserDetailPage() {
                       {codes.map((p) => (
                         <Tag
                           key={p}
-                          color={ownScope.has(p) ? 'gold' : 'geekblue'}
+                          color={ownScope.has(p) ? 'gold' : 'green'}
                           style={{
                             marginInlineEnd: 0,
                             fontFamily: token.fontFamilyCode,

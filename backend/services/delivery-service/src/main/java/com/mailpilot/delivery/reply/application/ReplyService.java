@@ -21,6 +21,7 @@ import com.mailpilot.delivery.reply.application.ReplyViews.Filters;
 import com.mailpilot.delivery.reply.application.ReplyViews.MailboxOption;
 import com.mailpilot.delivery.reply.application.ReplyViews.Option;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReassignInput;
+import com.mailpilot.delivery.reply.application.ReplyViews.ReplyAll;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyDetail;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyRow;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplySummary;
@@ -30,10 +31,13 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -142,20 +146,30 @@ public class ReplyService {
                 .addValue("attachments", attachmentsJson(p.attachments()))
                 .addValue("auto", p.autoReply())
                 .addValue("tooLarge", headersOnly)
+                .addValue("to", String.join(", ", p.to()))
+                .addValue("cc", String.join(", ", p.cc()))
                 .addValue("received", Timestamp.from(received))
                 .addValue("now", Timestamp.from(Instant.now(clock)));
         boolean kept = jdbc.update(
                         """
                         insert into reply (id, mailbox_id, uid, header_id, message_id, job_id, campaign_id, owner_id,
                                            contact_id, matched_by, from_email, from_name, subject, snippet, text_body,
-                                           html_body, attachments, auto_reply, too_large, received_at, created_at)
+                                           html_body, attachments, auto_reply, too_large, to_emails, cc_emails,
+                                           received_at, created_at)
                         values (:id, :mailbox, :uid, :headerId, :message, :job, :campaign, :owner, :contact,
                                 :matchedBy, :fromEmail, :fromName, :subject, :snippet, :text, :html,
-                                cast(:attachments as jsonb), :auto, :tooLarge, :received, :now)
+                                cast(:attachments as jsonb), :auto, :tooLarge, :to, :cc, :received, :now)
                         on conflict (mailbox_id, header_id) do nothing
                         """,
                         args)
                 > 0;
+        if (!kept) {
+            // kept before MailPilot read who else it was addressed to
+            jdbc.update(
+                    "update reply set to_emails = :to, cc_emails = :cc"
+                            + " where mailbox_id = :mailbox and header_id = :headerId and to_emails is null",
+                    args);
+        }
         if (kept && !p.autoReply() && a.contactId() != null) {
             publisher.publish(
                     TrackingEvents.ENGAGED,
@@ -275,6 +289,9 @@ public class ReplyService {
     @Transactional(readOnly = true)
     public ReplyDetail get(UUID id) {
         MapSqlParameterSource args = scope().addValue("id", id);
+        List<AnswerView> answers = answers(id);
+        Set<String> ours = new HashSet<>(
+                jdbc.queryForList("select lower(email) from sender", new MapSqlParameterSource(), String.class));
         List<ReplyDetail> found = jdbc.query(
                 """
                 select r.id, r.from_email, r.from_name, r.subject, r.snippet, r.campaign_id, j.campaign_name,
@@ -282,7 +299,8 @@ public class ReplyService {
                        jsonb_array_length(r.attachments) > 0 as has_attachments, r.received_at,
                        exists (select 1 from reply_read x where x.reply_id = r.id and x.user_id = :me) as is_read,
                        r.text_body, r.html_body, r.attachments, r.too_large, r.matched_by, b.username,
-                       j.subject as answered_subject, m.sent_at
+                       j.subject as answered_subject, m.sent_at, r.to_emails, r.cc_emails,
+                       lower(j.from_email) as campaign_from
                 from reply r
                 join send_job j on j.id = r.job_id
                 join bounce_mailbox b on b.id = r.mailbox_id
@@ -290,29 +308,42 @@ public class ReplyService {
                 where r.id = :id and """
                         + MINE,
                 args,
-                (rs, i) -> new ReplyDetail(
-                        row(rs, i),
-                        rs.getString("text_body"),
-                        rs.getString("html_body"),
-                        attachments(rs.getString("attachments")),
-                        rs.getBoolean("too_large"),
-                        rs.getString("matched_by"),
-                        rs.getString("username"),
-                        rs.getString("answered_subject"),
-                        instant(rs.getTimestamp("sent_at")),
-                        List.of()));
-        ReplyDetail d = found.stream().findFirst().orElseThrow(() -> NotFoundException.of("Reply"));
-        return new ReplyDetail(
-                d.reply(),
-                d.text(),
-                d.html(),
-                d.attachments(),
-                d.tooLarge(),
-                d.matchedBy(),
-                d.mailboxAddress(),
-                d.answeredSubject(),
-                d.answeredAt(),
-                answers(id));
+                (rs, i) -> {
+                    List<String> to = split(rs.getString("to_emails"));
+                    List<String> cc = split(rs.getString("cc_emails"));
+                    ours.add(rs.getString("username").toLowerCase(Locale.ROOT));
+                    ours.add(String.valueOf(rs.getString("campaign_from")));
+                    return new ReplyDetail(
+                            row(rs, i),
+                            rs.getString("text_body"),
+                            rs.getString("html_body"),
+                            attachments(rs.getString("attachments")),
+                            rs.getBoolean("too_large"),
+                            rs.getString("matched_by"),
+                            rs.getString("username"),
+                            rs.getString("answered_subject"),
+                            instant(rs.getTimestamp("sent_at")),
+                            answers,
+                            to,
+                            cc,
+                            replyAll(rs.getString("from_email"), to, cc, ours));
+                });
+        return found.stream().findFirst().orElseThrow(() -> NotFoundException.of("Reply"));
+    }
+
+    /** Who Reply all answers: the sender and the other To addresses, then the Cc ones; each once, never us. */
+    static ReplyAll replyAll(String from, List<String> to, List<String> cc, Set<String> ours) {
+        Set<String> seen = new HashSet<>(ours);
+        List<String> all = new ArrayList<>(List.of(from));
+        seen.add(from.toLowerCase(Locale.ROOT));
+        to.stream().filter(a -> seen.add(a.toLowerCase(Locale.ROOT))).forEach(all::add);
+        return new ReplyAll(
+                all,
+                cc.stream().filter(a -> seen.add(a.toLowerCase(Locale.ROOT))).toList());
+    }
+
+    private static List<String> split(String addresses) {
+        return addresses == null || addresses.isBlank() ? List.of() : List.of(addresses.split(", "));
     }
 
     private List<AnswerView> answers(UUID replyId) {

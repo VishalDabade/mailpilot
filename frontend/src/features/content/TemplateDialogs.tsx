@@ -199,7 +199,7 @@ export function VersionHistoryDrawer({
                     style={{
                       padding: '8px',
                       borderRadius: 6,
-                      background: chosen?.id === r.id ? 'rgba(22,119,255,0.08)' : undefined,
+                      background: chosen?.id === r.id ? 'rgba(21,128,61,0.08)' : undefined,
                     }}
                   >
                     <button

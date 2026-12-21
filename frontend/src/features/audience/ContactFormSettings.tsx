@@ -130,7 +130,7 @@ export function ContactFormSettings() {
             render: (_: unknown, f) => (
               <Space size={8}>
                 <Typography.Text strong>{f.label}</Typography.Text>
-                {f.kind === 'CUSTOM' ? <Tag>Custom</Tag> : <Tag color="blue">Built-in</Tag>}
+                {f.kind === 'CUSTOM' ? <Tag>Custom</Tag> : <Tag color="green">Built-in</Tag>}
                 {f.locked && <LockOutlined aria-label="Always shown and required" />}
               </Space>
             ),

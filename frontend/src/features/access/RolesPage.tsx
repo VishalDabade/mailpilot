@@ -20,12 +20,12 @@ import { ACCESS_PERMS, accessApi, type Role } from './api';
 /** A colour and icon per role, so the list reads at a glance; custom roles share one. */
 const ROLE_LOOKS: Record<string, { tone: string; icon: ReactNode }> = {
   SUPER_ADMIN: { tone: 'gold', icon: <CrownOutlined /> },
-  ADMIN: { tone: 'blue', icon: <SafetyCertificateOutlined /> },
-  MANAGER: { tone: 'purple', icon: <TeamOutlined /> },
-  CAMPAIGN_MANAGER: { tone: 'cyan', icon: <TeamOutlined /> },
+  ADMIN: { tone: 'green', icon: <SafetyCertificateOutlined /> },
+  MANAGER: { tone: 'green', icon: <TeamOutlined /> },
+  CAMPAIGN_MANAGER: { tone: 'green', icon: <TeamOutlined /> },
   VIEWER: { tone: 'green', icon: <UserOutlined /> },
 };
-const CUSTOM_LOOK = { tone: 'magenta', icon: <KeyOutlined /> };
+const CUSTOM_LOOK = { tone: 'lime', icon: <KeyOutlined /> };
 
 export function RoleIcon({
   role,
@@ -63,7 +63,7 @@ export function RoleTypePill({ systemRole }: { systemRole: boolean }) {
   const { token } = theme.useToken();
   const [bg, fg, icon] = systemRole
     ? [token.colorPrimaryBg, token.colorPrimaryText, <LockOutlined key="i" />]
-    : [token['purple-1'], token['purple-7'], <EditOutlined key="i" />];
+    : [token['lime-1'], token['lime-7'], <EditOutlined key="i" />];
   return (
     <span
       style={{
@@ -260,7 +260,7 @@ export function RolesPage() {
                             width: `${Math.round((n / most) * 100)}%`,
                             height: '100%',
                             borderRadius: 999,
-                            background: 'linear-gradient(90deg, #2f5bd3, #8b5cf6)',
+                            background: 'linear-gradient(90deg, #15803d, #4ade80)',
                           }}
                         />
                       </span>

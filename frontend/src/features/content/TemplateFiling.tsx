@@ -358,7 +358,7 @@ export function TemplateBadges({ template }: { template: TemplateSummary }) {
   return (
     <>
       {template.categoryName && (
-        <Tag icon={<TagOutlined />} color="blue" style={{ marginInlineEnd: 0 }}>
+        <Tag icon={<TagOutlined />} color="green" style={{ marginInlineEnd: 0 }}>
           {template.categoryName}
         </Tag>
       )}
@@ -441,7 +441,7 @@ export function StarterDesigns({
               <Flex align="center" gap={8} wrap>
                 <Typography.Text strong>{d.name}</Typography.Text>
                 {d.category && (
-                  <Tag icon={<TagOutlined />} color="blue" style={{ marginInlineEnd: 0 }}>
+                  <Tag icon={<TagOutlined />} color="green" style={{ marginInlineEnd: 0 }}>
                     {d.category}
                   </Tag>
                 )}

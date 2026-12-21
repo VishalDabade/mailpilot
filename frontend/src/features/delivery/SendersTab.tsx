@@ -236,7 +236,7 @@ function RulesCard({ onChanged }: { onChanged: () => void }) {
           <Flex gap={8} align="center">
             <Typography.Text strong>Domain verification for senders</Typography.Text>
             {rules.data && (
-              <Tag color={required ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
+              <Tag color={required ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>
                 {required ? 'Required' : 'Optional'}
               </Tag>
             )}
@@ -460,7 +460,7 @@ export function SendersTab() {
                       <Flex gap={6} align="center" wrap>
                         <Typography.Text strong>{s.name}</Typography.Text>
                         {s.isDefault && (
-                          <Tag variant="filled" color="blue" icon={<StarFilled />}>
+                          <Tag variant="filled" color="green" icon={<StarFilled />}>
                             Default
                           </Tag>
                         )}

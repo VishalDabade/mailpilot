@@ -6,11 +6,13 @@ import com.mailpilot.delivery.reply.application.ReplyAnswers;
 import com.mailpilot.delivery.reply.application.ReplyService;
 import com.mailpilot.delivery.reply.application.ReplyViews.AnswerInput;
 import com.mailpilot.delivery.reply.application.ReplyViews.Candidate;
+import com.mailpilot.delivery.reply.application.ReplyViews.Design;
 import com.mailpilot.delivery.reply.application.ReplyViews.Filters;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReassignInput;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyDetail;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyRow;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplySummary;
+import com.mailpilot.delivery.reply.application.ReplyViews.TemplateInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
@@ -112,6 +114,13 @@ public class ReplyController {
     @Operation(summary = "Choose the campaign email the reply answers")
     public ApiResponse<ReplyDetail> reassign(@PathVariable UUID id, @RequestBody ReassignInput in) {
         return ApiResponse.of(replies.reassign(id, in));
+    }
+
+    @PostMapping("/{id}/template")
+    @RequiresPermission(ReplyAnswers.SEND)
+    @Operation(summary = "An email template made ready for the answer: filled in for the contact, and cleaned")
+    public ApiResponse<Design> template(@PathVariable UUID id, @RequestBody TemplateInput in) {
+        return ApiResponse.of(answers.template(id, in));
     }
 
     @PostMapping("/{id}/answer")

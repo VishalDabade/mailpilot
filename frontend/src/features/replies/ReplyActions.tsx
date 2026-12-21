@@ -3,14 +3,42 @@
  * and choose the campaign email it answers.
  */
 import { CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
-import { Card, Flex, Modal, Radio, Skeleton, Space, Typography } from 'antd';
+import { Button, Card, Flex, Modal, Radio, Skeleton, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { formatDateTime } from '@/shared/ui/format';
 import { ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
-import { replyApi, type Answer, type ReplyDetail } from './replyApi';
+import { framedHtml, replyApi, type Answer, type ReplyDetail } from './replyApi';
+
+/** The answer as it was sent, with its formatting and template, in a sandboxed frame. */
+function SentAnswer({ answer }: { answer: Answer }) {
+  const [open, setOpen] = useState(false);
+  if (!answer.html) return null;
+  return (
+    <>
+      <Button
+        type="link"
+        size="small"
+        style={{ paddingInline: 0 }}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {open ? 'Hide formatted answer' : 'Show formatted answer'}
+      </Button>
+      {open && (
+        <iframe
+          title={`Answer sent ${formatDateTime(answer.sentAt)}`}
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
+          referrerPolicy="no-referrer"
+          srcDoc={framedHtml(answer.html, true)}
+          style={{ display: 'block', width: '100%', height: 360, border: 0, background: '#fff' }}
+        />
+      )}
+    </>
+  );
+}
 
 /** Answers sent from MailPilot, oldest first. */
 export function AnswerList({ answers }: { answers: Answer[] }) {
@@ -54,6 +82,7 @@ export function AnswerList({ answers }: { answers: Answer[] }) {
           >
             {a.text}
           </Typography.Paragraph>
+          <SentAnswer answer={a} />
         </Card>
       ))}
     </Flex>

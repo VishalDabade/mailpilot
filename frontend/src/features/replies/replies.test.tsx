@@ -40,6 +40,9 @@ const DETAIL: ReplyDetail = {
   answeredSubject: 'Winter sale',
   answeredAt: '2026-12-18T09:00:00Z',
   answers: [],
+  to: ['news@shop.example', 'kim@example.org'],
+  cc: ['pat@example.net'],
+  replyAll: { to: ['ann@example.org', 'kim@example.org'], cc: ['pat@example.net'] },
 };
 
 beforeEach(() => {
@@ -100,6 +103,12 @@ function api(rows: ReplyRow[] = [ANN]) {
       };
       return ok(answered);
     },
+    'GET /api/v1/content/templates': () =>
+      ok([{ id: 't1', name: 'Price list', editor: 'CODE', version: 1, htmlBytes: 20 }], {
+        totalElements: 1,
+      }),
+    'GET /api/v1/content/templates/t1/html': () => ok({ html: '<p>Dear {{first_name}}</p>' }),
+    [`POST ${BASE}/r1/template`]: () => ok({ css: 'p{margin:0}', html: '<p>Dear Ann</p>' }),
     [`GET ${BASE}/r1/candidates`]: () =>
       ok([
         {
@@ -179,7 +188,7 @@ describe('replies page', () => {
     renderPage(<RepliesPage />, '/replies');
 
     fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Answer/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
     const composer = await screen.findByRole('region', { name: 'Reply' });
     const inComposer = within(composer);
     // To is the person who replied; the subject answers theirs; it goes from the mailbox's address
@@ -228,13 +237,55 @@ describe('replies page', () => {
     expect(screen.queryByRole('link', { name: /Reply/ })).not.toBeInTheDocument();
   });
 
+  it('replies to all, with a template filled in for the contact', async () => {
+    signIn({
+      ...CLAIMS,
+      perms: [...CLAIMS.perms, 'campaign.reply.send', 'design.template.view'],
+    });
+    const requests = api();
+    renderPage(<RepliesPage />, '/replies');
+    fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
+
+    // what was written stays when switching to Reply all; the addresses follow
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
+    const message = await screen.findByRole('textbox', { name: 'Message' });
+    message.innerHTML = 'See below';
+    fireEvent.input(message);
+    fireEvent.click(screen.getByRole('button', { name: 'Reply all' }));
+    const composer = within(await screen.findByRole('region', { name: 'Reply' }));
+    expect(await composer.findByText('kim@example.org')).toBeInTheDocument();
+    expect(composer.getByText('pat@example.net')).toBeInTheDocument();
+    expect(composer.getByRole('textbox', { name: 'Message' })).toHaveTextContent('See below');
+
+    fireEvent.click(composer.getByRole('button', { name: 'Use template' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Price list' }));
+    const frame = await composer.findByTitle('Template Price list');
+    expect(frame.getAttribute('sandbox')).toBe('allow-same-origin');
+    expect(frame.getAttribute('srcdoc')).toContain('Dear Ann');
+    expect(requests.find((r) => r.url.pathname === `${BASE}/r1/template`)?.body).toEqual({
+      html: '<p>Dear {{first_name}}</p>',
+    });
+
+    fireEvent.click(composer.getByRole('button', { name: /Send/ }));
+    await waitFor(() => {
+      const sent = requests.find((r) => r.url.pathname === `${BASE}/r1/answer`);
+      expect(sent?.body).toMatchObject({
+        to: ['ann@example.org', 'kim@example.org'],
+        cc: ['pat@example.net'],
+        html: 'See below',
+        design: { css: 'p{margin:0}' },
+      });
+      expect(JSON.stringify(sent?.body)).toContain('Dear Ann');
+    });
+  });
+
   it('refuses to send to an invalid address or to nobody', async () => {
     signIn({ ...CLAIMS, perms: [...CLAIMS.perms, 'campaign.reply.send'] });
     const requests = api();
     renderPage(<RepliesPage />, '/replies');
 
     fireEvent.click(await screen.findByRole('button', { name: /Reply from Ann Example/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Answer/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reply' }));
     const composer = within(await screen.findByRole('region', { name: 'Reply' }));
     const to = composer.getByRole('combobox', { name: 'To' });
     fireEvent.change(to, { target: { value: 'nope' } });

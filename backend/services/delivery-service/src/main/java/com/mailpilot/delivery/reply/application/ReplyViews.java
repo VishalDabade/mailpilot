@@ -30,7 +30,8 @@ public final class ReplyViews {
     /**
      * One reply, to read. {@code html} is shown only in a sandboxed frame. {@code answered}: the email it
      * answers (its subject and when it was sent). {@code matchedBy}: HEADER, SUBJECT, ADDRESS or MANUAL.
-     * {@code answers}: what people sent back from MailPilot, oldest first.
+     * {@code answers}: what people sent back from MailPilot, oldest first. {@code to}, {@code cc}: who the
+     * reply was addressed to (empty: not known); {@code replyAll}: who Reply all answers.
      */
     public record ReplyDetail(
             ReplyRow reply,
@@ -42,7 +43,19 @@ public final class ReplyViews {
             String mailboxAddress,
             String answeredSubject,
             Instant answeredAt,
-            List<AnswerView> answers) {}
+            List<AnswerView> answers,
+            List<String> to,
+            List<String> cc,
+            ReplyAll replyAll) {}
+
+    /** The person who replied and everyone else on the reply, without our own addresses. */
+    public record ReplyAll(List<String> to, List<String> cc) {}
+
+    /** An email template used in an answer: its style sheet and its body, filled in for the contact. */
+    public record Design(String css, String html) {}
+
+    /** The HTML document of the template to use. */
+    public record TemplateInput(String html) {}
 
     /**
      * An answer sent from MailPilot. {@code toEmail}, {@code cc}, {@code bcc}: addresses separated by commas
@@ -65,10 +78,17 @@ public final class ReplyViews {
 
     /**
      * What to send back. {@code to}: null means the person who replied. An empty subject means "Re: " and the
-     * reply's. {@code html} from the editor (cleaned before sending), else {@code text}.
+     * reply's. {@code html} from the editor (cleaned before sending), else {@code text}. {@code design}: a template shown below it, as changed in the
+     * editor (cleaned too).
      */
     public record AnswerInput(
-            List<String> to, List<String> cc, List<String> bcc, String subject, String html, String text) {}
+            List<String> to,
+            List<String> cc,
+            List<String> bcc,
+            String subject,
+            String html,
+            String text,
+            Design design) {}
 
     /** A campaign email sent to the person who replied: the reply can be moved to answer it. */
     public record Candidate(

@@ -621,7 +621,7 @@ function ProfilePreview({
       <div
         style={{
           height: 64,
-          background: 'linear-gradient(120deg, #2f5bd3 0%, #5b6cf0 55%, #8b5cf6 100%)',
+          background: 'linear-gradient(120deg, #15803d 0%, #16a34a 55%, #4ade80 100%)',
         }}
       />
       <div style={{ padding: '0 20px 18px', marginTop: -26 }}>

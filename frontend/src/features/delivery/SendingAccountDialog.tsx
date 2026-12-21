@@ -19,6 +19,7 @@ import {
   Modal,
   Radio,
   Row,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -56,6 +57,8 @@ interface Values {
   folder?: string;
   imapUsername?: string;
   imapPassword?: string;
+  /** How a Microsoft 365 mailbox is read. */
+  microsoftRead: 'GRAPH' | 'MICROSOFT';
   tenantId?: string;
   clientId?: string;
   clientSecret?: string;
@@ -109,7 +112,7 @@ function toInput(v: Values, host: HostPreset): AccountInput {
       : v.imapUsername?.trim() || v.email.trim(),
     imapPassword: microsoft ? v.clientSecret : same ? v.smtpPassword : v.imapPassword,
     folder: v.folder?.trim() || 'INBOX',
-    imapAuth: microsoft ? 'MICROSOFT' : 'PASSWORD',
+    imapAuth: microsoft ? v.microsoftRead : 'PASSWORD',
     tenantId: microsoft ? v.tenantId?.trim() : undefined,
     clientId: microsoft ? v.clientId?.trim() : undefined,
     makeDefault: v.makeDefault,
@@ -139,12 +142,14 @@ export function SendingAccountDialog({
   const name = Form.useWatch('name', form) ?? '';
   const readInbox = Form.useWatch('readInbox', form) ?? true;
   const sameSignIn = Form.useWatch('sameSignIn', form) ?? true;
+  const microsoftRead = Form.useWatch('microsoftRead', form) ?? 'GRAPH';
   const smtpHost = Form.useWatch('smtpHost', form) ?? '';
   const smtpPort = Form.useWatch('smtpPort', form);
   const region = Form.useWatch('region', form);
   const preset = PRESETS[host];
   const ses = host === 'ses';
   const microsoft = host === 'm365';
+  const graph = microsoft && microsoftRead === 'GRAPH';
 
   const pickHost = (next: HostPreset) => {
     const p = PRESETS[next];
@@ -217,7 +222,7 @@ export function SendingAccountDialog({
             kind: 'Mailbox for replies and bounces',
             name: name.trim() ? `${name.trim()} inbox` : who,
             detail: microsoft
-              ? 'Microsoft 365 app sign-in, read every 5 minutes'
+              ? `Microsoft 365 app sign-in${graph ? ' (Microsoft Graph)' : ' (IMAP)'}, read every 5 minutes`
               : `${sameSignIn && !ses ? 'Same sign-in' : 'Own sign-in'}, read every 5 minutes`,
           },
         ]
@@ -264,6 +269,7 @@ export function SendingAccountDialog({
           folder: 'INBOX',
           readInbox: true,
           sameSignIn: true,
+          microsoftRead: 'GRAPH',
           makeDefault: false,
         }}
         onValuesChange={(changed: Partial<Values>) => {
@@ -433,21 +439,35 @@ export function SendingAccountDialog({
                     <Checkbox>Use the same sign-in as for sending (recommended)</Checkbox>
                   </Form.Item>
                 )}
+                {microsoft && (
+                  <Form.Item name="microsoftRead" label="Read the mailbox through">
+                    <Segmented
+                      options={[
+                        { value: 'GRAPH', label: 'Microsoft Graph (recommended)' },
+                        { value: 'MICROSOFT', label: 'IMAP' },
+                      ]}
+                    />
+                  </Form.Item>
+                )}
                 <Row gutter={12}>
-                  <Col xs={24} md={12}>
-                    <Form.Item
-                      name="imapHost"
-                      label="IMAP server"
-                      rules={[{ required: true, message: 'Enter the inbox (IMAP) server' }]}
-                    >
-                      <Input placeholder="imap.yourhost.com" />
-                    </Form.Item>
-                  </Col>
-                  <Col xs={12} md={5}>
-                    <Form.Item name="imapPort" label="Port">
-                      <InputNumber min={1} max={65535} style={{ width: '100%' }} />
-                    </Form.Item>
-                  </Col>
+                  {!graph && (
+                    <>
+                      <Col xs={24} md={12}>
+                        <Form.Item
+                          name="imapHost"
+                          label="IMAP server"
+                          rules={[{ required: true, message: 'Enter the inbox (IMAP) server' }]}
+                        >
+                          <Input placeholder="imap.yourhost.com" />
+                        </Form.Item>
+                      </Col>
+                      <Col xs={12} md={5}>
+                        <Form.Item name="imapPort" label="Port">
+                          <InputNumber min={1} max={65535} style={{ width: '100%' }} />
+                        </Form.Item>
+                      </Col>
+                    </>
+                  )}
                   <Col xs={12} md={7}>
                     <Form.Item name="folder" label="Folder">
                       <Input />
@@ -460,8 +480,16 @@ export function SendingAccountDialog({
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      title="Microsoft 365 does not allow mailbox passwords over IMAP."
-                      description="MailPilot signs in to the mailbox as an app instead. An administrator sets this up once."
+                      title={
+                        graph
+                          ? 'The app needs the Mail.Read application permission.'
+                          : 'Microsoft 365 does not allow mailbox passwords over IMAP.'
+                      }
+                      description={
+                        graph
+                          ? 'MailPilot signs in to the mailbox as an app and can only read it. An administrator sets this up once.'
+                          : 'MailPilot signs in to the mailbox as an app instead. An administrator sets this up once.'
+                      }
                     />
                     <Row gutter={12}>
                       <Col xs={24} md={8}>
@@ -495,7 +523,7 @@ export function SendingAccountDialog({
                         </Form.Item>
                       </Col>
                     </Row>
-                    <MicrosoftSetup />
+                    <MicrosoftSetup graph={graph} />
                   </>
                 )}
                 {(ses || (!microsoft && !sameSignIn)) && (

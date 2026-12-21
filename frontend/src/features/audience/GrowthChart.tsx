@@ -2,10 +2,10 @@ import { Flex, Segmented, Table, Typography, theme } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { GrowthPoint } from './recipientApi';
 
-/** Series colours (validated for colour-blind separation): added blue, taken out orange. */
+/** Series colours added green, taken out blue (not red or orange, which look like green to some people). */
 const SERIES = {
-  light: { added: '#257de0', removed: '#f47230' },
-  dark: { added: '#338ced', removed: '#e76624' },
+  light: { added: '#15803d', removed: '#2563eb' },
+  dark: { added: '#4ade80', removed: '#338ced' },
 };
 const HEIGHT = 200;
 const PAD = { top: 12, right: 8, bottom: 26, left: 44 };

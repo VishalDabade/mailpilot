@@ -11,8 +11,17 @@ body,
  * height in the zoomed page) in place of 100vh, so they still fill the window.
  */
 :root {
+  color-scheme: light;
+  --mp-brand: #15803d;
+  --mp-surface: #ffffff;
   --mp-zoom: 1;
   --mp-vh: 100vh;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --mp-brand: #4ade80;
+  --mp-surface: #141414;
 }
 
 @media (min-width: 1200px) {
@@ -78,7 +87,7 @@ body {
 }
 
 .plan-radio:has(input:focus-visible) .ant-card {
-  outline: 2px solid #2f5bd3;
+  outline: 2px solid var(--mp-brand);
   outline-offset: 2px;
 }
 
@@ -97,7 +106,7 @@ body {
 
 /* Buttons drawn without the usual button look (builder tiles, swatches, thumbnails) still show focus. */
 .mp-focus:focus-visible {
-  outline: 2px solid #4096ff;
+  outline: 2px solid #16a34a;
   outline-offset: 2px;
 }
 
@@ -105,13 +114,22 @@ body {
 
 /* A soft page background behind the cards. */
 .mp-main {
-  background: linear-gradient(180deg, #f6f8fd 0%, #eff3fb 100%);
+  background: linear-gradient(180deg, #f9fcfa 0%, #f1f8f4 100%);
 }
 
-@media (prefers-color-scheme: dark) {
-  .mp-main {
-    background: #0b0d12;
-  }
+[data-theme='dark'] .mp-main {
+  background: #0b0f0d;
+}
+
+/* Sidebar: a thin scroll bar, shown only under the pointer. */
+.mp-sider {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.mp-sider:hover,
+.mp-sider:focus-within {
+  scrollbar-color: color-mix(in srgb, var(--mp-brand) 35%, transparent) transparent;
 }
 
 /* Sidebar: section titles in small capitals; the open page outlined with a bright edge. */
@@ -123,65 +141,40 @@ body {
   padding-top: 18px;
 }
 
-.mp-nav.ant-menu-dark .ant-menu-item-selected {
+.mp-nav .ant-menu-item-selected {
   font-weight: 600;
   box-shadow:
-    inset 0 0 0 1px rgba(99, 132, 255, 0.45),
-    inset 3px 0 0 #4f7cff;
+    inset 0 0 0 1px rgba(22, 163, 74, 0.25),
+    inset 3px 0 0 #16a34a;
 }
 
-.mp-nav.ant-menu-dark .ant-menu-item .anticon {
-  color: #7fa2ff;
+.mp-nav .ant-menu-item .anticon {
+  color: #16a34a;
 }
 
-.mp-nav.ant-menu-dark .ant-menu-item-selected .anticon {
-  color: #ffffff;
-}
-
-/* Page actions: each secondary button in its own colour, by what it does (its icon). */
+/* Page actions: secondary buttons in green; red for what deletes or stops. */
 .mp-page-actions .ant-btn-variant-outlined:not(:disabled) {
-  --mp-tone: #2f5bd3;
+  --mp-tone: var(--mp-brand);
   color: var(--mp-tone);
   border-color: color-mix(in srgb, var(--mp-tone) 35%, transparent);
-  background: color-mix(in srgb, var(--mp-tone) 3%, #ffffff);
+  background: color-mix(in srgb, var(--mp-tone) 3%, var(--mp-surface));
 }
 
 .mp-page-actions .ant-btn-variant-outlined:not(:disabled):hover {
   color: var(--mp-tone);
   border-color: var(--mp-tone);
-  background: color-mix(in srgb, var(--mp-tone) 9%, #ffffff);
+  background: color-mix(in srgb, var(--mp-tone) 9%, var(--mp-surface));
 }
 
-@media (prefers-color-scheme: dark) {
-  .mp-page-actions .ant-btn-variant-outlined:not(:disabled) {
-    background: color-mix(in srgb, var(--mp-tone) 10%, #141414);
-  }
-  .mp-page-actions .ant-btn-variant-outlined:not(:disabled):hover {
-    background: color-mix(in srgb, var(--mp-tone) 20%, #141414);
-  }
-}
-
-.mp-page-actions .ant-btn:has(.anticon-tags, .anticon-tag, .anticon-setting, .anticon-control) {
-  --mp-tone: #7c3aed;
-}
-.mp-page-actions .ant-btn:has(.anticon-download, .anticon-export, .anticon-check, .anticon-send) {
-  --mp-tone: #16a34a;
-}
-.mp-page-actions .ant-btn:has(.anticon-upload, .anticon-import, .anticon-cloud-upload) {
-  --mp-tone: #2563eb;
-}
-.mp-page-actions .ant-btn:has(.anticon-history, .anticon-thunderbolt, .anticon-clock-circle) {
-  --mp-tone: #d97706;
-}
 .mp-page-actions .ant-btn:has(.anticon-delete, .anticon-stop, .anticon-rest) {
   --mp-tone: #dc2626;
 }
-.mp-page-actions
-  .ant-btn:has(.anticon-copy, .anticon-eye, .anticon-bar-chart, .anticon-line-chart) {
-  --mp-tone: #0891b2;
+
+[data-theme='dark'] .mp-page-actions .ant-btn:has(.anticon-delete, .anticon-stop, .anticon-rest) {
+  --mp-tone: #f87171;
 }
 
-/* Cards holding a table: a thin blue-to-violet line along the top. */
+/* Cards holding a table: a thin green line along the top. */
 .mp-content .ant-card:has(.ant-table-wrapper) {
   position: relative;
 }
@@ -192,7 +185,7 @@ body {
   inset: -1px -1px auto;
   height: 3px;
   border-radius: 10px 10px 0 0;
-  background: linear-gradient(90deg, #2f5bd3 0%, #5b6cf0 50%, #8b5cf6 100%);
+  background: linear-gradient(90deg, var(--mp-brand) 0%, #22c55e 60%, #86efac 100%);
   pointer-events: none;
   z-index: 1;
 }
@@ -204,7 +197,7 @@ body {
 
 /* Sorted column: its header in the brand colour. */
 .ant-table-thead > tr > th.ant-table-column-sort {
-  color: #2f5bd3;
+  color: var(--mp-brand);
 }
 
 /* Tags and statuses as soft pills. */
@@ -216,8 +209,8 @@ body {
 
 /* Pagination: the current page filled. */
 .ant-pagination .ant-pagination-item-active {
-  background: #2f5bd3;
-  border-color: #2f5bd3;
+  background: #15803d;
+  border-color: #15803d;
 }
 
 .ant-pagination .ant-pagination-item-active a,
@@ -235,8 +228,8 @@ body {
 
 .mp-lift:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(47, 91, 211, 0.12);
-  border-color: rgba(47, 91, 211, 0.35) !important;
+  box-shadow: 0 8px 24px rgba(21, 128, 61, 0.12);
+  border-color: rgba(21, 128, 61, 0.35) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

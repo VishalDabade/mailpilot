@@ -1,7 +1,7 @@
 /**
  * The reply editor's formatting bar: font, size, bold, italic, underline, strike-through, text colour,
  * highlight, lists, indent, alignment, links, clear formatting, undo and redo. It works on the browser's
- * editable area (`document.execCommand`), keeping the selection while a button is pressed. On narrow screens
+ * editable area, the message or the template in its frame (`document.execCommand`), keeping the selection while a button is pressed. On narrow screens
  * the bar scrolls sideways instead of wrapping.
  */
 import {
@@ -112,15 +112,15 @@ function Swatches({
 }
 
 /** Saves the selection inside the editor, to put it back after a dialog took the focus. */
-function saveRange(): Range | null {
-  const sel = window.getSelection();
+function saveRange(editor: HTMLElement | null): Range | null {
+  const sel = (editor?.ownerDocument ?? document).getSelection();
   return sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
 }
 
 function restoreRange(range: Range | null, editor: HTMLElement | null) {
   editor?.focus();
   if (!range) return;
-  const sel = window.getSelection();
+  const sel = (editor?.ownerDocument ?? document).getSelection();
   sel?.removeAllRanges();
   sel?.addRange(range);
 }
@@ -139,7 +139,7 @@ export function FormatToolbar({
 
   const run = (command: string, value?: string) => {
     editor()?.focus();
-    exec(command, value);
+    exec(command, value, editor()?.ownerDocument);
     onChange();
   };
 
@@ -150,10 +150,10 @@ export function FormatToolbar({
       url = url.includes('@') ? `mailto:${url}` : `https://${url}`;
     restoreRange(link.range, editor());
     if (url) {
-      const sel = window.getSelection();
-      if (sel && sel.isCollapsed)
-        exec('insertHTML', `<a href="${url.replace(/"/g, '%22')}">${url}</a>`);
-      else exec('createLink', url);
+      const doc = editor()?.ownerDocument ?? document;
+      if (doc.getSelection()?.isCollapsed)
+        exec('insertHTML', `<a href="${url.replace(/"/g, '%22')}">${url}</a>`, doc);
+      else exec('createLink', url, doc);
       onChange();
     }
     setLink(null);
@@ -273,7 +273,7 @@ export function FormatToolbar({
         <Tool
           title="Insert link"
           icon={<LinkOutlined />}
-          onRun={() => setLink({ range: saveRange(), url: '' })}
+          onRun={() => setLink({ range: saveRange(editor()), url: '' })}
         />
         <Tool title="Remove link" icon={<DisconnectOutlined />} onRun={() => run('unlink')} />
         <Tool title="Clear formatting" icon={<ClearOutlined />} onRun={() => run('removeFormat')} />

@@ -13,7 +13,10 @@ import com.mailpilot.delivery.provider.application.MailText;
 import com.mailpilot.delivery.provider.application.ProviderService;
 import com.mailpilot.delivery.provider.application.ProviderService.SendingProvider;
 import com.mailpilot.delivery.reply.application.ReplyViews.AnswerInput;
+import com.mailpilot.delivery.reply.application.ReplyViews.Design;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyDetail;
+import com.mailpilot.delivery.reply.application.ReplyViews.TemplateInput;
+import com.mailpilot.delivery.sending.application.ContactFields;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -39,7 +42,8 @@ import org.springframework.stereotype.Service;
  * campaign's From) through the email provider of that address's domain (else the default), signed like
  * campaigns. In-Reply-To and References name the reply, so mail programs keep the conversation together; the
  * reply is quoted below the answer under a From / Sent / To / Subject heading. The HTML is cleaned
- * ({@link AnswerHtml}). Every try is kept with the reply.
+ * ({@link AnswerHtml}). An email template can go below the text, filled in for the contact like a campaign and
+ * keeping its design ({@link DesignHtml}). Every try is kept with the reply.
  *
  * <p>Needs {@code campaign.reply.send}; with OWN scope, only replies to one's own campaigns.
  */
@@ -63,6 +67,7 @@ public class ReplyAnswers {
     private final ProviderService providers;
     private final FromDomains domains;
     private final MailGateway mail;
+    private final ContactFields contacts;
     private final NamedParameterJdbcTemplate jdbc;
     private final Clock clock;
 
@@ -71,19 +76,26 @@ public class ReplyAnswers {
             ProviderService providers,
             FromDomains domains,
             MailGateway mail,
+            ContactFields contacts,
             NamedParameterJdbcTemplate jdbc,
             Clock clock) {
         this.replies = replies;
         this.providers = providers;
         this.domains = domains;
         this.mail = mail;
+        this.contacts = contacts;
         this.jdbc = jdbc;
         this.clock = clock;
     }
 
     /** What the answer needs from the reply. */
     private record Source(
-            UUID ownerId, String headerId, String mailboxAddress, String campaignFrom, String campaignFromName) {}
+            UUID ownerId,
+            UUID messageId,
+            String headerId,
+            String mailboxAddress,
+            String campaignFrom,
+            String campaignFromName) {}
 
     /** Who it goes to: each address once, To before Cc before Bcc. */
     record Recipients(List<String> to, List<String> cc, List<String> bcc) {}
@@ -91,17 +103,27 @@ public class ReplyAnswers {
     /** The answer as sent: formatted and plain, each with the quoted reply. */
     record Body(String html, String text, String ownHtml, String ownText) {}
 
+    /** A template's HTML for the answer: filled in for the contact who replied, cleaned, its design kept. */
+    public Design template(UUID replyId, TemplateInput in) {
+        replies.get(replyId);
+        Source src = source(replyId);
+        String html = in == null || in.html() == null ? "" : in.html();
+        if (html.isBlank()) {
+            throw rule("TEMPLATE_EMPTY", "html", "This template is empty");
+        }
+        if (html.length() > DesignHtml.MAX) {
+            throw rule("TEMPLATE_TOO_LONG", "html", "This template is too large");
+        }
+        return DesignHtml.fromDocument(contacts.fill(src.messageId(), html));
+    }
+
     /** Not in a transaction: it waits on the mail server. A failure is kept, then reported. */
     public ReplyDetail answer(UUID replyId, AnswerInput in) {
         MailPilotPrincipal me =
                 MailPilotSecurity.currentUser().orElseThrow(() -> new IllegalStateException("No signed-in user"));
         ReplyDetail reply = replies.get(replyId);
         Source src = source(replyId);
-        Optional<UUID> limit = MailPilotSecurity.ownerLimit(SEND);
-        if (limit.isPresent() && !limit.get().equals(src.ownerId())) {
-            throw NotFoundException.of("Reply");
-        }
-        AnswerInput a = in == null ? new AnswerInput(null, null, null, null, null, null) : in;
+        AnswerInput a = in == null ? new AnswerInput(null, null, null, null, null, null, null) : in;
         Recipients who = recipients(a, reply.reply().fromEmail());
         String subject = subject(a.subject(), reply.reply().subject());
         String from = src.mailboxAddress() != null && src.mailboxAddress().contains("@")
@@ -153,20 +175,27 @@ public class ReplyAnswers {
         return replies.get(replyId);
     }
 
+    /** With OWN scope, only for replies to one's own campaigns. */
     private Source source(UUID replyId) {
-        return jdbc.queryForObject(
+        Source src = jdbc.queryForObject(
                 """
-                select r.owner_id, r.header_id, b.username, j.from_email, j.from_name
+                select r.owner_id, r.message_id, r.header_id, b.username, j.from_email, j.from_name
                 from reply r join send_job j on j.id = r.job_id join bounce_mailbox b on b.id = r.mailbox_id
                 where r.id = :id
                 """,
                 new MapSqlParameterSource("id", replyId),
                 (rs, i) -> new Source(
                         rs.getObject(1, UUID.class),
-                        rs.getString(2),
+                        rs.getObject(2, UUID.class),
                         rs.getString(3),
                         rs.getString(4),
-                        rs.getString(5)));
+                        rs.getString(5),
+                        rs.getString(6)));
+        Optional<UUID> limit = MailPilotSecurity.ownerLimit(SEND);
+        if (limit.isPresent() && !limit.get().equals(src.ownerId())) {
+            throw NotFoundException.of("Reply");
+        }
+        return src;
     }
 
     // Checkstyle ParameterNumber: every value is written together in one step; a wrapper type would only move the list
@@ -267,9 +296,18 @@ public class ReplyAnswers {
 
     /** The editor's HTML (cleaned), else the plain text; then the reply quoted below. */
     static Body body(AnswerInput in, ReplyDetail reply, String mailbox) {
+        if (in.design() != null
+                && in.design().html() != null
+                && in.design().html().length() > DesignHtml.MAX * 2) {
+            throw rule("TEXT_TOO_LONG", "design", "The template is too large");
+        }
+        Design design = DesignHtml.clean(in.design());
         String ownHtml;
         String ownText;
-        if (in.html() != null && !in.html().isBlank()) {
+        if (design != null && !written(in.html())) {
+            ownHtml = "";
+            ownText = "";
+        } else if (in.html() != null && !in.html().isBlank()) {
             if (in.html().length() > MAX_HTML) {
                 throw rule("TEXT_TOO_LONG", "html", "The answer is too long");
             }
@@ -279,16 +317,32 @@ public class ReplyAnswers {
             ownText = in.text() == null ? "" : in.text().replace("\r\n", "\n").strip();
             ownHtml = "<div>" + escape(ownText).replace("\n", "<br>") + "</div>";
         }
-        if (ownText.isEmpty()) {
+        if (ownText.isEmpty() && design == null) {
             throw rule("TEXT_REQUIRED", "text", "Write your answer");
         }
         if (ownText.length() > MAX_TEXT) {
             throw rule("TEXT_TOO_LONG", "text", "At most " + MAX_TEXT + " characters");
         }
-        String html = "<div style=\"font-family:Calibri,Arial,sans-serif;font-size:14px\">" + ownHtml + "</div>"
-                + quoteHtml(reply, mailbox);
+        String html = "<div style=\"font-family:Calibri,Arial,sans-serif;font-size:14px\">" + ownHtml + "</div>";
+        if (design != null) {
+            // Gmail and others read a style sheet only in the head
+            html = "<!doctype html><html><head><meta charset=\"utf-8\">"
+                    + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>"
+                    + design.css() + "</style></head><body>" + html + "<br>" + design.html()
+                    + quoteHtml(reply, mailbox) + "</body></html>";
+            ownHtml = ownHtml + "<style>" + design.css() + "</style>" + design.html();
+            ownText = (ownText + "\n\n" + MailText.of(design.html())).strip();
+        } else {
+            html += quoteHtml(reply, mailbox);
+        }
         String quote = quote(reply, mailbox);
         return new Body(html, quote.isEmpty() ? ownText : ownText + "\n\n" + quote, ownHtml, ownText);
+    }
+
+    /** Whether the editor's HTML has any text: an empty editor still holds a line break or two. */
+    private static boolean written(String html) {
+        return html != null
+                && !html.replaceAll("<[^>]*>", "").replace("&nbsp;", " ").isBlank();
     }
 
     /** The reply under a line and a From / Sent / To / Subject heading, as mail programs quote. */
@@ -312,8 +366,11 @@ public class ReplyAnswers {
                     .append("<br>");
         }
         b.append("</div><br><div style=\"font-family:Calibri,Arial,sans-serif;font-size:13px\">");
-        String html = reply.html() == null ? "" : AnswerHtml.clean(reply.html());
-        if (!html.isBlank() && html.length() <= MAX_QUOTE * 4) {
+        // tables and web pictures of the earlier emails stay, as in a mail program
+        String html = reply.html() == null
+                ? ""
+                : DesignHtml.fromDocument(reply.html()).html();
+        if (!MailText.of(html).isBlank() && html.length() <= MAX_QUOTE * 4) {
             b.append(html);
         } else {
             b.append(escape(original(reply)).replace("\n", "<br>"));
@@ -331,7 +388,10 @@ public class ReplyAnswers {
         if (reply.reply().receivedAt() != null) {
             rows.add(new String[] {"Sent", WHEN.format(reply.reply().receivedAt())});
         }
-        rows.add(new String[] {"To", mailbox});
+        rows.add(new String[] {"To", reply.to().isEmpty() ? mailbox : String.join("; ", reply.to())});
+        if (!reply.cc().isEmpty()) {
+            rows.add(new String[] {"Cc", String.join("; ", reply.cc())});
+        }
         rows.add(new String[] {
             "Subject", reply.reply().subject() == null ? "" : reply.reply().subject()
         });

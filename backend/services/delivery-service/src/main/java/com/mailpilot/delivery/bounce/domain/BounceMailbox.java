@@ -3,6 +3,7 @@ package com.mailpilot.delivery.bounce.domain;
 import com.mailpilot.common.audit.AuditedEntity;
 import com.mailpilot.common.audit.NotAudited;
 import com.mailpilot.common.audit.Sensitive;
+import com.mailpilot.common.audit.SoftDeletable;
 import com.mailpilot.delivery.provider.domain.SmtpSecurity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,21 +11,24 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
- * A mailbox that receives bounce reports and spam complaints (T-01), read over IMAP, read-only. The password
+ * A mailbox that receives bounce reports and spam complaints (T-01), read over IMAP or Microsoft Graph, read-only. The password
  * is kept encrypted and never leaves the service. Where reading got to and the last read are written with
  * their own updates, so reading never changes the version an edit form holds.
  */
 @Entity
+@SoftDeletable
+@SQLRestriction("deleted_at is null")
 @Table(name = "bounce_mailbox")
 public class BounceMailbox extends AuditedEntity {
 
     /**
      * Where and how to connect.
      *
-     * @param tenant with MICROSOFT: the Directory (tenant) id or domain
-     * @param clientId with MICROSOFT: the Application (client) id
+     * @param tenant with MICROSOFT or GRAPH: the Directory (tenant) id or domain
+     * @param clientId with MICROSOFT or GRAPH: the Application (client) id
      */
     public record Connection(
             String host,
@@ -79,6 +83,11 @@ public class BounceMailbox extends AuditedEntity {
     @NotAudited
     @Column(name = "last_uid", insertable = false, updatable = false)
     private Long lastUid;
+
+    /** With GRAPH: the link the next read starts from. */
+    @NotAudited
+    @Column(name = "graph_cursor", insertable = false, updatable = false, columnDefinition = "text")
+    private String graphCursor;
 
     @NotAudited
     @Column(name = "checked_at", insertable = false, updatable = false)
@@ -178,6 +187,10 @@ public class BounceMailbox extends AuditedEntity {
 
     public Long getLastUid() {
         return lastUid;
+    }
+
+    public String getGraphCursor() {
+        return graphCursor;
     }
 
     public Instant getCheckedAt() {

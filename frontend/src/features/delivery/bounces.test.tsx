@@ -180,7 +180,10 @@ describe('bounces page', () => {
     });
   });
 
-  it('adds a Microsoft 365 inbox that signs in with an app (OAuth)', async () => {
+  it.each([
+    ['Microsoft 365', 'GRAPH'],
+    ['Microsoft 365 over IMAP', 'MICROSOFT'],
+  ])('adds a %s inbox that signs in with an app (%s)', async (label, auth) => {
     signIn(ALL);
     let mailboxes: BounceMailbox[] = [];
     const requests = mockApi({
@@ -211,7 +214,7 @@ describe('bounces page', () => {
       [`GET ${BOUNCES}`]: () => ok([], { totalElements: 0 }),
     });
     const dialog = await openInboxDialog();
-    fireEvent.click(within(dialog).getByText('Microsoft 365 (OAuth)'));
+    fireEvent.click(within(dialog).getByText(label));
     expect(await within(dialog).findByLabelText('Directory (tenant) ID')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText('IMAP server')).not.toBeInTheDocument();
     expect(within(dialog).getByText(/How to set up Microsoft 365/)).toBeInTheDocument();
@@ -234,7 +237,7 @@ describe('bounces page', () => {
     const body = requests.find((r) => r.method === 'POST' && r.url.pathname === MAILBOXES)
       ?.body as Record<string, unknown>;
     expect(body).toMatchObject({
-      authMethod: 'MICROSOFT',
+      authMethod: auth,
       host: 'outlook.office365.com',
       port: 993,
       security: 'SSL',

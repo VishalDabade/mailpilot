@@ -45,12 +45,18 @@ public class BounceMailboxService {
     static final int BATCH = 200;
 
     static final int BATCHES = 5;
+    /** Through Graph each email is its own request, so batches are smaller and more. */
+    static final int GRAPH_BATCH = 50;
+
+    static final int GRAPH_BATCHES = 20;
     /** A first read looks this many days back. */
     static final int FIRST_DAYS = 7;
 
     private static final Logger LOG = LoggerFactory.getLogger(BounceMailboxService.class);
     /** Microsoft 365's IMAP server. */
     static final String MICROSOFT_HOST = "outlook.office365.com";
+    /** Kept as the server of mailboxes read through Microsoft Graph. */
+    static final String GRAPH_HOST = "graph.microsoft.com";
 
     private static final Pattern GUID =
             Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
@@ -61,6 +67,7 @@ public class BounceMailboxService {
 
     private final BounceMailboxRepository mailboxes;
     private final MailboxReader reader;
+    private final GraphMailbox graph;
     private final BounceService bounces;
     private final ReplyService replies;
     private final MicrosoftTokens microsoft;
@@ -70,6 +77,7 @@ public class BounceMailboxService {
     public BounceMailboxService(
             BounceMailboxRepository mailboxes,
             MailboxReader reader,
+            GraphMailbox graph,
             BounceService bounces,
             ReplyService replies,
             MicrosoftTokens microsoft,
@@ -78,6 +86,7 @@ public class BounceMailboxService {
         this.microsoft = microsoft;
         this.mailboxes = mailboxes;
         this.reader = reader;
+        this.graph = graph;
         this.bounces = bounces;
         this.replies = replies;
         this.crypto = crypto;
@@ -118,7 +127,7 @@ public class BounceMailboxService {
         BounceMailbox.Connection after = connection(in);
         m.change(name(in.name(), id), after);
         boolean newPassword = in.password() != null && !in.password().isEmpty();
-        if (before.auth() != after.auth() && !newPassword) {
+        if (before.auth().viaMicrosoft() != after.auth().viaMicrosoft() && !newPassword) {
             // a password is no client secret, and the other way round
             throw secretRequired(after.auth());
         }
@@ -159,17 +168,22 @@ public class BounceMailboxService {
             throw secretRequired(c.auth());
         }
         String secret = password(in.password());
-        boolean viaMicrosoft = c.auth() == MailboxAuth.MICROSOFT;
-        if (viaMicrosoft) {
-            secret = microsoft.token(c.tenant(), c.clientId(), secret);
+        if (!c.auth().viaMicrosoft()) {
+            reader.read(settings(c, secret), null, null, 0, 1);
+            return "Signed in; " + c.folder() + " can be read";
         }
-        reader.read(
-                new Settings(c.host(), c.port(), c.security(), c.username(), secret, c.folder(), viaMicrosoft),
-                null,
-                null,
-                0,
-                1);
-        return (viaMicrosoft ? "Signed in with Microsoft; " : "Signed in; ") + c.folder() + " can be read";
+        String token = microsoft.token(c.tenant(), c.clientId(), secret, resource(c.auth()));
+        try {
+            if (c.auth() == MailboxAuth.GRAPH) {
+                graph.check(new GraphMailbox.Box(token, c.username(), c.folder()));
+            } else {
+                reader.read(settings(c, token), null, null, 0, 1);
+            }
+        } catch (MailboxFailure e) {
+            microsoft.forget(c.tenant(), c.clientId(), secret, resource(c.auth()));
+            throw e;
+        }
+        return "Signed in with Microsoft; " + c.folder() + " can be read";
     }
 
     /** Reads every switched-on mailbox (the timer calls this). Returns the reports found. */
@@ -185,33 +199,32 @@ public class BounceMailboxService {
 
     private ReadResult read(BounceMailbox m) {
         Instant now = Instant.now(clock);
-        String password;
+        String secret;
         try {
-            password = crypto.decryptToString(m.getPasswordEnc(), context(m.getId()));
+            secret = crypto.decryptToString(m.getPasswordEnc(), context(m.getId()));
         } catch (RuntimeException e) {
             mailboxes.recordFailure(m.getId(), now, "The saved password could not be read; enter it again");
             return new ReadResult(false, 0, 0, 0, "The saved password could not be read; enter it again", null);
         }
-        boolean viaMicrosoft = m.getAuth() == MailboxAuth.MICROSOFT;
-        if (viaMicrosoft) {
+        BounceMailbox.Connection c = connectionOf(m);
+        String signIn = secret;
+        if (c.auth().viaMicrosoft()) {
             try {
-                password = microsoft.token(m.getTenant(), m.getClientId(), password);
+                signIn = microsoft.token(c.tenant(), c.clientId(), secret, resource(c.auth()));
             } catch (MailboxFailure e) {
                 mailboxes.recordFailure(m.getId(), now, cut(e.getMessage()));
                 return new ReadResult(false, 0, 0, 0, e.getMessage(), null);
             }
         }
-        Settings s = new Settings(
-                m.getHost(), m.getPort(), m.getSecurity(), m.getUsername(), password, m.getFolder(), viaMicrosoft);
-        Long validity = m.getUidValidity();
-        Long last = m.getLastUid();
+        Position at = new Position(m.getUidValidity(), m.getLastUid(), m.getGraphCursor());
+        int batches = c.auth() == MailboxAuth.GRAPH ? GRAPH_BATCHES : BATCHES;
         int read = 0;
         int found = 0;
         int answers = 0;
         Instant started = Instant.now(clock);
         try {
-            for (int i = 0; i < BATCHES; i++) {
-                Batch b = reader.read(s, validity, last, BATCH, FIRST_DAYS);
+            for (int i = 0; i < batches; i++) {
+                Next b = next(c, signIn, at);
                 int foundNow = 0;
                 int answersNow = 0;
                 for (Fetched f : b.emails()) {
@@ -237,14 +250,9 @@ public class BounceMailboxService {
                 }
                 found += foundNow;
                 answers += answersNow;
-                validity = b.uidValidity();
-                last = b.lastUid();
-                String message = read == 0
-                        ? "No new emails"
-                        : read + (read == 1 ? " email" : " emails") + " read, " + found
-                                + (found == 1 ? " bounce or complaint" : " bounces or complaints") + ", " + answers
-                                + (answers == 1 ? " reply" : " replies");
-                mailboxes.recordRead(m.getId(), validity, last, Instant.now(clock), message, foundNow, answersNow);
+                at = b.position();
+                String message = summary(read, found, answers);
+                recordRead(m.getId(), at, message, foundNow, answersNow);
                 if (!b.more()) {
                     return new ReadResult(true, read, found, answers, message, null);
                 }
@@ -252,6 +260,9 @@ public class BounceMailboxService {
             return new ReadResult(
                     true, read, found, answers, "Read " + read + " emails; the rest are read next time", null);
         } catch (MailboxFailure e) {
+            if (c.auth().viaMicrosoft()) {
+                microsoft.forget(c.tenant(), c.clientId(), secret, resource(c.auth()));
+            }
             mailboxes.recordFailure(m.getId(), Instant.now(clock), cut(e.getMessage()));
             return new ReadResult(false, read, found, answers, e.getMessage(), null);
         } finally {
@@ -259,6 +270,44 @@ public class BounceMailboxService {
                 tellOwners(m, started);
             }
         }
+    }
+
+    private static String summary(int read, int found, int answers) {
+        if (read == 0) {
+            return "No new emails";
+        }
+        return read + (read == 1 ? " email" : " emails") + " read, " + found
+                + (found == 1 ? " bounce or complaint" : " bounces or complaints") + ", " + answers
+                + (answers == 1 ? " reply" : " replies");
+    }
+
+    private void recordRead(UUID id, Position at, String message, int found, int answers) {
+        mailboxes.recordRead(
+                id, at.uidValidity(), at.lastUid(), at.cursor(), Instant.now(clock), message, found, answers);
+    }
+
+    /** Where reading got to: IMAP by UID, Graph by its link. */
+    private record Position(Long uidValidity, Long lastUid, String cursor) {}
+
+    private record Next(Position position, List<Fetched> emails, boolean more) {}
+
+    private Next next(BounceMailbox.Connection c, String signIn, Position at) throws MailboxFailure {
+        if (c.auth() == MailboxAuth.GRAPH) {
+            GraphMailbox.Page p = graph.read(
+                    new GraphMailbox.Box(signIn, c.username(), c.folder()), at.cursor(), GRAPH_BATCH, FIRST_DAYS);
+            return new Next(new Position(null, null, p.cursor()), p.emails(), p.more());
+        }
+        Batch b = reader.read(settings(c, signIn), at.uidValidity(), at.lastUid(), BATCH, FIRST_DAYS);
+        return new Next(new Position(b.uidValidity(), b.lastUid(), null), b.emails(), b.more());
+    }
+
+    private static Settings settings(BounceMailbox.Connection c, String signIn) {
+        return new Settings(
+                c.host(), c.port(), c.security(), c.username(), signIn, c.folder(), c.auth() == MailboxAuth.MICROSOFT);
+    }
+
+    private static MicrosoftTokens.Resource resource(MailboxAuth auth) {
+        return auth == MailboxAuth.GRAPH ? MicrosoftTokens.Resource.GRAPH : MicrosoftTokens.Resource.IMAP;
     }
 
     /** Campaign owners hear about new replies in the app; a failure to tell them never fails the read. */
@@ -297,7 +346,7 @@ public class BounceMailboxService {
         } catch (IllegalArgumentException e) {
             throw rule("INVALID_AUTH_METHOD", "authMethod", "Choose Password or Microsoft 365");
         }
-        boolean ms = auth == MailboxAuth.MICROSOFT;
+        boolean ms = auth.viaMicrosoft();
         String tenant = null;
         String clientId = null;
         if (ms) {
@@ -327,6 +376,11 @@ public class BounceMailboxService {
             tenant = tenant.toLowerCase(Locale.ROOT);
             clientId = clientId.toLowerCase(Locale.ROOT);
         }
+        if (auth == MailboxAuth.GRAPH) {
+            // no mail server to choose: Graph is reached over HTTPS
+            return new BounceMailbox.Connection(
+                    GRAPH_HOST, 443, SmtpSecurity.SSL, username(in, true), folder(in), auth, tenant, clientId);
+        }
         String host = in.host() == null || in.host().isBlank()
                 ? (ms ? MICROSOFT_HOST : "")
                 : in.host().trim();
@@ -347,21 +401,29 @@ public class BounceMailboxService {
         } catch (IllegalArgumentException e) {
             throw rule("INVALID_SECURITY", "security", "Choose SSL/TLS, STARTTLS or None");
         }
+        return new BounceMailbox.Connection(
+                host.toLowerCase(Locale.ROOT), port, security, username(in, ms), folder(in), auth, tenant, clientId);
+    }
+
+    private static String username(MailboxInput in, boolean address) {
         String username = in.username() == null ? "" : in.username().trim();
         if (username.isEmpty() || username.length() > 320) {
             throw rule("USERNAME_REQUIRED", "username", "Enter the mailbox's sign-in name (usually its address)");
         }
-        if (ms && !username.contains("@")) {
+        if (address && !username.contains("@")) {
             throw rule("USERNAME_NOT_ADDRESS", "username", "Enter the mailbox's email address");
         }
+        return username;
+    }
+
+    private static String folder(MailboxInput in) {
         String folder = in.folder() == null || in.folder().isBlank()
                 ? "INBOX"
                 : in.folder().trim();
         if (folder.length() > 200) {
             throw rule("FOLDER_TOO_LONG", "folder", "At most 200 characters");
         }
-        return new BounceMailbox.Connection(
-                host.toLowerCase(Locale.ROOT), port, security, username, folder, auth, tenant, clientId);
+        return folder;
     }
 
     private String name(String raw, UUID self) {
@@ -379,7 +441,7 @@ public class BounceMailboxService {
     }
 
     private static BusinessRuleException secretRequired(MailboxAuth auth) {
-        return auth == MailboxAuth.MICROSOFT
+        return auth.viaMicrosoft()
                 ? rule("SECRET_REQUIRED", "password", "Enter the app's client secret (its Value)")
                 : rule("PASSWORD_REQUIRED", "password", "Enter the mailbox's password");
     }

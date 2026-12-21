@@ -146,6 +146,12 @@ describe('add sending account', () => {
     expect(within(dialog).getByLabelText('SMTP server')).toHaveValue('smtp.office365.com');
     expect(within(dialog).getByLabelText('Directory (tenant) ID')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Client secret')).toBeInTheDocument();
+    // through Microsoft Graph there is no mail server to enter; over IMAP there is
+    expect(within(dialog).queryByLabelText('IMAP server')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByText('IMAP'));
+    expect(await within(dialog).findByLabelText('IMAP server')).toHaveValue(
+      'outlook.office365.com',
+    );
     fireEvent.click(within(dialog).getByRole('switch'));
     await waitFor(() =>
       expect(within(dialog).queryByLabelText('Directory (tenant) ID')).not.toBeInTheDocument(),

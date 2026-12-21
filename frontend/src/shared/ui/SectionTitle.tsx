@@ -1,12 +1,13 @@
 import { Flex, Typography, theme } from 'antd';
 import type { ReactNode } from 'react';
+import { brandTone } from './tones';
 
 /** A card title with a soft coloured icon and an optional one-line hint (tone: an Ant Design colour name). */
 export function SectionTitle({
   icon,
   title,
   hint,
-  tone = 'blue',
+  tone: wanted = 'green',
 }: {
   icon: ReactNode;
   title: string;
@@ -14,6 +15,7 @@ export function SectionTitle({
   tone?: string;
 }) {
   const { token } = theme.useToken();
+  const tone = brandTone(wanted);
   const t = token as unknown as Record<string, string>;
   return (
     <Flex align="center" gap={12} style={{ padding: '4px 0' }}>

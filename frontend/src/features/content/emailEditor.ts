@@ -92,11 +92,11 @@ const CHECKED_TYPES = ['mj-button', 'mj-image', 'mj-text', 'mj-raw'];
 
 /** Rows with a rule get a dashed outline and their rule as a label in the canvas (not in the email). */
 const CANVAS_CSS = `
-[data-mp-rule] { outline: 2px dashed #722ed1; outline-offset: -2px; position: relative; }
+[data-mp-rule] { outline: 2px dashed #15803d; outline-offset: -2px; position: relative; }
 [data-mp-rule]::before {
   content: attr(data-mp-rule); position: absolute; top: 0; left: 0; z-index: 2; max-width: 90%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
-  background: #722ed1; color: #fff; font: 600 11px/1.7 Arial, sans-serif; padding: 0 8px;
+  background: #15803d; color: #fff; font: 600 11px/1.7 Arial, sans-serif; padding: 0 8px;
   border-radius: 0 0 4px 0;
 }`;
 

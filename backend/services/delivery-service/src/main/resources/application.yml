@@ -1,15 +1,18 @@
 spring:
   application:
     name: delivery-service
+  # Secrets kept out of git (database, keys, MinIO): KEY=value lines in .env.local at the project root
+  config:
+    import: optional:file:${MAILPILOT_LOCAL_ENV:../../../.env.local}[.properties]
   threads:
     virtual:
       enabled: true
 
   # One database for all of MailPilot; this service owns only its own tables (docs/database.md).
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mailpilot}
-    username: ${DB_USER:mailpilot}
-    password: ${DB_PASSWORD:mailpilot_local}
+    url: jdbc:postgresql://${DB_HOST:172.20.1.187}:${DB_PORT:5432}/${DB_NAME:mail_pilot}
+    username: ${DB_USER:mail_pilot_user}
+    password: ${DB_PASSWORD}   # no default: kept in .env.local, never in git
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
   jpa:

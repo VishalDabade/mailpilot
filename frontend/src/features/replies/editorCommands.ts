@@ -22,12 +22,12 @@ export const SIZES = [
   { value: '7', label: '36' },
 ];
 
-/** Runs an editing command on the current selection; a no-op where the browser has none. */
-export function exec(command: string, value?: string): void {
-  if (typeof document.execCommand !== 'function') return;
+/** Runs an editing command on the document's selection; a no-op where the browser has none. */
+export function exec(command: string, value?: string, doc: Document = document): void {
+  if (typeof doc.execCommand !== 'function') return;
   try {
-    document.execCommand('styleWithCSS', false, 'true');
-    document.execCommand(command, false, value);
+    doc.execCommand('styleWithCSS', false, 'true');
+    doc.execCommand(command, false, value);
   } catch {
     // an unsupported command changes nothing
   }
