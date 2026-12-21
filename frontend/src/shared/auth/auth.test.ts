@@ -5,7 +5,18 @@ import { codeChallenge, randomString } from './pkce';
 import { getSession, setSession, userFromTokens, wasSignedIn } from './session';
 
 describe('pkce', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('computes the RFC 7636 S256 example challenge', async () => {
+    expect(await codeChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
+      'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    );
+  });
+
+  it('computes the RFC 7636 S256 challenge without crypto.subtle (plain HTTP)', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+    });
     expect(await codeChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
       'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
     );

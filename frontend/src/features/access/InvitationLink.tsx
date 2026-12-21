@@ -1,5 +1,6 @@
 import { CopyOutlined } from '@ant-design/icons';
 import { Button, Input, Space, Typography } from 'antd';
+import { copyText } from '@/shared/copyText';
 import { formatDateTime } from '@/shared/ui/format';
 import { useToast } from '@/shared/ui/toast';
 
@@ -9,7 +10,7 @@ export function InvitationLink({ link, expiresAt }: { link: string; expiresAt: s
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(link);
+      await copyText(link);
       toast.success('Invitation link copied.');
     } catch {
       toast.error('Could not copy; select the link and copy it.');

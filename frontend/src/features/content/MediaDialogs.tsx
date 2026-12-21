@@ -24,6 +24,7 @@ import {
   theme,
 } from 'antd';
 import { useState } from 'react';
+import { copyText } from '@/shared/copyText';
 import { ApiError } from '@/shared/api/client';
 import { useAuth } from '@/shared/auth/useAuth';
 import { formatDateTime } from '@/shared/ui/format';
@@ -239,7 +240,7 @@ export function MediaDrawer({
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(asset.url);
+      await copyText(asset.url);
       toast.success('Link copied.');
     } catch {
       toast.error('Could not copy; select the link and copy it.');

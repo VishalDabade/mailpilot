@@ -31,6 +31,7 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { copyText } from '@/shared/copyText';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
@@ -200,7 +201,7 @@ export function MediaLibraryPage() {
 
   const copyLink = async (a: MediaAsset) => {
     try {
-      await navigator.clipboard.writeText(a.url);
+      await copyText(a.url);
       toast.success('Link copied.');
     } catch {
       toast.error('Could not copy; open the image and copy its link.');

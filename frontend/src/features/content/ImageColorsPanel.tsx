@@ -1,6 +1,7 @@
 import { BgColorsOutlined } from '@ant-design/icons';
 import { Button, Dropdown, Flex, Tooltip, Typography, theme } from 'antd';
 import { useState } from 'react';
+import { copyText } from '@/shared/copyText';
 import { useToast } from '@/shared/ui/toast';
 import { colorTargets, eyeDropper, mergeColors } from './imageColors';
 
@@ -39,8 +40,7 @@ export function ImageColorsPanel({
   };
 
   const copy = (hex: string) => {
-    void navigator.clipboard
-      ?.writeText(hex)
+    void copyText(hex)
       .then(() => toast.success(`${hex} copied.`))
       .catch(() => toast.error('Could not copy the color.'));
   };
