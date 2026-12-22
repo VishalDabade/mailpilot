@@ -108,7 +108,9 @@ mailpilot:
       timeout: 6s                # per address
       deadline: 25s              # for all the addresses of one check
       checks-per-minute: 20      # per person
-      allow-private-addresses: false
+      # true: images and links on private addresses (192.168.x, 172.16-31.x, 10.x) pass the check, for sending
+      # inside one office network before the server has a public https address. Turn off once it has one.
+      allow-private-addresses: ${PRE_SEND_ALLOW_PRIVATE_ADDRESSES:false}
     sending:
       batch: 50                  # emails per SMTP connection; the provider's limits come first
       retry-delays: 1m,5m,30m,2h # temporary refusals are tried again after these, then given up
