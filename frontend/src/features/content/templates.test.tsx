@@ -16,6 +16,9 @@ const fake = vi.hoisted(() => ({
   row: { mjml: '<mj-section></mj-section>', rule: null as unknown },
   parts: [] as { cid: string; type: string; attributes: Record<string, string>; inner: string }[],
   shown: [] as string[],
+  // what a text box still being edited holds; it reaches the design only when the editing ends
+  typing: null as string | null,
+  flushes: 0,
 }));
 vi.mock('./emailEditor', () => ({
   createEmailEditor: (o: EmailEditorOptions) => {
@@ -23,6 +26,13 @@ vi.mock('./emailEditor', () => ({
     setTimeout(() => o.onReady?.(), 0);
     return {
       content: () => fake.content,
+      flush: async () => {
+        fake.flushes += 1;
+        if (fake.typing) {
+          fake.content = { ...fake.content, html: fake.typing };
+          fake.typing = null;
+        }
+      },
       undo: vi.fn(),
       redo: vi.fn(),
       setDevice: vi.fn(),
@@ -100,6 +110,14 @@ beforeEach(() => {
   fake.row = { mjml: '<mj-section></mj-section>', rule: null };
   fake.parts = [];
   fake.shown = [];
+  fake.typing = null;
+  fake.flushes = 0;
+  fake.content = {
+    project: '{"pages":[]}',
+    mjml: '<mjml></mjml>',
+    html: '<p>Built</p>',
+    problems: [],
+  };
 });
 afterEach(() => {
   cleanup();
@@ -483,6 +501,8 @@ describe('builder page', () => {
       checkpoint: false,
     });
     expect(await screen.findByText('All changes saved')).toBeInTheDocument();
+    // saving on its own never ends the editing of a text (it would take the cursor away while typing)
+    expect(fake.flushes).toBe(0);
 
     // GrapesJS hands the block list to the page through its custom blocks event
     act(() =>
@@ -497,10 +517,13 @@ describe('builder page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Heading' }));
     expect(fake.added).toEqual(['mp-heading']);
 
+    // a variable just inserted, its text box still open: "Save and exit" takes it in first
+    fake.typing = '<p>Hello {{first_name | "Team"}}</p>';
     fireEvent.click(screen.getByRole('button', { name: 'Save and exit' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/templates'));
     expect(requests.filter((r) => r.method === 'PUT').at(-1)?.body).toMatchObject({
       version: 5,
+      html: '<p>Hello {{first_name | "Team"}}</p>',
       checkpoint: true,
     });
   });

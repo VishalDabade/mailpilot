@@ -54,6 +54,11 @@ export interface EmailEditorOptions {
 
 export interface EmailEditor {
   content: () => EditorContent;
+  /**
+   * Ends the editing of a text, so what was typed or inserted there (such as a variable) is in the design.
+   * Until then the editor keeps it in the text box only, and content() would miss it.
+   */
+  flush: () => Promise<void>;
   undo: () => void;
   redo: () => void;
   setDevice: (d: EditorDevice) => void;
@@ -332,6 +337,12 @@ export function createEmailEditor(o: EmailEditorOptions): EmailEditor {
 
   return {
     raw: editor,
+    flush: async () => {
+      const view = editor.getEditing()?.getView() as
+        | { disableEditing?: () => Promise<void> }
+        | undefined;
+      await view?.disableEditing?.();
+    },
     content: () => {
       const mjml = mjmlWithRules();
       const result = editor.runCommand('mjml-code-to-html', { mjml }) as {

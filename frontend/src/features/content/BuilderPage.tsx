@@ -192,6 +192,11 @@ function Builder({ initial }: { initial: TemplateDetail }) {
     [id],
   );
   const autosave = useAutosave(save);
+  /** Saves now, with the text being edited (and any variable just inserted there) taken in first. */
+  const saveNow = async (checkpoint?: boolean) => {
+    await editor.current?.flush();
+    return autosave.saveNow(checkpoint);
+  };
   const changedRef = useRef(autosave.changed);
   changedRef.current = autosave.changed;
   // colors of the images in the email, read again a moment after the email changes
@@ -267,7 +272,7 @@ function Builder({ initial }: { initial: TemplateDetail }) {
     const n = next.trim();
     if (!n || n === name) return;
     try {
-      await autosave.saveNow();
+      await saveNow();
       const r = await templatesApi.rename(id, version.current, n);
       version.current = r.data.version;
       setName(r.data.name);
@@ -277,13 +282,14 @@ function Builder({ initial }: { initial: TemplateDetail }) {
   };
 
   const saveAndExit = async () => {
-    if (await autosave.saveNow(true)) {
+    if (await saveNow(true)) {
       toast.success(`${name} saved.`);
       navigate(exit.to);
     }
   };
 
-  const openPreview = () => {
+  const openPreview = async () => {
+    await editor.current?.flush();
     const c = editor.current?.content();
     if (c) setPreview(c.html);
   };
@@ -374,7 +380,7 @@ function Builder({ initial }: { initial: TemplateDetail }) {
             type="text"
             icon={<ArrowLeftOutlined />}
             aria-label={exit.label}
-            onClick={() => void autosave.saveNow().then(() => navigate(exit.to))}
+            onClick={() => void saveNow().then(() => navigate(exit.to))}
           />
         </Tooltip>
         <Typography.Title
@@ -397,7 +403,7 @@ function Builder({ initial }: { initial: TemplateDetail }) {
             {SAVE_STATUS_TEXT[status]}
           </Typography.Text>
           {status === 'error' && (
-            <Button size="small" type="link" onClick={() => void autosave.saveNow()}>
+            <Button size="small" type="link" onClick={() => void saveNow()}>
               Try again
             </Button>
           )}
@@ -443,18 +449,21 @@ function Builder({ initial }: { initial: TemplateDetail }) {
             editor.current?.setDevice(d);
           }}
         />
-        <Button icon={<EyeOutlined />} onClick={openPreview} disabled={!ready}>
+        <Button icon={<EyeOutlined />} onClick={() => void openPreview()} disabled={!ready}>
           Preview
         </Button>
         <Tooltip title="Version history">
           <Button
             aria-label="Version history"
             icon={<HistoryOutlined />}
-            onClick={() => void autosave.saveNow().then(() => setShowHistory(true))}
+            onClick={() => void saveNow().then(() => setShowHistory(true))}
           />
         </Tooltip>
         {hasPermission(TEST_EMAIL_PERM) && (
-          <Button icon={<SendOutlined />} onClick={() => setSendingTest(true)}>
+          <Button
+            icon={<SendOutlined />}
+            onClick={() => void editor.current?.flush().then(() => setSendingTest(true))}
+          >
             Send test
           </Button>
         )}
@@ -471,9 +480,7 @@ function Builder({ initial }: { initial: TemplateDetail }) {
             menu={{
               items: [{ key: 'save', label: 'Save and keep editing' }],
               onClick: () =>
-                void autosave
-                  .saveNow(true)
-                  .then((ok) => ok && toast.success('Saved. A version was kept.')),
+                void saveNow(true).then((ok) => ok && toast.success('Saved. A version was kept.')),
             }}
           >
             <Button type="primary" icon={<DownOutlined />} aria-label="More save options" />
