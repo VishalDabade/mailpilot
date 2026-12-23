@@ -33,7 +33,9 @@ import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import { formatBytes } from './mediaApi';
-import { renderForContact, testContact } from './personalize';
+import { InsertVariableDialog, PreviewAsContact } from './PersonalizeDialogs';
+import { renderForContact, testContact, type PersonalizeContact } from './personalize';
+import { usePersonalizeData } from './usePersonalizeData';
 import { DeviceSwitch, EmailFrame, VersionHistoryDrawer } from './TemplateDialogs';
 import {
   exitPath,
@@ -87,6 +89,11 @@ function CodeEditor({ initial }: { initial: TemplateDetail }) {
   const shown = useDebouncedValue(html, 400);
   const [device, setDevice] = useState<PreviewDevice>('desktop');
   const [showHistory, setShowHistory] = useState(false);
+  const personalize = usePersonalizeData();
+  const [choosingVariable, setChoosingVariable] = useState(false);
+  // the preview as one contact gets the email: their values, or each fallback
+  const [previewContact, setPreviewContact] = useState<PersonalizeContact | null>(null);
+  const code = useRef<HTMLTextAreaElement>(null);
   const bytes = byteSize(html);
   const tooBig = bytes > MAX_HTML_BYTES;
 
@@ -261,7 +268,16 @@ function CodeEditor({ initial }: { initial: TemplateDetail }) {
           aria-label="Preview"
           style={{ flex: 1, minWidth: 0, padding: 16, overflow: 'auto' }}
         >
-          <EmailFrame html={shown} title={`Preview of ${name}`} width={PREVIEW_WIDTH[device]} />
+          {personalize.canPreviewContacts && (
+            <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+              <PreviewAsContact html={shown} onContact={setPreviewContact} />
+            </Flex>
+          )}
+          <EmailFrame
+            html={previewContact ? renderForContact(shown, previewContact) : shown}
+            title={`Preview of ${name}`}
+            width={PREVIEW_WIDTH[device]}
+          />
         </section>
         <section
           aria-label="Code"
@@ -279,11 +295,17 @@ function CodeEditor({ initial }: { initial: TemplateDetail }) {
             style={{ padding: '6px 12px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}
           >
             <Typography.Text strong>HTML</Typography.Text>
-            <Typography.Text type="secondary" className="tabular">
-              {lines.toLocaleString()} lines
-            </Typography.Text>
+            <Space size={12}>
+              <Typography.Text type="secondary" className="tabular">
+                {lines.toLocaleString()} lines
+              </Typography.Text>
+              <Button size="small" onClick={() => setChoosingVariable(true)}>
+                Insert variable
+              </Button>
+            </Space>
           </Flex>
           <textarea
+            ref={code}
             aria-label="HTML code"
             spellCheck={false}
             value={html}
@@ -334,6 +356,24 @@ function CodeEditor({ initial }: { initial: TemplateDetail }) {
             first.current = true;
             setHtml(d.html);
             setShowHistory(false);
+          }}
+        />
+      )}
+      {choosingVariable && (
+        <InsertVariableDialog
+          variables={personalize.variables}
+          onClose={() => setChoosingVariable(false)}
+          onInsert={(variable) => {
+            setChoosingVariable(false);
+            // at the cursor (or in place of the selected text); the end when the code was never clicked
+            const t = code.current;
+            const a = t ? t.selectionStart : html.length;
+            const b = t ? t.selectionEnd : html.length;
+            setHtml(`${html.slice(0, a)}${variable}${html.slice(b)}`);
+            requestAnimationFrame(() => {
+              t?.focus();
+              if (t) t.selectionStart = t.selectionEnd = a + variable.length;
+            });
           }}
         />
       )}

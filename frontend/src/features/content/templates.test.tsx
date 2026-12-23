@@ -673,4 +673,52 @@ describe('code editor', () => {
       checkpoint: false,
     });
   });
+
+  it('inserts a variable at the cursor in the code and previews the email as a contact', async () => {
+    signIn({ ...ALL, perms: [...ALL.perms, 'audience.contact.view'] });
+    const contact = (id: string, firstName: string | null) => ({
+      id,
+      email: `${id}@example.com`,
+      firstName,
+      lastName: null,
+      phone: null,
+      company: null,
+      city: null,
+      country: null,
+      custom: {},
+      tags: [],
+      lists: [],
+    });
+    mockApi({
+      [`GET ${BASE}/t2`]: () => ok({ ...DETAIL, template: CODE, html: '<p>Hello </p>' }),
+      [`PUT ${BASE}/t2/content`]: () =>
+        ok({ version: 5, updatedAt: '2026-12-15T10:05:00Z', htmlBytes: 10, revision: null }),
+      ['GET /api/v1/audience/contacts']: () =>
+        ok([contact('nobody', null), contact('ravi', 'Ravi')]),
+      ['GET /api/v1/audience/contacts/nobody']: () => ok(contact('nobody', null)),
+      ['GET /api/v1/audience/contacts/ravi']: () => ok(contact('ravi', 'Ravi')),
+    });
+    renderPage(<CodeEditorPage />, '/builder/t2/code', '/builder/:id/code');
+
+    const code = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'HTML code' });
+    code.setSelectionRange(9, 9); // after "<p>Hello "
+    fireEvent.click(screen.getByRole('button', { name: 'Insert variable' }));
+    const dialog = await dialogTitled('Insert variable');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /When a contact has none/ }), {
+      target: { value: 'Team' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Insert' }));
+    await waitFor(() => expect(code).toHaveValue('<p>Hello {{first_name | "Team"}}</p>'));
+
+    // a contact without a first name gets the fallback; one with a name gets it
+    const frame = screen.getByTitle('Preview of Receipt');
+    const pick = async (label: RegExp) => {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Preview as' }));
+      fireEvent.click(await screen.findByText(label));
+    };
+    await pick(/nobody@example.com/);
+    await waitFor(() => expect(frame).toHaveAttribute('srcdoc', '<p>Hello Team</p>'));
+    await pick(/Ravi/);
+    await waitFor(() => expect(frame).toHaveAttribute('srcdoc', '<p>Hello Ravi</p>'));
+  });
 });

@@ -11,6 +11,7 @@ import {
   variableToken,
   type ContentRule,
   type FieldOp,
+  type PersonalizeContact,
   type RuleSubject,
   type VariableDef,
 } from './personalize';
@@ -325,9 +326,12 @@ export function CustomHtmlDialog({
 export function PreviewAsContact({
   html,
   onShown,
+  onContact,
 }: {
   html: string;
-  onShown: (html: string) => void;
+  onShown?: (html: string) => void;
+  /** The contact chosen (null for none), for a preview that keeps changing with the email. */
+  onContact?: (contact: PersonalizeContact | null) => void;
 }) {
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search.trim());
@@ -353,12 +357,14 @@ export function PreviewAsContact({
     setChosen(id);
     setError(null);
     if (!id) {
-      onShown(html);
+      onShown?.(html);
+      onContact?.(null);
       return;
     }
     try {
       const c = await contactsApi.get(id);
-      onShown(renderForContact(html, c.data));
+      onShown?.(renderForContact(html, c.data));
+      onContact?.(c.data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the contact.');
     }
