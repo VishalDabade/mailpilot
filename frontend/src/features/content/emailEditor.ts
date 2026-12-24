@@ -192,6 +192,8 @@ export function createEmailEditor(o: EmailEditorOptions): EmailEditor {
       const r = rte as { doc: Document; el: HTMLElement; insertHTML: (html: string) => void };
       const sel = r.doc.getSelection();
       const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+      // the text the variable goes into: its editing may end while the picker is open
+      const text = editor.getEditing();
       o.onVariable((token) => {
         r.el.focus();
         const now = r.doc.getSelection();
@@ -200,9 +202,17 @@ export function createEmailEditor(o: EmailEditorOptions): EmailEditor {
           now.addRange(range);
         }
         r.insertHTML(token.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
-        // the text box keeps it to itself until its editing ends: end it now, so the variable is in
-        // the design at once and the next autosave keeps it, however the page is left afterwards
-        void endTextEditing().then(() => o.onChange());
+        // GrapesJS copies a text box into the design only when its editing ends, and not at all when it
+        // ended already (the picker took the focus): copy it now, so the variable is in the design at
+        // once and the next autosave keeps it, however the page is left afterwards
+        void (async () => {
+          const view = text?.getView() as
+            | { disableEditing?: () => Promise<void>; syncContent?: (o: object) => Promise<void> }
+            | undefined;
+          if (text && editor.getEditing() === text) await view?.disableEditing?.();
+          else await view?.syncContent?.({ force: true });
+          o.onChange();
+        })();
       });
     },
   });
