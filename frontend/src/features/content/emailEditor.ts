@@ -176,6 +176,14 @@ export function createEmailEditor(o: EmailEditorOptions): EmailEditor {
 
   editor.Devices.add({ id: 'tablet', name: 'Tablet', width: '768px', widthMedia: '992px' });
 
+  /** Ends the editing of a text, so what is in its box is in the design (GrapesJS copies it only then). */
+  const endTextEditing = async () => {
+    const view = editor.getEditing()?.getView() as
+      | { disableEditing?: () => Promise<void> }
+      | undefined;
+    await view?.disableEditing?.();
+  };
+
   // "Insert variable" in the text toolbar: the selection is kept while the picker is open
   editor.RichTextEditor.add('mp-variable', {
     icon: '<span style="font: 700 12px/1 ui-monospace, Consolas, monospace">{x}</span>',
@@ -192,7 +200,9 @@ export function createEmailEditor(o: EmailEditorOptions): EmailEditor {
           now.addRange(range);
         }
         r.insertHTML(token.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
-        o.onChange();
+        // the text box keeps it to itself until its editing ends: end it now, so the variable is in
+        // the design at once and the next autosave keeps it, however the page is left afterwards
+        void endTextEditing().then(() => o.onChange());
       });
     },
   });
@@ -337,12 +347,7 @@ export function createEmailEditor(o: EmailEditorOptions): EmailEditor {
 
   return {
     raw: editor,
-    flush: async () => {
-      const view = editor.getEditing()?.getView() as
-        | { disableEditing?: () => Promise<void> }
-        | undefined;
-      await view?.disableEditing?.();
-    },
+    flush: endTextEditing,
     content: () => {
       const mjml = mjmlWithRules();
       const result = editor.runCommand('mjml-code-to-html', { mjml }) as {
