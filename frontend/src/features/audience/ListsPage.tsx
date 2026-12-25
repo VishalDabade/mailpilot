@@ -1,3 +1,4 @@
+import { AudienceKinds } from './AudienceKinds';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -145,6 +146,7 @@ export function ListsPage() {
           </Space>
         }
       />
+      <AudienceKinds current="list" />
       <Card styles={{ body: { padding: 0 } }}>
         <Flex
           gap={12}
@@ -247,7 +249,7 @@ export function ListsPage() {
               {
                 title: (
                   <Tooltip title="Subscribed contacts: who an email to this list reaches.">
-                    <span>Will receive</span>
+                    <span>Eligible recipients</span>
                   </Tooltip>
                 ),
                 dataIndex: 'subscribed',

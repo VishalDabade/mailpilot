@@ -23,6 +23,8 @@ export interface SetupInput {
 }
 
 export const HIDDEN_KEY = 'mailpilot.gettingStarted.hidden';
+/** Getting started folded to its progress line ('1') or open ('0'); unset follows whether setup is done. */
+export const FOLDED_KEY = 'mailpilot.gettingStarted.folded';
 
 export function setupSteps({ setup, audience, companySaved, templates }: SetupInput): SetupStep[] {
   const c = audience.counts;

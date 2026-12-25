@@ -184,7 +184,7 @@ export function SegmentDetailPage() {
         </Col>
         <Col xs={12} md={6}>
           <Card>
-            <Statistic title="Will receive" value={segment.eligible} />
+            <Statistic title="Eligible recipients" value={segment.eligible} />
           </Card>
         </Col>
         <Col xs={12} md={6}>

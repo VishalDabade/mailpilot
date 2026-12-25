@@ -342,6 +342,14 @@ describe('dashboard', () => {
     expect(within(card).getAllByText('Optional')).toHaveLength(3);
     expect(within(card).queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
 
+    // folds to its progress line before setup is done, and remembers it
+    fireEvent.click(within(card).getByRole('button', { name: /Fold/ }));
+    expect(within(card).queryByRole('link', { name: 'Send a test email' })).not.toBeInTheDocument();
+    expect(within(card).getByText('5 of 7 done')).toBeInTheDocument();
+    expect(localStorage.getItem('mailpilot.gettingStarted.folded')).toBe('1');
+    fireEvent.click(within(card).getByRole('button', { name: /Show steps/ }));
+    expect(within(card).getByRole('link', { name: 'Send a test email' })).toBeInTheDocument();
+
     // no warnings about tracking or unsubscribe addresses on the dashboard
     expect(screen.queryByText('Opens and clicks are not being counted')).not.toBeInTheDocument();
     expect(screen.queryByText(/cannot open the unsubscribe link/)).not.toBeInTheDocument();

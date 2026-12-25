@@ -1,3 +1,4 @@
+import { AudienceKinds } from './AudienceKinds';
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -170,6 +171,7 @@ export function SegmentsPage() {
           )
         }
       />
+      <AudienceKinds current="segment" />
       <Card styles={{ body: { padding: 0 } }}>
         <Flex
           gap={12}
@@ -297,7 +299,7 @@ export function SegmentsPage() {
               {
                 title: (
                   <Tooltip title="Subscribed and not suppressed: who an email to this segment reaches.">
-                    <span>Will receive</span>
+                    <span>Eligible recipients</span>
                   </Tooltip>
                 ),
                 dataIndex: 'eligible',

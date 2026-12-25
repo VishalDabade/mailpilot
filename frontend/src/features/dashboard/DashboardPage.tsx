@@ -253,8 +253,9 @@ export function DashboardPage() {
   return (
     <>
       {header}
-      {setup.data && a && <GettingStarted setup={setup.data} audience={a} />}
+      {/* the numbers first, in view without scrolling; setup below them */}
       {figures}
+      {setup.data && a && <GettingStarted setup={setup.data} audience={a} />}
       {charts}
       <Row gutter={[16, 16]}>
         {canCampaigns && (

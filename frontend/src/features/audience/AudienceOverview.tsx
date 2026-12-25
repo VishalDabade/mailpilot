@@ -56,7 +56,7 @@ export function AudienceOverview({
           <Statistic title="Contacts" value={data.total} />
         </Col>
         <Col xs={12} lg={6}>
-          <Statistic title="Will receive" value={inactive ? 0 : data.eligible} />
+          <Statistic title="Eligible recipients" value={inactive ? 0 : data.eligible} />
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
             {inactive
               ? 'Inactive: not offered for sending'

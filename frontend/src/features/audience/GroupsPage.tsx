@@ -1,3 +1,4 @@
+import { AudienceKinds } from './AudienceKinds';
 import { tagColor } from '@/shared/ui/tones';
 import {
   CopyOutlined,
@@ -168,6 +169,7 @@ export function GroupsPage() {
           </Space>
         }
       />
+      <AudienceKinds current="group" />
       <Card styles={{ body: { padding: 0 } }}>
         <Flex
           gap={12}
@@ -314,7 +316,7 @@ export function GroupsPage() {
               {
                 title: (
                   <Tooltip title="Subscribed contacts: who an email to this group reaches. Inactive groups are not offered for sending.">
-                    <span>Will receive</span>
+                    <span>Eligible recipients</span>
                   </Tooltip>
                 ),
                 key: 'subscribed',

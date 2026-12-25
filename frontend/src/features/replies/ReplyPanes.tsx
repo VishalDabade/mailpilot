@@ -8,6 +8,7 @@ import {
   InboxOutlined,
   MailOutlined,
   PaperClipOutlined,
+  QuestionCircleOutlined,
   SearchOutlined,
   SendOutlined,
 } from '@ant-design/icons';
@@ -20,6 +21,7 @@ import {
   Pagination,
   Select,
   Skeleton,
+  Tooltip,
   Typography,
   theme,
 } from 'antd';
@@ -175,34 +177,49 @@ export function FolderPane({
   );
 }
 
-/** The Focused / Other tabs, underlined like a mail program's. */
+const TAB_HELP: Record<Tab, string> = {
+  focused: 'Focused: replies written by people, the ones to read and answer.',
+  other:
+    'Other: automatic answers, such as out-of-office and “I have left the company” messages, kept apart so they do not crowd the replies from people.',
+};
+
+/** The Focused / Other tabs, underlined like a mail program's, each explained on hover or focus. */
 function Tabs({ tab, onTab, other }: { tab: Tab; onTab: (t: Tab) => void; other: number }) {
   const { token } = theme.useToken();
   const item = (value: Tab, label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === value}
-      onClick={() => onTab(value)}
-      style={{
-        border: 'none',
-        background: 'transparent',
-        padding: '6px 2px',
-        marginInlineEnd: 16,
-        cursor: 'pointer',
-        font: 'inherit',
-        fontWeight: tab === value ? 600 : 400,
-        color: tab === value ? token.colorText : token.colorTextSecondary,
-        borderBottom: `2px solid ${tab === value ? token.colorPrimary : 'transparent'}`,
-      }}
-    >
-      {label}
-    </button>
+    <Tooltip title={TAB_HELP[value]} placement="bottom">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === value}
+        onClick={() => onTab(value)}
+        style={{
+          border: 'none',
+          background: 'transparent',
+          padding: '6px 2px',
+          marginInlineEnd: 16,
+          cursor: 'pointer',
+          font: 'inherit',
+          fontWeight: tab === value ? 600 : 400,
+          color: tab === value ? token.colorText : token.colorTextSecondary,
+          borderBottom: `2px solid ${tab === value ? token.colorPrimary : 'transparent'}`,
+        }}
+      >
+        {label}
+      </button>
+    </Tooltip>
   );
   return (
-    <div role="tablist" aria-label="Replies">
+    <div role="tablist" aria-label="Replies" style={{ display: 'flex', alignItems: 'center' }}>
       {item('focused', 'Focused')}
       {item('other', other ? `Other (${other})` : 'Other')}
+      <Tooltip title={`${TAB_HELP.focused} ${TAB_HELP.other}`}>
+        <QuestionCircleOutlined
+          aria-label="What are Focused and Other?"
+          tabIndex={0}
+          style={{ color: token.colorTextTertiary }}
+        />
+      </Tooltip>
     </div>
   );
 }

@@ -46,7 +46,10 @@ function steps(
         value: -n,
       });
   }
-  return [...rows, { key: 'eligible', label: 'Will receive', value: c.eligible, strong: true }];
+  return [
+    ...rows,
+    { key: 'eligible', label: 'Eligible recipients', value: c.eligible, strong: true },
+  ];
 }
 
 /**
@@ -56,7 +59,7 @@ function steps(
 export function RecipientTally({ count }: { count: QueryState<RecipientCount> | null }) {
   if (!count) {
     return (
-      <Card size="small" title="Will receive">
+      <Card size="small" title="Eligible recipients">
         <Typography.Text type="secondary">
           Choose at least one list, group or segment to send to.
         </Typography.Text>
@@ -72,7 +75,7 @@ export function RecipientTally({ count }: { count: QueryState<RecipientCount> | 
     : [];
   return (
     <Card size="small" loading={!c} aria-label="Recipients">
-      <Statistic title="Will receive" value={c?.eligible ?? 0} />
+      <Statistic title="Eligible recipients" value={c?.eligible ?? 0} />
       <Typography.Text type="secondary" style={{ fontSize: 13 }}>
         Subscribed contacts, each once
         {c ? `, of ${c.memberships.toLocaleString()} in the chosen ones` : ''}
@@ -142,7 +145,7 @@ export function RecipientSummary({
         <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
           <Col xs={24} md={8}>
             <Card loading={!c}>
-              <Statistic title="Will receive" value={c?.eligible ?? 0} />
+              <Statistic title="Eligible recipients" value={c?.eligible ?? 0} />
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                 Subscribed contacts, each once
               </Typography.Text>
