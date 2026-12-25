@@ -222,6 +222,34 @@ public class ImportService {
         return out.toString();
     }
 
+    /** The rejected rows with their values, to correct in the app and import again (at most 1,000). */
+    @Transactional(readOnly = true)
+    public List<ImportViews.RejectedRow> rejectedRows(UUID id) {
+        ContactImport i = find(id);
+        return jdbc.query(
+                """
+                select e.row_number, e.email, e.message, cast(v.row_values as text)
+                from contact_import_error e
+                left join contact_import_rejected_row v
+                       on v.import_id = e.import_id and v.row_number = e.row_number
+                where e.import_id = ? order by e.row_number limit 1000
+                """,
+                (rs, n) -> new ImportViews.RejectedRow(
+                        rs.getInt(1), rs.getString(2), rs.getString(3), rowValues(rs.getString(4))),
+                i.getId());
+    }
+
+    private Map<String, String> rowValues(String raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        try {
+            return json.readValue(raw, new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>() {});
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return Map.of();
+        }
+    }
+
     /** A name for the report file. */
     @Transactional(readOnly = true)
     public String errorReportName(UUID id) {

@@ -221,6 +221,71 @@ describe('an import', () => {
     expect(screen.queryByRole('button', { name: /Stop import/ })).not.toBeInTheDocument();
   });
 
+  it('shows why rows were rejected, corrects them and imports them again', async () => {
+    signIn(IMPORTER);
+    const requests = mockApi({
+      [`GET ${BASE}/imports/i1`]: () => ok(DONE),
+      [`GET ${BASE}/fields`]: () => ok([{ ...PLAN, key: 'plan', label: 'Plan' }]),
+      [`GET ${BASE}/imports/i1/rejected`]: () =>
+        ok([
+          {
+            row: 4,
+            email: 'ann@example',
+            problem: 'Not a valid email address',
+            values: { email: 'ann@example', 'custom:plan': 'Gold' },
+          },
+          { row: 9, email: 'old@example.com', problem: 'Too long', values: {} },
+        ]),
+      [`POST ${BASE}/imports`]: () => ({ status: 201, body: { data: { ...UPLOADED, id: 'i2' } } }),
+    });
+    const { router } = renderPage(<ImportPage />, '/contacts/imports/i1', '/contacts/imports/:id');
+
+    expect(
+      await screen.findByText(/Skipped rows are addresses already in your contacts/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Correct rejected rows/ }));
+    expect(await screen.findByText('Not a valid email address')).toBeInTheDocument();
+    // a row whose values were not kept cannot be corrected here
+    expect(screen.getByText('Some rows cannot be corrected here')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Email, row 4' }), {
+      target: { value: 'ann@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Import corrected rows \(1\)/ }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/contacts/imports/i2'));
+    const sent = requests.find((r) => r.method === 'POST')?.body as FormData;
+    const file = sent.get('file') as File;
+    expect(file.name).toBe('fair - corrected.csv');
+    expect(
+      (
+        await new Promise<string>((done) => {
+          const reader = new FileReader();
+          reader.onload = () => done(String(reader.result));
+          reader.readAsText(file);
+        })
+      ).replace('\uFEFF', ''),
+    ).toBe('Email,Plan\r\nann@example.com,Gold\r\n');
+  });
+
+  it('shows Import and Export as two tabs, with Export all contacts', async () => {
+    signIn({ ...IMPORTER, perms: [...IMPORTER.perms, 'audience.contact.export'] });
+    mockApi({
+      [`GET ${BASE}/imports`]: () => ok([], { page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+      [`GET ${BASE}/exports`]: () => ok([], { page: 0, size: 10, totalElements: 0, totalPages: 0 }),
+      [`GET ${BASE}/exports/columns`]: () => ok([{ key: 'email', label: 'Email' }]),
+    });
+    const { router } = renderPage(<ImportsPage />, '/contacts/imports');
+
+    expect(await screen.findByRole('tab', { name: /Import contacts/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Export contacts/ }));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=export'));
+    fireEvent.click(await screen.findByRole('button', { name: /Export all contacts/ }));
+    expect(await screen.findByText('All contacts')).toBeInTheDocument();
+  });
+
   it('stops a running import', async () => {
     signIn(IMPORTER);
     const running = { ...DONE, status: 'RUNNING' as const, processedRows: 40, failed: 0 };

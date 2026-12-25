@@ -189,6 +189,13 @@ class ImportIntegrationTest extends AudienceIntegrationTest {
                 .getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(report).contains("Row,Email,Problem").contains("4,not-an-address,");
+        // the rejected row with its values by field, to correct and import again
+        JsonNode rejected = call(get(IMPORTS + "/" + id + "/rejected").header("Authorization", token()), 200)
+                .path("data");
+        assertThat(rejected).hasSize(1);
+        assertThat(rejected.path(0).path("row").asInt()).isEqualTo(4);
+        assertThat(rejected.path(0).path("problem").asText()).isNotBlank();
+        assertThat(rejected.path(0).path("values").path("email").asText()).isEqualTo("not-an-address");
 
         String annId = ann.path("id").asText();
         JsonNode activity = call(get(CONTACTS + "/" + annId + "/activity").header("Authorization", token()), 200);

@@ -1,4 +1,4 @@
-import { DeleteOutlined, DownloadOutlined, StopOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EditOutlined, StopOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -30,6 +30,7 @@ import { ErrorState } from '@/shared/ui/states';
 import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { useToast } from '@/shared/ui/toast';
 import { AUDIENCE_PERMS, fieldsApi, groupsApi, listsApi, tagsApi } from './api';
+import { RejectedRowsDrawer } from './RejectedRows';
 import {
   fileSizeText,
   importPercent,
@@ -396,7 +397,13 @@ function ImportWizard({ imp, onStarted }: { imp: ContactImport; onStarted: () =>
 
 function ImportProgress({ imp, onChanged }: { imp: ContactImport; onChanged: () => void }) {
   const toast = useToast();
+  const { hasPermission } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const fields = useApiQuery(
+    imp.failed > 0 && hasPermission(AUDIENCE_PERMS.fieldView) ? 'audience:fields' : null,
+    (signal) => fieldsApi.list(signal),
+  );
   const running = inProgress(imp.status);
 
   const cancel = async () => {
@@ -441,6 +448,11 @@ function ImportProgress({ imp, onChanged }: { imp: ContactImport; onChanged: () 
         tags={<StatusBadge status={imp.status} />}
         extra={
           <Space wrap>
+            {imp.failed > 0 && !running && (
+              <Button type="primary" icon={<EditOutlined />} onClick={() => setCorrecting(true)}>
+                Correct rejected rows
+              </Button>
+            )}
             {imp.failed > 0 && (
               <Button icon={<DownloadOutlined />} onClick={download}>
                 Download rejected rows
@@ -497,7 +509,23 @@ function ImportProgress({ imp, onChanged }: { imp: ContactImport; onChanged: () 
           {tally('Skipped', imp.skipped)}
           {tally('Rejected', imp.failed, true)}
         </Row>
+        {(imp.skipped > 0 || imp.failed > 0) && !running && (
+          <Typography.Paragraph type="secondary" style={{ margin: '12px 0 0', fontSize: 13 }}>
+            {imp.skipped > 0 &&
+              'Skipped rows are addresses already in your contacts (you chose to leave known addresses as they are) or repeated in the file: nothing is wrong with them. '}
+            {imp.failed > 0 &&
+              'Rejected rows have a problem, such as an invalid email address: see why and correct them with Correct rejected rows.'}
+          </Typography.Paragraph>
+        )}
       </Card>
+      {correcting && (
+        <RejectedRowsDrawer
+          importId={imp.id}
+          fileName={imp.fileName}
+          fields={fields.data ?? []}
+          onClose={() => setCorrecting(false)}
+        />
+      )}
       <Card title="Details">
         <Descriptions
           column={{ xs: 1, md: 2 }}

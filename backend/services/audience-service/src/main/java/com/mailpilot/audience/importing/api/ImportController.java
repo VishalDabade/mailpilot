@@ -4,6 +4,7 @@ import com.mailpilot.audience.importing.application.ImportSample;
 import com.mailpilot.audience.importing.application.ImportSample.SampleFile;
 import com.mailpilot.audience.importing.application.ImportService;
 import com.mailpilot.audience.importing.application.ImportViews.ImportView;
+import com.mailpilot.audience.importing.application.ImportViews.RejectedRow;
 import com.mailpilot.audience.importing.application.ImportViews.StartInput;
 import com.mailpilot.common.security.RequiresPermission;
 import com.mailpilot.common.web.ApiResponse;
@@ -150,6 +151,13 @@ public class ImportController {
     @Operation(summary = "Throw away an upload that was not started")
     public void discard(@PathVariable UUID id) {
         imports.discard(id);
+    }
+
+    @GetMapping("/{id}/rejected")
+    @RequiresPermission(IMPORT)
+    @Operation(summary = "The rejected rows with their values by field, to correct and import again")
+    public ApiResponse<List<RejectedRow>> rejected(@PathVariable UUID id) {
+        return ApiResponse.of(imports.rejectedRows(id));
     }
 
     @GetMapping("/{id}/errors")

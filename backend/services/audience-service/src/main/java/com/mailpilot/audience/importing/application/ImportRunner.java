@@ -211,6 +211,19 @@ public class ImportRunner {
                             ps.setString(3, clip(e.email(), 254));
                             ps.setString(4, clip(e.message(), 500));
                         });
+                // each kept rejected row's values, so it can be corrected in the app and imported again
+                Map<Integer, Map<String, String>> byNumber = new LinkedHashMap<>();
+                batch.forEach(b -> byNumber.put(b.number(), b.values()));
+                jdbc.batchUpdate(
+                        "insert into contact_import_rejected_row (import_id, row_number, row_values)"
+                                + " values (?, ?, cast(? as jsonb)) on conflict do nothing",
+                        keep,
+                        500,
+                        (ps, e) -> {
+                            ps.setObject(1, i.getId());
+                            ps.setInt(2, e.row());
+                            ps.setString(3, rowJson(byNumber.getOrDefault(e.row(), Map.of())));
+                        });
                 return reported + keep.size();
             }));
             return total == null ? reported : total;
@@ -289,6 +302,14 @@ public class ImportRunner {
             r = rows.next();
         }
         return r;
+    }
+
+    private String rowJson(Map<String, String> values) {
+        try {
+            return json.writeValueAsString(values);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return "{}";
+        }
     }
 
     private static Map<String, String> values(FileRow row, Map<Integer, String> mapping) {

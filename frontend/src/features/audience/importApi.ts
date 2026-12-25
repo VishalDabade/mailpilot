@@ -51,6 +51,14 @@ export interface ImportChoices {
   tagIds: string[];
 }
 
+/** A rejected row: its row in the file, the problem, its values by field (empty for older imports). */
+export interface RejectedRow {
+  row: number;
+  email: string | null;
+  problem: string;
+  values: Record<string, string>;
+}
+
 const importUrl = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
 export const importsApi = {
@@ -67,6 +75,9 @@ export const importsApi = {
   cancel: (id: string) => api.post<ContactImport>(`${importUrl(id)}/cancel`),
   discard: (id: string) => api.delete<void>(importUrl(id)),
   errors: (id: string) => getBlob(`${importUrl(id)}/errors`),
+  /** The rejected rows with their values by field, to correct and import again. */
+  rejected: (id: string, signal?: AbortSignal) =>
+    api.get<RejectedRow[]>(`${importUrl(id)}/rejected`, { signal }),
   /** A file to fill in: the columns the import matches by itself and three example rows. */
   sample: (format: 'CSV' | 'XLSX') => getBlob(`${BASE}/sample`, { query: { format } }),
 };

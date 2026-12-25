@@ -48,6 +48,13 @@ public final class ImportViews {
     public record Ref(UUID id, String name) {}
 
     /**
+     * A rejected row, to correct and import again: its row number in the file, the problem, and its values
+     * by field ({@code email}, {@code firstName}, {@code custom.<key>}…); values are empty for rows
+     * rejected before they were kept.
+     */
+    public record RejectedRow(int row, String email, String problem, Map<String, String> values) {}
+
+    /**
      * The importer's choices.
      *
      * @param mapping column number to "email", a contact field, "tags" or "custom:&lt;key&gt;"; columns not

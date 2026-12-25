@@ -1,5 +1,16 @@
-import { DownloadOutlined, InboxOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Flex, Progress, Space, Table, Tooltip, Typography, Upload } from 'antd';
+import { DownloadOutlined, InboxOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  Button,
+  Card,
+  Flex,
+  Progress,
+  Space,
+  Table,
+  Tabs,
+  Tooltip,
+  Typography,
+  Upload,
+} from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
@@ -12,6 +23,7 @@ import { StatusBadge } from '@/shared/ui/StatusBadge';
 import { downloadBlob } from '@/shared/ui/csv';
 import { useToast } from '@/shared/ui/toast';
 import { AUDIENCE_PERMS } from './api';
+import { ExportDialog } from './ExportDialog';
 import { ExportsCard } from './ExportsCard';
 import {
   IMPORT_MAX_BYTES,
@@ -33,7 +45,10 @@ export function ImportsPage() {
   const [uploading, setUploading] = useState(false);
   const canImport = hasPermission(IMPORT_PERMISSION);
   const canExport = hasPermission(AUDIENCE_PERMS.contactExport);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // the Export tab when asked for, or when an export is pointed to (from its notification)
+  const tab = params.get('tab') === 'export' || params.get('export') ? 'export' : 'import';
+  const [exportingAll, setExportingAll] = useState(false);
 
   const { data, meta, error, isLoading, isRefreshing, reload } = useApiQuery(
     canImport ? `imports:${page}` : null,
@@ -77,14 +92,13 @@ export function ImportsPage() {
     }
   };
 
-  return (
+  const importView = (
     <>
-      <PageHeader
-        title="Import / export"
-        subtitle="Add contacts from CSV or Excel files, and download the exports made from the contact list, a list or a group. Large ones run in the background with a notification."
-        breadcrumb={[{ label: 'Contacts', to: '/contacts' }, { label: 'Import / export' }]}
-      />
-      {canImport && (
+      <Typography.Paragraph type="secondary">
+        Add or update contacts from a CSV or Excel file. You check which column is which field, then
+        choose a list, group and tags; afterwards you can see and correct every rejected row.
+      </Typography.Paragraph>
+      {
         <Card style={{ marginBottom: 16 }}>
           <Upload.Dragger
             accept=".csv,.xlsx"
@@ -141,7 +155,7 @@ export function ImportsPage() {
             </Space>
           </Flex>
         </Card>
-      )}
+      }
       {canImport && (
         <Card
           title="Imports"
@@ -253,7 +267,75 @@ export function ImportsPage() {
           )}
         </Card>
       )}
-      {canExport && <ExportsCard highlight={params.get('export') ?? undefined} />}
+    </>
+  );
+  const exportView = (
+    <>
+      <Card style={{ marginBottom: 16 }}>
+        <Flex justify="space-between" align="center" gap={16} wrap>
+          <Typography.Text type="secondary" style={{ maxWidth: 640 }}>
+            Download contacts as a CSV or Excel file, with the columns you choose. Export everyone
+            here, or the contacts matching your filters from All contacts, or a list or a group from
+            its page. Large exports are made in the background and listed below.
+          </Typography.Text>
+          <Button type="primary" icon={<DownloadOutlined />} onClick={() => setExportingAll(true)}>
+            Export all contacts
+          </Button>
+        </Flex>
+      </Card>
+      <ExportsCard highlight={params.get('export') ?? undefined} />
+    </>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Import / export"
+        subtitle="Add contacts from CSV or Excel files, and download the exports made from the contact list, a list or a group. Large ones run in the background with a notification."
+        breadcrumb={[{ label: 'Contacts', to: '/contacts' }, { label: 'Import / export' }]}
+      />
+      {canImport && canExport ? (
+        <Tabs
+          activeKey={tab}
+          onChange={(key) => {
+            const next = new URLSearchParams(params);
+            if (key === 'export') next.set('tab', 'export');
+            else next.delete('tab');
+            setParams(next, { replace: true });
+          }}
+          items={[
+            {
+              key: 'import',
+              label: (
+                <span>
+                  <UploadOutlined aria-hidden /> Import contacts
+                </span>
+              ),
+              children: importView,
+            },
+            {
+              key: 'export',
+              label: (
+                <span>
+                  <DownloadOutlined aria-hidden /> Export contacts
+                </span>
+              ),
+              children: exportView,
+            },
+          ]}
+        />
+      ) : canImport ? (
+        importView
+      ) : (
+        canExport && exportView
+      )}
+      {exportingAll && (
+        <ExportDialog
+          what="All contacts"
+          target={{ filter: { cf: [] } }}
+          onClose={() => setExportingAll(false)}
+        />
+      )}
     </>
   );
 }
