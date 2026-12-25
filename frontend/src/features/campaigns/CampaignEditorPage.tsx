@@ -51,7 +51,9 @@ import { editorPath, templatesApi } from '@/features/content/templateApi';
 import { SendTestDialog } from '@/features/delivery/SendTestDialog';
 import { TEST_EMAIL_PERM } from '@/features/delivery/providerApi';
 import { CAMPAIGN_PERMS, campaignsApi, type Campaign, type Changes } from './campaignApi';
+import { CampaignCompose } from './CampaignCompose';
 import { CampaignReplies } from './CampaignReplies';
+import { ReviewSend } from './ReviewSend';
 import { ChooseDesignDialog, ContentChecks, NoContent, type DesignChoice } from './CampaignContent';
 import {
   FromForm,
@@ -99,6 +101,8 @@ function Progress({ done }: { done: number }) {
 }
 
 /** Emails are laid out for about 600 px: shown at that width, scaled down to fit a narrower panel. */
+/** Where the chosen layout of drafts is kept. */
+const LAYOUT_KEY = 'mailpilot.campaign.layout';
 const EMAIL_WIDTH = 640;
 /** A phone's screen width: emails reflow to it as on a phone. */
 const PHONE_WIDTH = 375;
@@ -261,6 +265,15 @@ export function CampaignEditorPage() {
   const [previewing, setPreviewing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [sending, setSending] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  // a draft laid out like a new email (compose) or as sections to open one by one (steps)
+  const [layout, setLayout] = useState<'compose' | 'steps'>(() =>
+    localStorage.getItem(LAYOUT_KEY) === 'steps' ? 'steps' : 'compose',
+  );
+  const chooseLayout = (next: 'compose' | 'steps') => {
+    localStorage.setItem(LAYOUT_KEY, next);
+    setLayout(next);
+  };
   // a stable callback, so the sending panel's timer is not restarted on every render
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
@@ -328,55 +341,25 @@ export function CampaignEditorPage() {
             : null;
   const scheduling = c.sendMode === 'SCHEDULED';
 
-  const confirmSend = () => {
-    const count = c.recipientsEstimate;
-    const when =
-      scheduling && c.scheduledAt && c.timeZone ? describeInZone(c.scheduledAt, c.timeZone) : null;
-    void modal.confirm({
-      title: when ? `Schedule ${c.name}?` : `Send ${c.name} now?`,
-      icon: <SendOutlined />,
-      content: (
-        <Flex vertical gap={4} style={{ marginTop: 8 }}>
-          <Typography.Text>
-            To: {c.recipientsSummary ?? 'your recipients'}
-            {count !== null ? ` (about ${count.toLocaleString()})` : ''}
-          </Typography.Text>
-          <Typography.Text>
-            From: {c.fromName} &lt;{c.fromEmail}&gt;
-          </Typography.Text>
-          <Typography.Text>Subject: {c.subject}</Typography.Text>
-          {when && <Typography.Text strong>When: {when}</Typography.Text>}
-          {(checkState.report?.warnings ?? 0) > 0 && (
-            <Typography.Text type="warning">
-              {checkState.report!.warnings === 1
-                ? 'One thing under Before you send is worth a look.'
-                : `${checkState.report!.warnings} things under Before you send are worth a look.`}
-            </Typography.Text>
-          )}
-          <Typography.Text type="secondary" style={{ marginTop: 8 }}>
-            {when
-              ? 'It goes out by itself then. Until then you can reschedule it, or unschedule it to change it. Who receives it is worked out when it goes.'
-              : 'Sending cannot be undone. Who receives it is worked out again now: contacts who unsubscribed or are suppressed are left out.'}
-          </Typography.Text>
-        </Flex>
-      ),
-      okText: when ? 'Schedule' : 'Send now',
-      onOk: async () => {
-        setSending(true);
-        try {
-          const r = when
-            ? await campaignsApi.schedule(c.id, c.version)
-            : await campaignsApi.send(c.id, c.version);
-          setC(r.data);
-          toast.success(when ? `${c.name} is scheduled for ${when}.` : `${c.name} is being sent.`);
-        } catch (err) {
-          toast.error(err instanceof ApiError ? err.message : 'The campaign could not be sent.');
-          if (err instanceof ApiError && err.status === 409) loaded.reload();
-        } finally {
-          setSending(false);
-        }
-      },
-    });
+  const when =
+    scheduling && c.scheduledAt && c.timeZone ? describeInZone(c.scheduledAt, c.timeZone) : null;
+  /** Review and send: the last look, then send (or schedule) on confirming. */
+  const confirmSend = () => setReviewing(true);
+  const sendNow = async () => {
+    setSending(true);
+    try {
+      const r = when
+        ? await campaignsApi.schedule(c.id, c.version)
+        : await campaignsApi.send(c.id, c.version);
+      setC(r.data);
+      toast.success(when ? `${c.name} is scheduled for ${when}.` : `${c.name} is being sent.`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'The campaign could not be sent.');
+      if (err instanceof ApiError && err.status === 409) loaded.reload();
+      throw err;
+    } finally {
+      setSending(false);
+    }
   };
 
   const save = async (changes: Changes) => {
@@ -625,6 +608,85 @@ export function CampaignEditorPage() {
     </Row>
   );
 
+  const compose = editable && c.status === 'DRAFT' && layout === 'compose';
+  const composeView = (
+    <CampaignCompose
+      c={c}
+      editable={editable}
+      save={save}
+      contentBar={
+        c.contentId ? (
+          <Flex vertical gap={8}>
+            {content.isLoading ? (
+              <Skeleton active paragraph={{ rows: 1 }} />
+            ) : (
+              <ContentChecks checks={checks} />
+            )}
+            <Space wrap>
+              {content.data && (
+                <Button
+                  type="primary"
+                  icon={<EditOutlined />}
+                  onClick={() => navigate(editorPath(content.data!.template))}
+                >
+                  Edit design
+                </Button>
+              )}
+              <Button icon={<SwapOutlined />} onClick={() => setChoosing(true)}>
+                Replace design
+              </Button>
+              <Button icon={<EyeOutlined />} disabled={!shown} onClick={() => setPreviewing(true)}>
+                Preview
+              </Button>
+              {hasPermission(TEST_EMAIL_PERM) && (
+                <Button icon={<SendOutlined />} disabled={!shown} onClick={() => setTesting(true)}>
+                  Send a test email
+                </Button>
+              )}
+              {hasPermission('design.template.create') && (
+                <Button
+                  icon={<SaveOutlined />}
+                  onClick={() =>
+                    void act(
+                      () => templatesApi.copyTo(c.contentId!, null, c.name),
+                      `Saved to Templates as ${c.name}.`,
+                    )
+                  }
+                >
+                  Save as template
+                </Button>
+              )}
+            </Space>
+          </Flex>
+        ) : (
+          <Flex align="center" justify="space-between" gap={12} wrap>
+            <Typography.Text type="secondary">
+              No email yet: choose a design, a template or start from a blank one.
+            </Typography.Text>
+            <NoContent editable={editable} onChoose={() => setChoosing(true)} />
+          </Flex>
+        )
+      }
+      body={
+        shown ? (
+          <FittedEmail html={shown} title={`Email of ${c.name}`} height={640} width={EMAIL_WIDTH} />
+        ) : null
+      }
+      below={
+        <>
+          <TrackingCard c={c} editable={editable} save={save} />
+          {canCheck && (
+            <PreSendChecks
+              state={checkState}
+              complete={checkInput !== null}
+              onRun={() => checkInput && void runChecks(checkInput)}
+            />
+          )}
+        </>
+      }
+    />
+  );
+
   return (
     <>
       {modalHolder}
@@ -635,6 +697,17 @@ export function CampaignEditorPage() {
         subtitle={c.description ?? `Regular email · owned by ${c.ownerName}`}
         extra={
           <Space wrap>
+            {editable && c.status === 'DRAFT' && (
+              <Segmented<'compose' | 'steps'>
+                aria-label="Layout"
+                value={layout}
+                onChange={chooseLayout}
+                options={[
+                  { value: 'compose', label: 'Compose' },
+                  { value: 'steps', label: 'Step by step' },
+                ]}
+              />
+            )}
             {editable && (
               <Button
                 icon={<EditOutlined />}
@@ -660,7 +733,7 @@ export function CampaignEditorPage() {
                   loading={sending}
                   onClick={confirmSend}
                 >
-                  {c.sendMode === 'SCHEDULED' ? 'Schedule' : 'Send'}
+                  {c.sendMode === 'SCHEDULED' ? 'Review and schedule' : 'Review and send'}
                 </Button>
               </Tooltip>
             )}
@@ -740,8 +813,20 @@ export function CampaignEditorPage() {
               : []),
           ]}
         />
+      ) : compose ? (
+        composeView
       ) : (
         emailView
+      )}
+      {reviewing && (
+        <ReviewSend
+          c={c}
+          html={shown}
+          when={when}
+          warnings={checkState.report?.warnings ?? 0}
+          onSend={sendNow}
+          onClose={() => setReviewing(false)}
+        />
       )}
       {choosing && <ChooseDesignDialog onChoose={applyDesign} onClose={() => setChoosing(false)} />}
       {renaming && (

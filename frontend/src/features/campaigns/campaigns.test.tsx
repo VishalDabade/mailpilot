@@ -84,6 +84,8 @@ const EMAIL: TemplateSummary = {
 beforeEach(() => {
   desktopScreen();
   localStorage.clear();
+  // these check the step-by-step layout; the compose layout has tests of its own
+  localStorage.setItem('mailpilot.campaign.layout', 'steps');
   sessionStorage.clear();
 });
 afterEach(() => {
@@ -320,7 +322,7 @@ describe('campaign editor', () => {
       expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
     }
     expect(screen.getByText('Send now')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /(^|\s)Send$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Review and send$/ })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Subject' }));
     fireEvent.change(screen.getByLabelText('Subject line'), {
@@ -446,18 +448,21 @@ describe('sending', () => {
         ok([], { page: 0, size: 20, totalElements: 0, totalPages: 0 }),
     });
     renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
-    const send = await screen.findByRole('button', { name: /(^|\s)Send$/ });
+    const send = await screen.findByRole('button', { name: /Review and send$/ });
     await waitFor(() => expect(send).toBeEnabled());
     fireEvent.click(send);
-    const confirm = await dialogTitled('Send Winter sale now?');
-    expect(within(confirm).getByText('Subject: Winter is here')).toBeInTheDocument();
-    expect(within(confirm).getByText(/about 120/)).toBeInTheDocument();
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Send now' }));
+    const confirm = await dialogTitled('Review and send Winter sale');
+    expect(within(confirm).getByText('Winter is here')).toBeInTheDocument();
+    // sending waits for the tick that it was checked
+    const sendNow = within(confirm).getByRole('button', { name: /Send now/ });
+    expect(sendNow).toBeDisabled();
+    fireEvent.click(within(confirm).getByRole('checkbox', { name: /I checked who receives it/ }));
+    fireEvent.click(sendNow);
     expect(await screen.findByText('Getting ready')).toBeInTheDocument();
     expect(requests.find((r) => r.url.pathname === `${BASE}/c1/send`)?.body).toEqual({
       version: 3,
     });
-    expect(screen.queryByRole('button', { name: /(^|\s)Send$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Review and send$/ })).not.toBeInTheDocument();
   });
 
   it('checks the email before sending: problems block it, warnings are shown on confirming', async () => {
@@ -507,7 +512,7 @@ describe('sending', () => {
       previewText: null,
       senderId: 's1',
     });
-    const send = screen.getByRole('button', { name: /(^|\s)Send$/ });
+    const send = screen.getByRole('button', { name: /Review and send$/ });
     expect(send).toBeDisabled();
 
     // the link is fixed: checking again lets it be sent, and the warning is shown on confirming
@@ -519,7 +524,7 @@ describe('sending', () => {
     expect(requests.filter((r) => r.url.pathname === CHECKS)).toHaveLength(2);
     await waitFor(() => expect(send).toBeEnabled());
     fireEvent.click(send);
-    const confirm = await dialogTitled('Send Winter sale now?');
+    const confirm = await dialogTitled('Review and send Winter sale');
     expect(
       within(confirm).getByText('One thing under Before you send is worth a look.'),
     ).toBeInTheDocument();
@@ -562,12 +567,13 @@ describe('sending', () => {
       },
     });
     renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
-    const schedule = await screen.findByRole('button', { name: /Schedule$/ });
+    const schedule = await screen.findByRole('button', { name: /Review and schedule$/ });
     await waitFor(() => expect(schedule).toBeEnabled());
     fireEvent.click(schedule);
-    const confirm = await dialogTitled('Schedule Winter sale?');
-    expect(within(confirm).getByText(/When: .*Asia\/Kolkata/)).toBeInTheDocument();
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Schedule' }));
+    const confirm = await dialogTitled('Review and schedule Winter sale');
+    expect(within(confirm).getByText(/Asia\/Kolkata/)).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole('checkbox', { name: /I checked who receives it/ }));
+    fireEvent.click(within(confirm).getByRole('button', { name: /Schedule/ }));
     expect(await screen.findByText(/^Scheduled for .*Asia\/Kolkata/)).toBeInTheDocument();
     expect(requests.find((r) => r.url.pathname === `${BASE}/c1/schedule`)?.body).toEqual({
       version: 3,
@@ -697,7 +703,7 @@ describe('sending', () => {
     expect(screen.getByText(/through Office SMTP/)).toBeInTheDocument();
     expect(await screen.findByText('ghost@example.com')).toBeInTheDocument();
     expect(screen.getByText('550 No such user here')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /(^|\s)Send$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Review and send$/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Bounced', { selector: '.ant-segmented-item-label' }));
     await waitFor(() =>
       expect(
@@ -875,5 +881,37 @@ describe('the To step', () => {
     await waitFor(() =>
       expect(requests.filter((r) => r.url.pathname.endsWith('/recipients/count'))).toHaveLength(1),
     );
+  });
+});
+
+describe('the compose layout', () => {
+  beforeEach(() => localStorage.removeItem('mailpilot.campaign.layout'));
+
+  it('shows a draft like a new email: its lines, the first unfilled one open, and no empty preview', async () => {
+    signIn(ALL);
+    mockApi({
+      [`GET ${BASE}/c1`]: () => ok(DRAFT),
+      ['GET /api/v1/delivery/senders']: () => ok([]),
+    });
+    renderRoutes([{ path: '/campaigns/:id', element: <CampaignEditorPage /> }], '/campaigns/c1');
+
+    const email = await screen.findByLabelText('New email');
+    // To is filled in: shown as it is; From is not: open to fill in
+    expect(within(email).getByText('1 list')).toBeInTheDocument();
+    expect(within(email).queryByRole('button', { name: 'Edit From' })).not.toBeInTheDocument();
+    expect(within(email).getByRole('button', { name: 'Edit Subject' })).toBeInTheDocument();
+    // no email yet: a line to choose one, not a large empty preview
+    expect(within(email).getByText(/No email yet: choose a design/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('In the inbox')).not.toBeInTheDocument();
+
+    // one line open at a time
+    fireEvent.click(within(email).getByRole('button', { name: 'Edit Subject' }));
+    expect(await within(email).findByLabelText('Subject line')).toBeInTheDocument();
+    expect(within(email).getByRole('button', { name: 'Edit From' })).toBeInTheDocument();
+
+    // the step-by-step layout, remembered
+    fireEvent.click(screen.getByText('Step by step'));
+    expect(await screen.findByText('2/5 items complete')).toBeInTheDocument();
+    expect(localStorage.getItem('mailpilot.campaign.layout')).toBe('steps');
   });
 });
