@@ -1,5 +1,6 @@
 /** The five sections of a campaign draft: To, From, Subject, Send time and Content (D-03). */
 import {
+  BulbOutlined,
   CheckCircleFilled,
   CloseCircleOutlined,
   DownOutlined,
@@ -26,6 +27,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
+import { useAiAssistant } from '@/features/ai/useAiAssistant';
 import { RecipientPicker } from '@/features/audience/RecipientPicker';
 import { RecipientSummary, RecipientTally } from '@/features/audience/RecipientSummary';
 import { useRecipientCount } from '@/features/audience/useRecipientCount';
@@ -368,6 +370,7 @@ export function SubjectForm({ c, save, close }: { c: Campaign; save: Save; close
   const [subject, setSubject] = useState(c.subject ?? '');
   const [preview, setPreview] = useState(c.previewText ?? '');
   const { busy, run, alert } = useSaving(save, close);
+  const ai = useAiAssistant();
   const add = (text: string, token: string) => `${text.trimEnd()}${text.trim() ? ' ' : ''}${token}`;
   return (
     <>
@@ -378,10 +381,29 @@ export function SubjectForm({ c, save, close }: { c: Campaign; save: Save; close
             <label htmlFor="campaign-subject" style={{ fontWeight: 500 }}>
               Subject line
             </label>
-            <VariableMenu
-              label="Personalize the subject"
-              onPick={(t) => setSubject((s) => add(s, t))}
-            />
+            <Space size={4}>
+              {ai && (
+                <Button
+                  size="small"
+                  type="link"
+                  icon={<BulbOutlined />}
+                  onClick={() =>
+                    ai.open({
+                      mode: 'subject',
+                      prompt: subject || c.name,
+                      useLabel: 'Use as subject',
+                      onUse: (text) => setSubject(text.slice(0, SUBJECT_MAX)),
+                    })
+                  }
+                >
+                  Suggest with AI
+                </Button>
+              )}
+              <VariableMenu
+                label="Personalize the subject"
+                onPick={(t) => setSubject((s) => add(s, t))}
+              />
+            </Space>
           </Flex>
           <Input
             id="campaign-subject"

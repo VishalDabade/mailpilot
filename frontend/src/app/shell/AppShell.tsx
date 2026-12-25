@@ -62,6 +62,8 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { useUnreadReplies } from '@/features/replies/useUnreadReplies';
 import { useAuth } from '@/shared/auth/useAuth';
+import { AiAssistantProvider } from '@/features/ai/AiAssistant';
+import { AiButton } from '@/features/ai/AiButton';
 import { ThemeSwitch } from './ThemeSwitch';
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { humanize } from '@/shared/ui/format';
@@ -275,134 +277,147 @@ export function AppShell() {
   ];
 
   return (
-    <Layout style={{ minHeight: 'var(--mp-vh, 100vh)' }}>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
+    <AiAssistantProvider>
+      <Layout style={{ minHeight: 'var(--mp-vh, 100vh)' }}>
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
 
-      {mobile ? (
-        <Drawer
-          placement="left"
-          open={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-          size={264}
-          title={<BrandMark />}
-          styles={{
-            body: { padding: '8px 0' },
-          }}
-        >
-          <nav aria-label="Main">{menu}</nav>
-        </Drawer>
-      ) : (
-        <Layout.Sider
-          className="mp-sider"
-          width={240}
-          collapsedWidth={72}
-          collapsed={collapsed}
-          trigger={null}
-          style={{
-            position: 'sticky',
-            top: 0,
-            height: 'var(--mp-vh, 100vh)',
-            overflow: 'auto',
-            borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
-          }}
-        >
-          <Flex
-            align="center"
-            justify={collapsed ? 'center' : 'flex-start'}
-            style={{
-              height: 72,
-              padding: collapsed ? 0 : '0 20px',
-              borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        {mobile ? (
+          <Drawer
+            placement="left"
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            size={264}
+            title={<BrandMark />}
+            styles={{
+              body: { padding: '8px 0' },
             }}
           >
-            <BrandMark collapsed={collapsed} />
-          </Flex>
-          <nav aria-label="Main" style={{ paddingTop: 4 }}>
-            {menu}
-          </nav>
-        </Layout.Sider>
-      )}
-
-      <Layout>
-        <Layout.Header
-          style={{
-            position: 'sticky',
-            top: 0,
-            zIndex: 10,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
-            lineHeight: 1.4,
-          }}
-        >
-          <Button
-            type="text"
-            aria-label={mobile ? 'Open menu' : collapsed ? 'Expand menu' : 'Collapse menu'}
-            aria-expanded={mobile ? drawerOpen : !collapsed}
-            icon={
-              mobile ? <MenuOutlined /> : collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />
-            }
-            onClick={() => (mobile ? setDrawerOpen(true) : setCollapsed((c) => !c))}
-          />
-          {mobile && <BrandMark />}
-          <div style={{ flex: 1 }} />
-          <ThemeSwitch />
-          <NotificationBell />
-          <Dropdown menu={{ items: userMenu }} trigger={['click']} placement="bottomRight">
-            <Button type="text" style={{ height: 44, paddingInline: 8 }} aria-label="Account menu">
-              <Space size={10}>
-                <Avatar style={{ background: token.colorPrimary }} size={32}>
-                  {initials(user.name)}
-                </Avatar>
-                {!mobile && (
-                  <span style={{ textAlign: 'left', lineHeight: 1.2 }}>
-                    <Typography.Text strong style={{ display: 'block' }}>
-                      {user.name}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {user.roles[0] ? humanize(user.roles[0]) : 'User'}
-                    </Typography.Text>
-                  </span>
-                )}
-                <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
-              </Space>
-            </Button>
-          </Dropdown>
-        </Layout.Header>
-
-        {expired && (
-          <Alert
-            type="warning"
-            showIcon
-            banner
-            role="alert"
-            title="Your session has expired. Sign in again to continue; you stay on this page."
-            action={
-              <Button size="small" type="primary" onClick={() => void login()}>
-                Sign in again
-              </Button>
-            }
-          />
+            <nav aria-label="Main">{menu}</nav>
+          </Drawer>
+        ) : (
+          <Layout.Sider
+            className="mp-sider"
+            width={240}
+            collapsedWidth={72}
+            collapsed={collapsed}
+            trigger={null}
+            style={{
+              position: 'sticky',
+              top: 0,
+              height: 'var(--mp-vh, 100vh)',
+              overflow: 'auto',
+              borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
+            }}
+          >
+            <Flex
+              align="center"
+              justify={collapsed ? 'center' : 'flex-start'}
+              style={{
+                height: 72,
+                padding: collapsed ? 0 : '0 20px',
+                borderBottom: `1px solid ${token.colorBorderSecondary}`,
+              }}
+            >
+              <BrandMark collapsed={collapsed} />
+            </Flex>
+            <nav aria-label="Main" style={{ paddingTop: 4 }}>
+              {menu}
+            </nav>
+          </Layout.Sider>
         )}
 
-        <Layout.Content
-          id="main"
-          className="mp-content"
-          tabIndex={-1}
-          style={{
-            padding: mobile ? 16 : 24,
-            outline: 'none',
-            width: '100%',
-            maxWidth: 1440,
-            margin: '0 auto',
-          }}
-        >
-          <Outlet />
-        </Layout.Content>
+        <Layout>
+          <Layout.Header
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 10,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              borderBottom: `1px solid ${token.colorBorderSecondary}`,
+              lineHeight: 1.4,
+            }}
+          >
+            <Button
+              type="text"
+              aria-label={mobile ? 'Open menu' : collapsed ? 'Expand menu' : 'Collapse menu'}
+              aria-expanded={mobile ? drawerOpen : !collapsed}
+              icon={
+                mobile ? (
+                  <MenuOutlined />
+                ) : collapsed ? (
+                  <MenuUnfoldOutlined />
+                ) : (
+                  <MenuFoldOutlined />
+                )
+              }
+              onClick={() => (mobile ? setDrawerOpen(true) : setCollapsed((c) => !c))}
+            />
+            {mobile && <BrandMark />}
+            <div style={{ flex: 1 }} />
+            <AiButton />
+            <ThemeSwitch />
+            <NotificationBell />
+            <Dropdown menu={{ items: userMenu }} trigger={['click']} placement="bottomRight">
+              <Button
+                type="text"
+                style={{ height: 44, paddingInline: 8 }}
+                aria-label="Account menu"
+              >
+                <Space size={10}>
+                  <Avatar style={{ background: token.colorPrimary }} size={32}>
+                    {initials(user.name)}
+                  </Avatar>
+                  {!mobile && (
+                    <span style={{ textAlign: 'left', lineHeight: 1.2 }}>
+                      <Typography.Text strong style={{ display: 'block' }}>
+                        {user.name}
+                      </Typography.Text>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {user.roles[0] ? humanize(user.roles[0]) : 'User'}
+                      </Typography.Text>
+                    </span>
+                  )}
+                  <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
+                </Space>
+              </Button>
+            </Dropdown>
+          </Layout.Header>
+
+          {expired && (
+            <Alert
+              type="warning"
+              showIcon
+              banner
+              role="alert"
+              title="Your session has expired. Sign in again to continue; you stay on this page."
+              action={
+                <Button size="small" type="primary" onClick={() => void login()}>
+                  Sign in again
+                </Button>
+              }
+            />
+          )}
+
+          <Layout.Content
+            id="main"
+            className="mp-content"
+            tabIndex={-1}
+            style={{
+              padding: mobile ? 16 : 24,
+              outline: 'none',
+              width: '100%',
+              maxWidth: 1440,
+              margin: '0 auto',
+            }}
+          >
+            <Outlet />
+          </Layout.Content>
+        </Layout>
       </Layout>
-    </Layout>
+    </AiAssistantProvider>
   );
 }
