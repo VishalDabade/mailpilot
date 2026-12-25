@@ -27,7 +27,8 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { RecipientPicker } from '@/features/audience/RecipientPicker';
-import { RecipientSummary } from '@/features/audience/RecipientSummary';
+import { RecipientSummary, RecipientTally } from '@/features/audience/RecipientSummary';
+import { useRecipientCount } from '@/features/audience/useRecipientCount';
 import {
   hasChoice,
   recipientsApi,
@@ -179,6 +180,7 @@ function useSaving(save: Save, close: () => void) {
 export function ToForm({ c, save, close }: { c: Campaign; save: Save; close: () => void }) {
   const [selection, setSelection] = useState<RecipientSelection>(selectionOf(c));
   const { busy, run, alert } = useSaving(save, close);
+  const count = useRecipientCount(selection);
   const submit = async () => {
     let estimate: number | null = null;
     try {
@@ -197,9 +199,17 @@ export function ToForm({ c, save, close }: { c: Campaign; save: Save; close: () 
   return (
     <>
       {alert}
-      <RecipientPicker value={selection} onChange={setSelection} />
+      {/* the count beside the choice, in view while choosing; who they are below */}
+      <Flex gap={16} wrap align="flex-start">
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <RecipientPicker value={selection} onChange={setSelection} />
+        </div>
+        <div style={{ flex: '1 1 240px', position: 'sticky', top: 12 }}>
+          <RecipientTally count={hasChoice(selection) ? count : null} />
+        </div>
+      </Flex>
       <div style={{ marginTop: 12 }}>
-        <RecipientSummary selection={selection} />
+        <RecipientSummary selection={selection} count={count} totals={false} />
       </div>
       <Buttons busy={busy} onSave={() => void submit()} onCancel={close} />
     </>

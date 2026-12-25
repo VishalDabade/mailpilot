@@ -7,6 +7,7 @@ import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
 import type { TemplateSummary } from '@/features/content/templateApi';
 import { EMPTY_SELECTION } from '@/features/audience/recipientApi';
 import type { Campaign } from './campaignApi';
+import { ToForm } from './CampaignSections';
 
 vi.mock('mjml-browser', () => ({
   default: (mjml: string) => ({ html: `<p>Compiled ${mjml.length}</p>`, errors: [] }),
@@ -741,5 +742,47 @@ describe('sending', () => {
     expect(await screen.findByText('ana@example.com')).toBeInTheDocument();
     expect(screen.getByText('3×')).toBeInTheDocument();
     expect(screen.getByText('2×')).toBeInTheDocument();
+  });
+});
+
+describe('the To step', () => {
+  it('shows the final count and who is left out beside the lists, groups and segments', async () => {
+    signIn({
+      ...ALL,
+      perms: [...ALL.perms, 'audience.contact.view', 'audience.list.view', 'audience.group.view'],
+    });
+    const requests = mockApi({
+      'GET /api/v1/audience/lists/all': () => ok([{ id: 'l1', name: 'Newsletter' }]),
+      'GET /api/v1/audience/groups/all': () => ok([]),
+      'POST /api/v1/audience/recipients/count': () =>
+        ok({
+          chosen: [{ id: 'l1', kind: 'LIST', name: 'Newsletter', contacts: 130 }],
+          excludedFrom: [],
+          memberships: 130,
+          duplicates: 0,
+          unique: 130,
+          excluded: 4,
+          notSubscribed: { UNSUBSCRIBED: 5, PENDING: 0, BOUNCED: 1, COMPLAINED: 0, SUPPRESSED: 0 },
+          eligible: 120,
+        }),
+      'POST /api/v1/audience/recipients/preview': () =>
+        ok([], { page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+    });
+    renderRoutes(
+      [{ path: '/', element: <ToForm c={DRAFT} save={vi.fn()} close={vi.fn()} /> }],
+      '/',
+    );
+
+    const tally = within(await screen.findByLabelText('Recipients'));
+    expect(await tally.findByText('120')).toBeInTheDocument();
+    expect(tally.getByText(/of 130 in the chosen ones/)).toBeInTheDocument();
+    expect(tally.getByText('Left out by the ones to leave out')).toBeInTheDocument();
+    expect(tally.getByText('Unsubscribed')).toBeInTheDocument();
+    expect(tally.getByText('5')).toBeInTheDocument();
+    // who will receive stays below; the count is asked for once, for both
+    expect(screen.getByText('Who will receive')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(requests.filter((r) => r.url.pathname.endsWith('/recipients/count'))).toHaveLength(1),
+    );
   });
 });

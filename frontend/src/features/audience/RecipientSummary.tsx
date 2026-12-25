@@ -2,7 +2,7 @@ import { SearchOutlined } from '@ant-design/icons';
 import { Alert, Card, Col, Flex, Input, Row, Statistic, Table, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useApiQuery } from '@/shared/api/useApiQuery';
+import { useApiQuery, type QueryState } from '@/shared/api/useApiQuery';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
 import { humanize } from '@/shared/ui/format';
 import { EmptyState } from '@/shared/ui/states';
@@ -49,13 +49,73 @@ function steps(
   return [...rows, { key: 'eligible', label: 'Will receive', value: c.eligible, strong: true }];
 }
 
-/** How many an email to the selection reaches, why the others are left out, and who they are. */
-export function RecipientSummary({ selection }: { selection: RecipientSelection }) {
+/**
+ * Beside the choice of lists, groups and segments: how many will receive, and how many are left out and
+ * why, so the number is in view while choosing (the campaign's To step).
+ */
+export function RecipientTally({ count }: { count: QueryState<RecipientCount> | null }) {
+  if (!count) {
+    return (
+      <Card size="small" title="Will receive">
+        <Typography.Text type="secondary">
+          Choose at least one list, group or segment to send to.
+        </Typography.Text>
+      </Card>
+    );
+  }
+  if (count.error) {
+    return <Alert type="error" showIcon role="alert" title={count.error.message} />;
+  }
+  const c = count.data;
+  const left = c
+    ? steps(c).filter((s) => !s.strong && s.key !== 'memberships' && s.value !== 0)
+    : [];
+  return (
+    <Card size="small" loading={!c} aria-label="Recipients">
+      <Statistic title="Will receive" value={c?.eligible ?? 0} />
+      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+        Subscribed contacts, each once
+        {c ? `, of ${c.memberships.toLocaleString()} in the chosen ones` : ''}
+      </Typography.Text>
+      {c && (
+        <Flex vertical gap={4} style={{ marginTop: 12 }}>
+          <Typography.Text strong style={{ fontSize: 13 }}>
+            {left.length ? 'Left out' : 'Nobody is left out'}
+          </Typography.Text>
+          {left.map((s) => (
+            <Flex key={s.key} justify="space-between" gap={8} style={{ fontSize: 13 }}>
+              <Typography.Text type="secondary">
+                {s.label.replace(/^Not sent: /, '')}
+              </Typography.Text>
+              <span className="tabular">{Math.abs(s.value).toLocaleString()}</span>
+            </Flex>
+          ))}
+        </Flex>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * How many an email to the selection reaches, why the others are left out, and who they are. With
+ * `count` it uses that count (shared with a RecipientTally); `totals={false}` leaves the numbers out.
+ */
+export function RecipientSummary({
+  selection,
+  count: shared,
+  totals = true,
+}: {
+  selection: RecipientSelection;
+  count?: QueryState<RecipientCount> | null;
+  totals?: boolean;
+}) {
   const key = JSON.stringify(selection);
   const chosen = hasChoice(selection);
-  const count = useApiQuery(chosen ? `recipients:count:${key}` : null, (signal) =>
-    recipientsApi.count(selection, signal),
+  const own = useApiQuery(
+    chosen && shared === undefined ? `recipients:count:${key}` : null,
+    (signal) => recipientsApi.count(selection, signal),
   );
+  const count = shared ?? own;
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search.trim());
   const [page, setPage] = useState(0);
@@ -78,48 +138,50 @@ export function RecipientSummary({ selection }: { selection: RecipientSelection 
   const c = count.data;
   return (
     <>
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} md={8}>
-          <Card loading={!c}>
-            <Statistic title="Will receive" value={c?.eligible ?? 0} />
-            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              Subscribed contacts, each once
-            </Typography.Text>
-          </Card>
-        </Col>
-        <Col xs={24} md={16}>
-          <Card title="How the number comes about" loading={!c} styles={{ body: { padding: 0 } }}>
-            {c && (
-              <Table
-                rowKey="key"
-                size="small"
-                pagination={false}
-                showHeader={false}
-                dataSource={steps(c)}
-                columns={[
-                  {
-                    key: 'label',
-                    render: (_, r) =>
-                      r.strong ? <Typography.Text strong>{r.label}</Typography.Text> : r.label,
-                  },
-                  {
-                    key: 'value',
-                    align: 'right',
-                    render: (_, r) => {
-                      const text = `${r.value < 0 ? '−' : ''}${Math.abs(r.value).toLocaleString()}`;
-                      return (
-                        <span className="tabular">
-                          {r.strong ? <Typography.Text strong>{text}</Typography.Text> : text}
-                        </span>
-                      );
+      {totals && (
+        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+          <Col xs={24} md={8}>
+            <Card loading={!c}>
+              <Statistic title="Will receive" value={c?.eligible ?? 0} />
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                Subscribed contacts, each once
+              </Typography.Text>
+            </Card>
+          </Col>
+          <Col xs={24} md={16}>
+            <Card title="How the number comes about" loading={!c} styles={{ body: { padding: 0 } }}>
+              {c && (
+                <Table
+                  rowKey="key"
+                  size="small"
+                  pagination={false}
+                  showHeader={false}
+                  dataSource={steps(c)}
+                  columns={[
+                    {
+                      key: 'label',
+                      render: (_, r) =>
+                        r.strong ? <Typography.Text strong>{r.label}</Typography.Text> : r.label,
                     },
-                  },
-                ]}
-              />
-            )}
-          </Card>
-        </Col>
-      </Row>
+                    {
+                      key: 'value',
+                      align: 'right',
+                      render: (_, r) => {
+                        const text = `${r.value < 0 ? '−' : ''}${Math.abs(r.value).toLocaleString()}`;
+                        return (
+                          <span className="tabular">
+                            {r.strong ? <Typography.Text strong>{text}</Typography.Text> : text}
+                          </span>
+                        );
+                      },
+                    },
+                  ]}
+                />
+              )}
+            </Card>
+          </Col>
+        </Row>
+      )}
       <Card
         title="Who will receive"
         styles={{ body: { padding: 0 } }}
