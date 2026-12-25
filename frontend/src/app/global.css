@@ -121,6 +121,15 @@ body {
   scrollbar-color: color-mix(in srgb, var(--mp-brand) 35%, transparent) transparent;
 }
 
+/* Sidebar: a section heading that opens and closes reads as a heading, not as an entry. */
+.mp-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
 /* Cards in a grid (templates, images) rise a little under the pointer. */
 .mp-lift {
   transition:

@@ -36,7 +36,12 @@ function renderApp(path = '/') {
   );
 }
 
-const menuLabels = () => screen.queryAllByRole('menuitem').map((m) => m.textContent?.trim() ?? '');
+// the entries, without the section headings (which open and close)
+const menuLabels = () =>
+  screen
+    .queryAllByRole('menuitem')
+    .filter((m) => !m.classList.contains('ant-menu-submenu-title'))
+    .map((m) => m.textContent?.trim() ?? '');
 
 describe('app shell', () => {
   beforeEach(() => {
@@ -96,6 +101,31 @@ describe('app shell', () => {
       'false',
     );
     expect(localStorage.getItem('mailpilot.sider.collapsed')).toBe('1');
+  });
+
+  it('folds a menu section away and remembers it; the open page keeps its section open', () => {
+    signIn(MANAGER_CLAIMS);
+    localStorage.setItem('mailpilot.sider.closedSections', JSON.stringify(['Main']));
+    renderApp();
+    const heading = (name: string) =>
+      screen
+        .getAllByRole('menuitem')
+        .find(
+          (m) => m.classList.contains('ant-menu-submenu-title') && m.textContent?.trim() === name,
+        );
+    // all sections start open; Main is remembered as closed, but the dashboard is open, so it shows
+    expect(heading('Main')).toHaveAttribute('aria-expanded', 'true');
+    expect(heading('Campaigns')).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(heading('Campaigns')!);
+    expect(heading('Campaigns')).toHaveAttribute('aria-expanded', 'false');
+    expect(JSON.parse(localStorage.getItem('mailpilot.sider.closedSections') ?? '[]')).toEqual([
+      'Main',
+      'Campaigns',
+    ]);
+
+    fireEvent.click(heading('Campaigns')!);
+    expect(heading('Campaigns')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('signs out from the account menu', async () => {

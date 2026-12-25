@@ -116,15 +116,24 @@ function initials(name: string): string {
 }
 
 /** `badges`: a count to show beside an item, by its path. */
-function menuItems(items: NavItem[], badges: Record<string, number>): MenuProps['items'] {
+const CLOSED_KEY = 'mailpilot.sider.closedSections';
+const sectionKey = (section: string) => `section-${section}`;
+
+/**
+ * The menu, by section. Sections that open and close (the full-width sidebar): each heading folds its
+ * entries away, and a folded one shows its entries' unread count. Otherwise plain headings, as before.
+ */
+function menuItems(
+  items: NavItem[],
+  badges: Record<string, number>,
+  foldable = false,
+  closed: string[] = [],
+): MenuProps['items'] {
   const sections = new Map<string, NavItem[]>();
   for (const item of items)
     sections.set(item.section, [...(sections.get(item.section) ?? []), item]);
-  return [...sections.entries()].map(([section, entries]) => ({
-    type: 'group' as const,
-    key: `section-${section}`,
-    label: section,
-    children: entries.map((e) => ({
+  return [...sections.entries()].map(([section, entries]) => {
+    const children = entries.map((e) => ({
       key: e.to,
       icon: ICONS[e.icon],
       label: badges[e.to] ? (
@@ -140,8 +149,33 @@ function menuItems(items: NavItem[], badges: Record<string, number>): MenuProps[
       ) : (
         e.label
       ),
-    })),
-  }));
+    }));
+    if (!foldable)
+      return { type: 'group' as const, key: sectionKey(section), label: section, children };
+    const unread = entries.reduce((n, e) => n + (badges[e.to] ?? 0), 0);
+    const folded = closed.includes(section);
+    return {
+      key: sectionKey(section),
+      label: (
+        <Flex align="center" justify="space-between" gap={8}>
+          <span className="mp-section-title">{section}</span>
+          {folded && unread > 0 && (
+            <Badge count={unread} overflowCount={99} size="small" aria-label={`${unread} unread`} />
+          )}
+        </Flex>
+      ),
+      children,
+    };
+  });
+}
+
+function readClosed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function readCollapsed(): boolean {
@@ -162,6 +196,8 @@ export function AppShell() {
   const mobile = screens.md === false;
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // sections folded away by the user; all are open until then
+  const [closed, setClosed] = useState<string[]>(readClosed);
 
   useEffect(() => setDrawerOpen(false), [location.pathname]);
   useEffect(() => {
@@ -176,12 +212,37 @@ export function AppShell() {
   const unreadReplies = useUnreadReplies(visible.some((i) => i.to === '/replies'));
   if (!user) return null; // RequireAuth renders the shell only for a signed-in user
 
-  const selected = activeNavItem(location.pathname, visible)?.to;
+  const active = activeNavItem(location.pathname, visible);
+  const selected = active?.to;
+  // the open page's section always shows its entries
+  const shut = closed.filter((s) => s !== active?.section);
+  const sections = [...new Set(visible.map((i) => i.section))];
+  const foldable = mobile || !collapsed;
+  const fold = (open: string[]) => {
+    // the open page's section is shown open whatever was remembered; it stays remembered as closed
+    const next = sections.filter(
+      (s) => !open.includes(sectionKey(s)) || (s === active?.section && closed.includes(s)),
+    );
+    setClosed(next);
+    try {
+      localStorage.setItem(CLOSED_KEY, JSON.stringify(next));
+    } catch {
+      // remembered sections are a convenience only
+    }
+  };
   const menu = (
     <Menu
       mode="inline"
       theme="light"
-      items={menuItems(visible, { '/replies': unreadReplies })}
+      items={menuItems(visible, { '/replies': unreadReplies }, foldable, shut)}
+      {...(foldable
+        ? {
+            openKeys: sections.filter((s) => !shut.includes(s)).map(sectionKey),
+            onOpenChange: fold,
+            // entries stay where they were under plain headings
+            inlineIndent: 12,
+          }
+        : {})}
       selectedKeys={selected ? [selected] : []}
       onClick={({ key }) => navigate(key)}
       style={{ borderInlineEnd: 0 }}
