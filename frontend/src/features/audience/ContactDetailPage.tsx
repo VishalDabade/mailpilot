@@ -8,6 +8,7 @@ import {
   FormOutlined,
   HistoryOutlined,
   IdcardOutlined,
+  MailOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
   StopOutlined,
@@ -37,6 +38,8 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ContactEmails } from '@/features/replies/ContactEmails';
+import { REPLY_VIEW } from '@/features/replies/replyApi';
 import { settingsApi } from '@/features/settings/api';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
@@ -590,6 +593,19 @@ export function ContactDetailPage() {
                     />
                   ),
                 },
+                ...(hasPermission(REPLY_VIEW)
+                  ? [
+                      {
+                        key: 'emails',
+                        label: (
+                          <span>
+                            <MailOutlined aria-hidden /> Emails
+                          </span>
+                        ),
+                        children: <ContactEmails contactId={contact.id} />,
+                      },
+                    ]
+                  : []),
               ]}
             />
           </Card>

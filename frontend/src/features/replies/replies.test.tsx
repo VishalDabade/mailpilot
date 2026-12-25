@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '@/shared/auth/session';
-import { mockApi, ok, renderPage } from '@/test/render';
+import { mockApi, ok, renderPage, renderRoutes } from '@/test/render';
 import { desktopScreen } from '@/test/screen';
 import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
 import { framedHtml, type ReplyDetail, type ReplyRow } from './replyApi';
+import { ContactEmails } from './ContactEmails';
 import { RepliesPage } from './RepliesPage';
 
 const BASE = '/api/v1/delivery/replies';
@@ -55,9 +56,10 @@ afterEach(() => {
   setSession(null);
 });
 
-function api(rows: ReplyRow[] = [ANN]) {
+function api(rows: ReplyRow[] = [ANN], extra: Parameters<typeof mockApi>[0] = {}) {
   let answered: ReplyDetail | null = null;
   return mockApi({
+    ...extra,
     [`GET ${BASE}`]: () => ok(rows, { totalElements: rows.length }),
     [`GET ${BASE}/summary`]: () => ok({ unread: rows.filter((r) => !r.read).length }),
     [`GET ${BASE}/filters`]: () =>
@@ -377,6 +379,77 @@ describe('replies page', () => {
     expect(screen.getByRole('tab', { name: 'Other (2)' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('shows what was sent in the Sent folder, each email as the contact got it with its replies', async () => {
+    signIn(CLAIMS);
+    const sentRow = {
+      kind: 'CAMPAIGN',
+      id: 'm1',
+      replyId: null,
+      campaignId: 'c1',
+      campaignName: 'Winter sale',
+      contactId: 'k1',
+      fromEmail: 'news@shop.example',
+      toEmail: 'ann@example.org',
+      subject: 'Hi Ann',
+      status: 'SENT',
+      sentAt: '2026-12-01T09:00:00Z',
+      openedAt: '2026-12-01T10:00:00Z',
+      clickedAt: null,
+      replies: 1,
+    };
+    const answerRow = {
+      ...sentRow,
+      kind: 'ANSWER',
+      id: 'a1',
+      replyId: 'r1',
+      subject: 'Re: Winter sale',
+      openedAt: null,
+      replies: 0,
+    };
+    const copy = {
+      ...sentRow,
+      fromName: 'Shop',
+      html: '<p>Hi Ann</p><a href="#">Unsubscribe</a>',
+      replies: [ANN],
+    };
+    api([ANN], {
+      [`GET ${BASE}/sent`]: () => ok([answerRow, sentRow], { totalElements: 2 }),
+      [`GET ${BASE}/sent/m1`]: () => ok(copy),
+      [`GET ${BASE}/r1/original`]: () => ok(copy),
+    });
+    renderPage(<RepliesPage />, '/replies');
+
+    const folders = within(await screen.findByRole('navigation', { name: 'Mailboxes' }));
+    expect(folders.getByRole('button', { name: 'Inbox, 1 unread' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    fireEvent.click(folders.getByRole('button', { name: 'Sent' }));
+    fireEvent.click(await screen.findByLabelText('Email to ann@example.org: Hi Ann'));
+    expect(await screen.findByTitle('Email to ann@example.org')).toHaveAttribute(
+      'srcdoc',
+      expect.stringContaining('<p>Hi Ann</p>'),
+    );
+    expect(screen.getByText('Replies (1)')).toBeInTheDocument();
+    // opened: in the list and in the email
+    expect(screen.getAllByText('Opened')).toHaveLength(2);
+
+    // a reply in the conversation opens in the Inbox, with the email it answers folded above
+    fireEvent.click(screen.getByLabelText('Open the reply from ann@example.org'));
+    expect(await screen.findByText('Mark unread')).toBeInTheDocument();
+    expect(folders.getByRole('button', { name: 'Inbox, 1 unread' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    fireEvent.click(screen.getByText('The email they replied to'));
+    expect(await screen.findByText(/“Hi Ann” to ann@example.org/)).toBeInTheDocument();
+
+    // an answer in Sent opens the reply it answers
+    fireEvent.click(folders.getByRole('button', { name: 'Sent' }));
+    fireEvent.click(await screen.findByLabelText('Answer to ann@example.org: Re: Winter sale'));
+    expect(await screen.findByText('Mark unread')).toBeInTheDocument();
+  }, 60_000);
+
   it('says where replies come from when there are none', async () => {
     signIn(CLAIMS);
     api([]);
@@ -387,6 +460,47 @@ describe('replies page', () => {
     expect(
       screen.getByRole('link', { name: 'Sending accounts → Bounces and complaints' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("a contact's emails", () => {
+  it('lists what was sent to the contact and opens an email in the Sent folder', async () => {
+    signIn(CLAIMS);
+    const requests = mockApi({
+      [`GET ${BASE}/sent`]: () =>
+        ok(
+          [
+            {
+              kind: 'CAMPAIGN',
+              id: 'm1',
+              replyId: null,
+              campaignId: 'c1',
+              campaignName: 'Winter sale',
+              contactId: 'k1',
+              fromEmail: 'news@shop.example',
+              toEmail: 'ann@example.org',
+              subject: 'Hi Ann',
+              status: 'SENT',
+              sentAt: '2026-12-01T09:00:00Z',
+              openedAt: null,
+              clickedAt: null,
+              replies: 2,
+            },
+          ],
+          { totalElements: 1 },
+        ),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/contacts/k1', element: <ContactEmails contactId="k1" /> },
+        { path: '/replies', element: <p>Replies page</p> },
+      ],
+      '/contacts/k1',
+    );
+    expect(await screen.findByText('2 replies')).toBeInTheDocument();
+    expect(requests[0]?.url.searchParams.get('contactId')).toBe('k1');
+    fireEvent.click(screen.getByText('Hi Ann'));
+    await waitFor(() => expect(router.state.location.search).toBe('?folder=sent&open=m1'));
   });
 });
 

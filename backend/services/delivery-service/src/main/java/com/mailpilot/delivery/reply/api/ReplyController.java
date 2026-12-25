@@ -13,6 +13,9 @@ import com.mailpilot.delivery.reply.application.ReplyViews.ReplyDetail;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplyRow;
 import com.mailpilot.delivery.reply.application.ReplyViews.ReplySummary;
 import com.mailpilot.delivery.reply.application.ReplyViews.TemplateInput;
+import com.mailpilot.delivery.reply.application.SentMail;
+import com.mailpilot.delivery.reply.application.SentMail.SentDetail;
+import com.mailpilot.delivery.reply.application.SentMail.SentRow;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
@@ -44,10 +47,12 @@ public class ReplyController {
 
     private final ReplyService replies;
     private final ReplyAnswers answers;
+    private final SentMail sent;
 
-    public ReplyController(ReplyService replies, ReplyAnswers answers) {
+    public ReplyController(ReplyService replies, ReplyAnswers answers, SentMail sent) {
         this.replies = replies;
         this.answers = answers;
+        this.sent = sent;
     }
 
     @GetMapping
@@ -65,6 +70,34 @@ public class ReplyController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
         return ApiResponse.page(replies.list(q, mailboxId, campaignId, unread, auto, autoOnly, page, size));
+    }
+
+    @GetMapping("/sent")
+    @RequiresPermission(ReplyService.VIEW)
+    @Operation(
+            summary = "Sent folder: campaign emails sent to contacts and answers sent from MailPilot, newest first;"
+                    + " mailboxId for one sender mailbox, contactId for one contact")
+    public ApiResponse<List<SentRow>> sent(
+            @RequestParam(required = false) @Size(max = 200) String q,
+            @RequestParam(required = false) UUID mailboxId,
+            @RequestParam(required = false) UUID contactId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
+        return ApiResponse.page(sent.list(q, mailboxId, contactId, page, size));
+    }
+
+    @GetMapping("/sent/{messageId}")
+    @RequiresPermission(ReplyService.VIEW)
+    @Operation(summary = "One sent campaign email as its contact got it (unsubscribe link disabled), with its replies")
+    public ApiResponse<SentDetail> sentEmail(@PathVariable UUID messageId) {
+        return ApiResponse.of(sent.get(messageId));
+    }
+
+    @GetMapping("/{id}/original")
+    @RequiresPermission(ReplyService.VIEW)
+    @Operation(summary = "The campaign email a reply answers, as its contact got it: the start of the conversation")
+    public ApiResponse<SentDetail> original(@PathVariable UUID id) {
+        return ApiResponse.of(sent.original(id));
     }
 
     @GetMapping("/summary")

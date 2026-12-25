@@ -51,4 +51,32 @@ public class ContactFields {
                 + unsubscribe.create(m.getContactId(), job.getCampaignId());
         return Personalizer.html(html, c, link, null);
     }
+
+    /** A campaign email as its contact got it: subject and HTML filled in for them. */
+    public record SentCopy(String subject, String html) {}
+
+    /**
+     * The campaign email this message was, as its contact got it, to show again (in the Sent folder). Its
+     * unsubscribe link goes nowhere, so opening the copy can never unsubscribe the contact.
+     */
+    public SentCopy copy(UUID messageId) {
+        SendMessage m = messages.findById(messageId).orElseThrow(() -> NotFoundException.of("Email"));
+        SendJob job = jobs.findById(m.getJobId()).orElseThrow(() -> NotFoundException.of("Email"));
+        Recipient c = recipient(m.getData());
+        String html = job.getHtml() == null ? null : Personalizer.html(job.getHtml(), c, "#", job.getPreviewText());
+        return new SentCopy(Personalizer.text(job.getSubject(), c), html);
+    }
+
+    /** A subject (or other plain text) filled in with the details a sent email had ({@code send_message.data}). */
+    public String text(String text, String data) {
+        return Personalizer.text(text, recipient(data));
+    }
+
+    private Recipient recipient(String data) {
+        try {
+            return json.readValue(data, Recipient.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("the contact's details could not be read", e);
+        }
+    }
 }

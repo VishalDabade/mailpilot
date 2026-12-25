@@ -136,6 +136,54 @@ export interface ReplyQuery {
   autoOnly?: boolean;
 }
 
+/** One email in the Sent folder: a campaign email to one contact, or an answer sent from MailPilot. */
+export interface SentRow {
+  kind: 'CAMPAIGN' | 'ANSWER';
+  /** The campaign email, or the answer. */
+  id: string;
+  /** For an answer: the reply it answers. */
+  replyId: string | null;
+  campaignId: string;
+  campaignName: string;
+  contactId: string;
+  fromEmail: string | null;
+  toEmail: string;
+  subject: string;
+  status: string;
+  sentAt: string;
+  openedAt: string | null;
+  clickedAt: string | null;
+  /** For a campaign email: the replies from people it got. */
+  replies: number;
+}
+
+/** A campaign email as its contact got it (unsubscribe link disabled), with the replies it got. */
+export interface SentDetail {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  contactId: string;
+  fromEmail: string | null;
+  fromName: string | null;
+  toEmail: string;
+  subject: string;
+  status: string;
+  sentAt: string;
+  openedAt: string | null;
+  clickedAt: string | null;
+  /** Null when the campaign's HTML is gone. */
+  html: string | null;
+  replies: ReplyRow[];
+}
+
+export interface SentQuery {
+  page: number;
+  size: number;
+  search?: string;
+  mailboxId?: string;
+  contactId?: string;
+}
+
 const BASE = '/api/v1/delivery/replies';
 const one = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
@@ -166,6 +214,23 @@ export const replyApi = {
   /** A template's HTML made ready for the answer: filled in for the contact, and cleaned. */
   template: (id: string, html: string) => api.post<ReplyDesign>(`${one(id)}/template`, { html }),
   answer: (id: string, body: AnswerDraft) => api.post<ReplyDetail>(`${one(id)}/answer`, body),
+  /** The Sent folder: campaign emails sent to contacts and answers sent from MailPilot, newest first. */
+  sent: (q: SentQuery, signal?: AbortSignal) =>
+    api.get<SentRow[]>(`${BASE}/sent`, {
+      signal,
+      query: {
+        page: q.page,
+        size: q.size,
+        q: q.search || undefined,
+        mailboxId: q.mailboxId,
+        contactId: q.contactId,
+      },
+    }),
+  sentEmail: (id: string, signal?: AbortSignal) =>
+    api.get<SentDetail>(`${BASE}/sent/${encodeURIComponent(id)}`, { signal }),
+  /** The campaign email a reply answers, as its contact got it. */
+  original: (id: string, signal?: AbortSignal) =>
+    api.get<SentDetail>(`${one(id)}/original`, { signal }),
 };
 
 const CHANGED = 'mailpilot:replies-changed';

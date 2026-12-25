@@ -9,6 +9,7 @@ import {
   MailOutlined,
   PaperClipOutlined,
   SearchOutlined,
+  SendOutlined,
 } from '@ant-design/icons';
 import {
   Badge,
@@ -24,30 +25,13 @@ import {
 } from 'antd';
 import type { ReactNode } from 'react';
 import { formatDateTime } from '@/shared/ui/format';
+import { dayGroup, when } from './mailDates';
 import type { MailboxOption, Option, ReplyRow } from './replyApi';
 
 export type Tab = 'focused' | 'other';
 export type Show = 'all' | 'unread';
-
-/** "Today", "Yesterday", "Earlier this week" or "Older", as mail programs group their lists. */
-function dayGroup(iso: string, now = new Date()): string {
-  const day = new Date(iso);
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const t = day.getTime();
-  if (t >= start) return 'Today';
-  if (t >= start - 86_400_000) return 'Yesterday';
-  if (t >= start - 6 * 86_400_000) return 'Earlier this week';
-  return 'Older';
-}
-
-/** The time for today's messages, else the date. */
-function when(iso: string): string {
-  const d = new Date(iso);
-  const today = new Date();
-  if (d.toDateString() === today.toDateString())
-    return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
+/** Received replies, or what was sent (campaign emails and answers). */
+export type MailFolder = 'inbox' | 'sent';
 
 function Folder({
   icon,
@@ -113,15 +97,39 @@ export function FolderPane({
   mailboxes,
   selected,
   onSelect,
+  folder,
+  onFolder,
 }: {
   mailboxes: MailboxOption[] | undefined;
   selected: string | undefined;
   onSelect: (id: string | undefined) => void;
+  /** With onFolder: Inbox and Sent above the mailboxes, which then pick the mailbox of either. */
+  folder?: MailFolder;
+  onFolder?: (f: MailFolder) => void;
 }) {
   const { token } = theme.useToken();
   const total = (mailboxes ?? []).reduce((n, m) => n + m.unread, 0);
   return (
     <nav aria-label="Mailboxes" style={{ padding: 8 }}>
+      {onFolder && (
+        <>
+          <Folder
+            icon={<InboxOutlined />}
+            name="Inbox"
+            unread={total}
+            selected={folder !== 'sent'}
+            onClick={() => onFolder('inbox')}
+          />
+          <Folder
+            icon={<SendOutlined />}
+            name="Sent"
+            unread={0}
+            selected={folder === 'sent'}
+            onClick={() => onFolder('sent')}
+          />
+          <div style={{ borderTop: `1px solid ${token.colorSplit}`, margin: '8px 4px' }} />
+        </>
+      )}
       <Typography.Text
         type="secondary"
         style={{

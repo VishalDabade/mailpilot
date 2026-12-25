@@ -973,6 +973,96 @@ class SendingIntegrationTest {
     }
 
     @Test
+    void theSentFolderShowsEachContactsEmailWithItsRepliesToItsOwnerOnly() throws Exception {
+        UUID sender = setUp(null);
+        UUID ana = UUID.randomUUID();
+        UUID ben = UUID.randomUUID();
+        UUID winter = UUID.randomUUID();
+        sendCampaign(sender, winter, "Winter sale", "Hi {{first_name | \"there\"}}", ana, "ann@example.org");
+        sendCampaign(sender, UUID.randomUUID(), "Spring news", ben, "bob@example.net");
+        UUID toAnn = messageTo("ann@example.org");
+        INBOX.add(mail(
+                "From: Ann Example <ann@example.org>",
+                "Subject: Re: Hi X",
+                "Message-ID: <sent-folder-1@example.org>",
+                "In-Reply-To: <" + toAnn + "@shop.example>",
+                "",
+                "Yes please.",
+                ""));
+        String boss = TestJwt.user()
+                .name("Ada Admin")
+                .perms(
+                        "deliverability.provider.view",
+                        "deliverability.provider.create",
+                        "deliverability.provider.update",
+                        "campaign.reply.view")
+                .bearer();
+        String boxId = call(
+                        post("/api/v1/delivery/bounce-mailboxes")
+                                .header("Authorization", boss)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(Map.of(
+                                        "name", "Shop inbox",
+                                        "host", "imap.shop.example",
+                                        "port", 993,
+                                        "security", "SSL",
+                                        "username", "news@shop.example",
+                                        "password", "secret-pw"))),
+                        201)
+                .path("data")
+                .path("id")
+                .asText();
+        call(post("/api/v1/delivery/bounce-mailboxes/" + boxId + "/read").header("Authorization", boss), 200);
+
+        // both campaign emails, newest first, each with its own subject and its replies counted
+        String sent = "/api/v1/delivery/replies/sent";
+        JsonNode all = call(get(sent).header("Authorization", boss), 200).path("data");
+        assertThat(all).hasSize(2);
+        JsonNode toAnnRow = all.path(1);
+        assertThat(toAnnRow.path("kind").asText()).isEqualTo("CAMPAIGN");
+        assertThat(toAnnRow.path("toEmail").asText()).isEqualTo("ann@example.org");
+        assertThat(toAnnRow.path("subject").asText()).isEqualTo("Hi X");
+        assertThat(toAnnRow.path("campaignName").asText()).isEqualTo("Winter sale");
+        assertThat(toAnnRow.path("replies").asLong()).isEqualTo(1);
+        assertThat(all.path(0).path("replies").asLong()).isZero();
+        assertThat(call(get(sent + "?mailboxId=" + boxId).header("Authorization", boss), 200)
+                        .path("data"))
+                .hasSize(2);
+        assertThat(call(get(sent + "?mailboxId=" + UUID.randomUUID()).header("Authorization", boss), 200)
+                        .path("data"))
+                .isEmpty();
+        assertThat(call(get(sent + "?q=bob").header("Authorization", boss), 200).path("data"))
+                .hasSize(1);
+
+        // one email as Ann got it, its unsubscribe link disabled, with her reply: the conversation
+        JsonNode copy =
+                call(get(sent + "/" + toAnn).header("Authorization", boss), 200).path("data");
+        assertThat(copy.path("subject").asText()).isEqualTo("Hi X");
+        assertThat(copy.path("html").asText()).contains("<p>Hi</p>").contains("href=\"#\"");
+        assertThat(copy.path("html").asText()).doesNotContain("unsubscribe_url");
+        assertThat(copy.path("replies")).hasSize(1);
+        String reply = copy.path("replies").path(0).path("id").asText();
+        assertThat(call(get("/api/v1/delivery/replies/" + reply + "/original").header("Authorization", boss), 200)
+                        .path("data")
+                        .path("id")
+                        .asText())
+                .isEqualTo(toAnn.toString());
+
+        // owners on OWN see only their own campaign's emails
+        String benToken = TestJwt.user()
+                .user(ben)
+                .perms("campaign.reply.view")
+                .scopes("campaign.reply.view@OWN")
+                .bearer();
+        JsonNode bens = call(get(sent).header("Authorization", benToken), 200).path("data");
+        assertThat(bens).hasSize(1);
+        assertThat(bens.path(0).path("toEmail").asText()).isEqualTo("bob@example.net");
+        call(get(sent + "/" + toAnn).header("Authorization", benToken), 404);
+        call(get("/api/v1/delivery/replies/" + reply + "/original").header("Authorization", benToken), 404);
+        call(get(sent).header("Authorization", admin), 403);
+    }
+
+    @Test
     void repliesAreMatchedBySubjectToldToTheOwnerReadPerPersonMovedAndAnswered() throws Exception {
         UUID sender = setUp(null);
         UUID ana = UUID.randomUUID();

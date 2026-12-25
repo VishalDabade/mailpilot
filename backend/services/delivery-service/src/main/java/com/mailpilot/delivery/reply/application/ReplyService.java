@@ -286,6 +286,25 @@ public class ReplyService {
         return new PageImpl<>(rows, PageRequest.of(page, size), total == null ? 0 : total);
     }
 
+    /** The replies to one sent campaign email, oldest first, as the caller may see them. */
+    @Transactional(readOnly = true)
+    public List<ReplyRow> toMessage(UUID messageId) {
+        return jdbc.query(
+                ROW + " where r.message_id = :message and " + MINE + " order by r.received_at, r.id",
+                scope().addValue("message", messageId),
+                ReplyService::row);
+    }
+
+    /** The sent campaign email a reply answers; "not found" when the caller may not see the reply. */
+    @Transactional(readOnly = true)
+    public UUID answeredMessage(UUID replyId) {
+        List<UUID> found = jdbc.queryForList(
+                "select r.message_id from reply r where r.id = :id and " + MINE,
+                scope().addValue("id", replyId),
+                UUID.class);
+        return found.stream().findFirst().orElseThrow(() -> NotFoundException.of("Reply"));
+    }
+
     @Transactional(readOnly = true)
     public ReplyDetail get(UUID id) {
         MapSqlParameterSource args = scope().addValue("id", id);

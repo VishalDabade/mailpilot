@@ -40,7 +40,15 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState, ErrorState } from '@/shared/ui/states';
 import { useToast } from '@/shared/ui/toast';
 import { AnswerList, MoveReplyDialog } from './ReplyActions';
-import { FolderPane, MailboxPicker, MessageList, type Show, type Tab } from './ReplyPanes';
+import {
+  FolderPane,
+  MailboxPicker,
+  MessageList,
+  type MailFolder,
+  type Show,
+  type Tab,
+} from './ReplyPanes';
+import { OriginalEmail, SentList, SentReader } from './SentPanes';
 import { ReplyComposer, type ReplyMode } from './ReplyComposer';
 import {
   fileSize,
@@ -300,6 +308,8 @@ function Reader({ id, onChanged }: { id: string; onChanged: (row: ReplyRow) => v
         </div>
       )}
 
+      <OriginalEmail replyId={r.id} />
+
       {d.answeredSubject && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           Answers “{d.answeredSubject}”
@@ -326,11 +336,18 @@ export function RepliesPage() {
   const [params, setParams] = useSearchParams();
   const campaignId = params.get('campaignId') ?? undefined;
   const mailboxId = params.get('mailboxId') ?? undefined;
+  const folder: MailFolder = params.get('folder') === 'sent' ? 'sent' : 'inbox';
+  const [openSent, setOpenSent] = useState<string | null>(() =>
+    params.get('folder') === 'sent' ? params.get('open') : null,
+  );
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<Show>('all');
   const [tab, setTab] = useState<Tab>('focused');
   const [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  // ?open= opens an email at once (from a contact's Emails tab)
+  const [open, setOpen] = useState<string | null>(() =>
+    params.get('folder') === 'sent' ? null : params.get('open'),
+  );
   const [changed, setChanged] = useState<Record<string, ReplyRow>>({});
   const debounced = useDebouncedValue(search, 300);
 
@@ -357,6 +374,12 @@ export function RepliesPage() {
     ),
   );
 
+  // the Sent folder loads only while it is shown
+  const sentList = useApiQuery(
+    folder === 'sent' ? `replies-sent:${JSON.stringify({ mailboxId, debounced, page })}` : null,
+    (s) => replyApi.sent({ page, size: PAGE, search: debounced.trim(), mailboxId }, s),
+  );
+
   const rows = useMemo(
     () => (list.data ?? []).map((r) => changed[r.id] ?? r),
     [list.data, changed],
@@ -372,6 +395,19 @@ export function RepliesPage() {
     else next.delete(name);
     setParams(next, { replace: true });
     setPage(0);
+  };
+
+  const setFolder = (f: MailFolder) => {
+    const next = new URLSearchParams(params);
+    if (f === 'sent') next.set('folder', 'sent');
+    else next.delete('folder');
+    setParams(next, { replace: true });
+    setPage(0);
+  };
+  /** A reply from a conversation in Sent: shown in the Inbox. */
+  const openReply = (id: string) => {
+    setFolder('inbox');
+    setOpen(id);
   };
 
   const unread = summary.data?.unread ?? 0;
@@ -441,6 +477,69 @@ export function RepliesPage() {
     />
   );
 
+  const picker =
+    !withFolders && mailboxes && mailboxes.length > 0 ? (
+      <MailboxPicker
+        mailboxes={mailboxes}
+        selected={mailboxId}
+        onSelect={(v) => setFilter('mailboxId', v)}
+      />
+    ) : undefined;
+  const sentPane = (
+    <SentList
+      rows={sentList.data ?? []}
+      loading={sentList.isLoading}
+      error={
+        sentList.error && !sentList.data ? (
+          <ErrorState error={sentList.error} onRetry={sentList.reload} />
+        ) : null
+      }
+      empty={
+        <EmptyState title={debounced || mailboxId ? 'No sent emails match.' : 'Nothing sent yet.'}>
+          <Typography.Text type="secondary">
+            Campaign emails sent to your contacts, and your answers to replies, appear here.
+          </Typography.Text>
+        </EmptyState>
+      }
+      open={openSent}
+      onOpen={(row) =>
+        row.kind === 'ANSWER' && row.replyId ? openReply(row.replyId) : setOpenSent(row.id)
+      }
+      search={search}
+      onSearch={(v) => {
+        setSearch(v);
+        setPage(0);
+      }}
+      mailboxPicker={picker}
+      total={sentList.meta?.totalElements ?? 0}
+      page={page}
+      pageSize={PAGE}
+      onPage={setPage}
+    />
+  );
+  const folderSwitch = !withFolders && (
+    <Segmented<MailFolder>
+      aria-label="Folder"
+      value={folder}
+      onChange={setFolder}
+      options={[
+        { value: 'inbox', label: 'Inbox' },
+        { value: 'sent', label: 'Sent' },
+      ]}
+      style={{ marginBottom: 12 }}
+    />
+  );
+  const sentReader = openSent ? (
+    <SentReader id={openSent} onOpenReply={openReply} />
+  ) : (
+    <Flex vertical align="center" justify="center" style={{ height: '100%', minHeight: 320 }}>
+      <Empty
+        image={<InboxOutlined style={{ fontSize: 48, color: token.colorTextQuaternary }} />}
+        description="Select an email to read"
+      />
+    </Flex>
+  );
+
   const reader = open ? (
     <Reader id={open} onChanged={onChanged} />
   ) : (
@@ -482,6 +581,7 @@ export function RepliesPage() {
           }
         />
       )}
+      {folderSwitch}
       {wide ? (
         <div
           style={{
@@ -506,6 +606,8 @@ export function RepliesPage() {
                 mailboxes={mailboxes}
                 selected={mailboxId}
                 onSelect={(v) => setFilter('mailboxId', v)}
+                folder={folder}
+                onFolder={setFolder}
               />
             </div>
           )}
@@ -515,21 +617,32 @@ export function RepliesPage() {
               borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
             }}
           >
-            {messageList}
+            {folder === 'sent' ? sentPane : messageList}
           </div>
-          <div style={pane({ padding: 20 })}>{reader}</div>
+          <div style={pane({ padding: 20 })}>{folder === 'sent' ? sentReader : reader}</div>
         </div>
       ) : (
         <>
-          <Card styles={{ body: { padding: 0 } }}>{messageList}</Card>
+          <Card styles={{ body: { padding: 0 } }}>
+            {folder === 'sent' ? sentPane : messageList}
+          </Card>
           <Drawer
-            open={!!open}
+            open={folder === 'inbox' && !!open}
             onClose={() => setOpen(null)}
             size="large"
             title="Reply"
             destroyOnHidden
           >
             {open && <Reader id={open} onChanged={onChanged} />}
+          </Drawer>
+          <Drawer
+            open={folder === 'sent' && !!openSent}
+            onClose={() => setOpenSent(null)}
+            size="large"
+            title="Sent email"
+            destroyOnHidden
+          >
+            {openSent && <SentReader id={openSent} onOpenReply={openReply} />}
           </Drawer>
         </>
       )}
