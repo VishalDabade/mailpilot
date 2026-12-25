@@ -6,7 +6,7 @@ import { desktopScreen } from '@/test/screen';
 import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
 import type { TemplateSummary } from '@/features/content/templateApi';
 import { EMPTY_SELECTION } from '@/features/audience/recipientApi';
-import type { Campaign } from './campaignApi';
+import { defaultCampaignName, type Campaign } from './campaignApi';
 import { CampaignReplies } from './CampaignReplies';
 import { ToForm } from './CampaignSections';
 
@@ -160,7 +160,7 @@ describe('campaigns list', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Create campaign/ })[0]!);
     await waitFor(() => expect(router.state.location.pathname).toBe('/campaigns/c9'));
     expect((requests.find((r) => r.method === 'POST')?.body as { name: string }).name).toMatch(
-      /^Email campaign · /,
+      /^Email campaign · \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/,
     );
   });
 
@@ -913,5 +913,16 @@ describe('the compose layout', () => {
     fireEvent.click(screen.getByText('Step by step'));
     expect(await screen.findByText('2/5 items complete')).toBeInTheDocument();
     expect(localStorage.getItem('mailpilot.campaign.layout')).toBe('steps');
+  });
+});
+
+describe('a new campaign’s name', () => {
+  it('is the same for everyone, whatever the browser’s language', () => {
+    expect(defaultCampaignName(new Date(2026, 11, 25, 10, 40))).toBe(
+      'Email campaign · 25 Dec 2026, 10:40',
+    );
+    expect(defaultCampaignName(new Date(2026, 0, 5, 9, 3))).toBe(
+      'Email campaign · 5 Jan 2026, 09:03',
+    );
   });
 });

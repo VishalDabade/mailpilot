@@ -1,4 +1,5 @@
 /** Campaigns (campaign-service, D-03). Sending comes with D-04, scheduling with D-06. */
+import dayjs from 'dayjs';
 import { api } from '@/shared/api/client';
 import { EMPTY_SELECTION, type RecipientSelection } from '@/features/audience/recipientApi';
 import { templatesApi } from '@/features/content/templateApi';
@@ -175,15 +176,12 @@ export const campaignsApi = {
 };
 
 /** "Email campaign · Dec 16, 2026, 10:42 AM": the name a new campaign starts with. */
+/**
+ * The name a new campaign starts with, the same for everyone whatever their browser's language:
+ * "Email campaign · 25 Dec 2026, 10:40" (day, short month, year, 24-hour time).
+ */
 export function defaultCampaignName(now = new Date()): string {
-  const when = now.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `Email campaign · ${when}`;
+  return `Email campaign · ${dayjs(now).locale('en').format('D MMM YYYY, HH:mm')}`;
 }
 
 export function selectionOf(c: Campaign): RecipientSelection {
