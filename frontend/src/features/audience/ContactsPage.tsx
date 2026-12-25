@@ -3,6 +3,7 @@ import {
   ClearOutlined,
   DeleteOutlined,
   DownOutlined,
+  UpOutlined,
   DownloadOutlined,
   FilterOutlined,
   HistoryOutlined,
@@ -16,6 +17,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import {
+  Badge,
   Button,
   Card,
   Checkbox,
@@ -111,6 +113,10 @@ export function ContactsPage() {
   const debouncedSearch = useDebouncedValue(search.trim());
   const [adding, setAdding] = useState(false);
   const [addingCondition, setAddingCondition] = useState(false);
+  // open at first when one of the advanced filters is set (from a link or a page reload)
+  const [advanced, setAdvanced] = useState(
+    () => !!(query.tagId || query.groupId || query.country || query.ownerId || query.cf.length),
+  );
   const [shown, setShown] = useState<string[]>(readColumns);
   const [selected, setSelected] = useState<string[]>([]);
   const [choosing, setChoosing] = useState<'list' | 'group' | null>(null);
@@ -303,6 +309,11 @@ export function ContactsPage() {
     );
     setParams(next, { replace: true });
   };
+  // the less used filters, folded under "Advanced filters"; shown while one of them is set
+  const advancedActive =
+    [query.tagId, query.groupId, query.country, query.ownerId].filter(Boolean).length +
+    query.cf.length;
+  const advancedOpen = advanced;
   const total = meta?.totalElements ?? 0;
   const canAdd = hasPermission(AUDIENCE_PERMS.contactCreate);
   const canPutOnList = hasPermission(AUDIENCE_PERMS.listUpdate);
@@ -414,21 +425,6 @@ export function ContactsPage() {
             }))}
             style={{ width: 160 }}
           />
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            aria-label="Tag"
-            placeholder="All tags"
-            value={query.tagId}
-            onChange={(v?: string) => update({ tag: v })}
-            options={(filters.data?.tags ?? []).map((t) => ({
-              value: t.id,
-              label: t.name,
-              title: t.name,
-            }))}
-            style={{ width: 160 }}
-          />
           {seesLists && (
             <Select
               allowClear
@@ -446,63 +442,19 @@ export function ContactsPage() {
               style={{ width: 170 }}
             />
           )}
-          {seesGroups && (
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              aria-label="Group"
-              placeholder="All groups"
-              value={query.groupId}
-              onChange={(v?: string) => update({ group: v })}
-              options={(groups.data ?? []).map((g) => ({
-                value: g.id,
-                label: g.name,
-                title: g.name,
-              }))}
-              style={{ width: 170 }}
-            />
-          )}
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            aria-label="Country"
-            placeholder="All countries"
-            value={query.country}
-            onChange={(v?: string) => update({ country: v })}
-            options={(filters.data?.countries ?? []).map((c) => ({
-              value: c,
-              label: countryName(c),
-              title: countryName(c),
-            }))}
-            style={{ width: 170 }}
-          />
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            aria-label="Owner"
-            placeholder="All owners"
-            value={query.ownerId}
-            onChange={(v?: string) => update({ owner: v })}
-            options={(filters.data?.owners ?? []).map((o) => ({
-              value: o.id,
-              label: o.name,
-              title: o.name,
-            }))}
-            style={{ width: 170 }}
-          />
-          <Button
-            icon={<FilterOutlined />}
-            onClick={() => setAddingCondition(true)}
-            disabled={!fields.data?.length}
-          >
-            Custom field filter
-          </Button>
+          <Badge count={advancedActive} size="small" offset={[-4, 4]}>
+            <Button
+              icon={<FilterOutlined />}
+              aria-expanded={advancedOpen}
+              aria-controls="contact-advanced-filters"
+              onClick={() => setAdvanced((v) => !v)}
+            >
+              Advanced filters {advancedOpen ? <UpOutlined /> : <DownOutlined />}
+            </Button>
+          </Badge>
           {filtered && (
             <Button icon={<ClearOutlined />} onClick={clearFilters}>
-              Clear filters
+              Clear all filters
             </Button>
           )}
           <div style={{ flex: 1 }} />
@@ -600,6 +552,92 @@ export function ContactsPage() {
             </Tooltip>
           </Space>
         </Flex>
+
+        {advancedOpen && (
+          <Flex
+            id="contact-advanced-filters"
+            gap={12}
+            wrap
+            align="center"
+            role="group"
+            aria-label="Advanced filters"
+            style={{
+              padding: '12px 16px',
+              borderBottom: `1px solid ${token.colorBorderSecondary}`,
+              background: token.colorFillQuaternary,
+            }}
+          >
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              aria-label="Tag"
+              placeholder="All tags"
+              value={query.tagId}
+              onChange={(v?: string) => update({ tag: v })}
+              options={(filters.data?.tags ?? []).map((t) => ({
+                value: t.id,
+                label: t.name,
+                title: t.name,
+              }))}
+              style={{ width: 160 }}
+            />
+            {seesGroups && (
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                aria-label="Group"
+                placeholder="All groups"
+                value={query.groupId}
+                onChange={(v?: string) => update({ group: v })}
+                options={(groups.data ?? []).map((g) => ({
+                  value: g.id,
+                  label: g.name,
+                  title: g.name,
+                }))}
+                style={{ width: 170 }}
+              />
+            )}
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              aria-label="Country"
+              placeholder="All countries"
+              value={query.country}
+              onChange={(v?: string) => update({ country: v })}
+              options={(filters.data?.countries ?? []).map((c) => ({
+                value: c,
+                label: countryName(c),
+                title: countryName(c),
+              }))}
+              style={{ width: 170 }}
+            />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              aria-label="Owner"
+              placeholder="All owners"
+              value={query.ownerId}
+              onChange={(v?: string) => update({ owner: v })}
+              options={(filters.data?.owners ?? []).map((o) => ({
+                value: o.id,
+                label: o.name,
+                title: o.name,
+              }))}
+              style={{ width: 170 }}
+            />
+            <Button
+              icon={<FilterOutlined />}
+              onClick={() => setAddingCondition(true)}
+              disabled={!fields.data?.length}
+            >
+              Custom field filter
+            </Button>
+          </Flex>
+        )}
 
         {query.cf.length > 0 && (
           <Flex gap={8} wrap style={{ padding: '12px 16px 0' }} aria-label="Custom field filters">

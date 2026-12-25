@@ -168,6 +168,33 @@ describe('all contacts', () => {
     );
   });
 
+  it('keeps the less used filters under Advanced filters and clears all filters at once', async () => {
+    signIn(MANAGER);
+    const requests = mockApi({
+      ...COMMON,
+      [`GET ${BASE}/contacts`]: () => ok([ANA], PAGE),
+    });
+    const { router } = renderPage(
+      <ContactsPage />,
+      '/contacts?country=IN&status=SUBSCRIBED',
+      '/contacts',
+    );
+
+    // a country is set: the advanced filters show, their button counts it
+    const toggle = await screen.findByRole('button', { name: /Advanced filters/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: 'Advanced filters' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Status' })).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: 'Advanced filters' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear all filters/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() => expect(requests.at(-1)?.url.searchParams.has('country')).toBe(false));
+    expect(screen.queryByRole('button', { name: /Clear all filters/ })).not.toBeInTheDocument();
+  });
+
   it('filters on a custom field', async () => {
     signIn(MANAGER);
     const requests = mockApi({
@@ -176,6 +203,8 @@ describe('all contacts', () => {
     });
     renderPage(<ContactsPage />, '/contacts');
 
+    // less used filters are under Advanced filters
+    fireEvent.click(await screen.findByRole('button', { name: /Advanced filters/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Custom field filter/ }));
     await pick('Field', 'Seats');
     await pick('Condition', '>');
