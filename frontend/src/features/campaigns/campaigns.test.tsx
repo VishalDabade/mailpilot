@@ -7,6 +7,7 @@ import { ADMIN_CLAIMS, signIn } from '@/test/tokens';
 import type { TemplateSummary } from '@/features/content/templateApi';
 import { EMPTY_SELECTION } from '@/features/audience/recipientApi';
 import type { Campaign } from './campaignApi';
+import { CampaignReplies } from './CampaignReplies';
 import { ToForm } from './CampaignSections';
 
 vi.mock('mjml-browser', () => ({
@@ -159,6 +160,96 @@ describe('campaigns list', () => {
     expect((requests.find((r) => r.method === 'POST')?.body as { name: string }).name).toMatch(
       /^Email campaign · /,
     );
+  });
+
+  it('opens the caller’s empty draft on Create campaign instead of making another', async () => {
+    signIn(ALL);
+    const empty: Campaign = {
+      ...DRAFT,
+      id: 'c5',
+      name: 'Email campaign · Dec 20, 2026, 9:00 AM',
+      description: null,
+      recipients: EMPTY_SELECTION,
+      recipientsSummary: null,
+      recipientsEstimate: null,
+      senderId: null,
+      subject: null,
+      contentId: null,
+      done: 0,
+      ownerId: ADMIN_CLAIMS.sub,
+    };
+    const requests = mockApi({
+      [`GET ${BASE}`]: () => ok([empty], { page: 0, size: 25, totalElements: 1, totalPages: 1 }),
+      [`POST ${BASE}`]: () => ({ status: 201, body: { data: { ...DRAFT, id: 'c9' } } }),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/campaigns', element: <CampaignsPage /> },
+        { path: '/campaigns/:id', element: <p>Editor</p> },
+      ],
+      '/campaigns',
+    );
+    fireEvent.click((await screen.findAllByRole('button', { name: /Create campaign/ }))[0]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/campaigns/c5'));
+    expect(requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('offers a sent campaign’s report and replies from the list', async () => {
+    signIn({ ...ALL, perms: [...ALL.perms, 'analytics.report.view', 'campaign.reply.view'] });
+    mockApi({
+      [`GET ${BASE}`]: () =>
+        ok([{ ...DRAFT, status: 'SENT' }], { page: 0, size: 25, totalElements: 1, totalPages: 1 }),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/campaigns', element: <CampaignsPage /> },
+        { path: '/campaigns/:id', element: <p>Editor</p> },
+        { path: '/reports/campaigns/:id', element: <p>Report</p> },
+      ],
+      '/campaigns',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Winter sale' }));
+    expect(await screen.findByText('Replies')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Report'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reports/campaigns/c1'));
+  });
+
+  it('lists a sent campaign’s replies on its page, each opening on the Replies page', async () => {
+    signIn({ ...ALL, perms: [...ALL.perms, 'campaign.reply.view'] });
+    const requests = mockApi({
+      ['GET /api/v1/delivery/replies']: () =>
+        ok(
+          [
+            {
+              id: 'r1',
+              fromEmail: 'ann@example.org',
+              fromName: 'Ann Example',
+              subject: 'Re: Winter sale',
+              snippet: 'Yes please',
+              campaignId: 'c1',
+              campaignName: 'Winter sale',
+              contactId: 'k1',
+              mailboxId: 'm1',
+              mailboxName: 'Shop inbox',
+              autoReply: false,
+              hasAttachments: false,
+              receivedAt: '2026-12-16T12:00:00Z',
+              read: false,
+            },
+          ],
+          { page: 0, size: 10, totalElements: 1, totalPages: 1 },
+        ),
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/campaigns/c1', element: <CampaignReplies campaignId="c1" /> },
+        { path: '/replies', element: <p>Replies page</p> },
+      ],
+      '/campaigns/c1',
+    );
+    fireEvent.click(await screen.findByText('Yes please'));
+    expect(requests[0]?.url.searchParams.get('campaignId')).toBe('c1');
+    await waitFor(() => expect(router.state.location.search).toBe('?campaignId=c1&open=r1'));
   });
 
   it('duplicates a campaign with its own copy of the email', async () => {

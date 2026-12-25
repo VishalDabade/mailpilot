@@ -1,4 +1,5 @@
 import {
+  BarChartOutlined,
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
@@ -6,6 +7,7 @@ import {
   EditOutlined,
   InboxOutlined,
   MailOutlined,
+  MessageOutlined,
   PlusOutlined,
   ReloadOutlined,
   RollbackOutlined,
@@ -66,7 +68,8 @@ export function NewCampaignPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void create();
+    // in place of this page, so going back does not start another
+    void create({ replace: true });
   }, [create]);
   return <Typography.Text type="secondary">Starting a campaign…</Typography.Text>;
 }
@@ -198,7 +201,36 @@ export function CampaignsPage({
     }
   };
 
+  const sentOut = (c: Campaign) => c.status !== 'DRAFT' && c.status !== 'SCHEDULED';
+  // a sent campaign's numbers and replies, one click from the list
+  const resultsFor = (c: Campaign): NonNullable<MenuProps['items']> =>
+    sentOut(c)
+      ? [
+          ...(hasPermission('analytics.report.view')
+            ? [
+                {
+                  key: 'report',
+                  icon: <BarChartOutlined />,
+                  label: 'Report',
+                  onClick: () => navigate(`/reports/campaigns/${encodeURIComponent(c.id)}`),
+                },
+              ]
+            : []),
+          ...(hasPermission('campaign.reply.view')
+            ? [
+                {
+                  key: 'replies',
+                  icon: <MessageOutlined />,
+                  label: 'Replies',
+                  onClick: () => navigate(`/campaigns/${encodeURIComponent(c.id)}?tab=replies`),
+                },
+              ]
+            : []),
+        ]
+      : [];
   const menuFor = (c: Campaign): MenuProps['items'] => [
+    ...resultsFor(c),
+    ...(resultsFor(c).length ? [{ type: 'divider' as const }] : []),
     ...(canCreate
       ? [
           {

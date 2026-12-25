@@ -1,4 +1,5 @@
 import {
+  BarChartOutlined,
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -14,6 +15,7 @@ import {
 } from '@ant-design/icons';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   Col,
@@ -34,6 +36,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/shared/api/client';
+import { replyApi } from '@/features/replies/replyApi';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -48,6 +51,7 @@ import { editorPath, templatesApi } from '@/features/content/templateApi';
 import { SendTestDialog } from '@/features/delivery/SendTestDialog';
 import { TEST_EMAIL_PERM } from '@/features/delivery/providerApi';
 import { CAMPAIGN_PERMS, campaignsApi, type Campaign, type Changes } from './campaignApi';
+import { CampaignReplies } from './CampaignReplies';
 import { ChooseDesignDialog, ContentChecks, NoContent, type DesignChoice } from './CampaignContent';
 import {
   FromForm,
@@ -243,6 +247,13 @@ export function CampaignEditorPage() {
   const content = useApiQuery(c?.contentId ? `campaign:content:${c.contentId}` : null, (s) =>
     templatesApi.get(c!.contentId!, s),
   );
+  // a sent campaign's replies, counted for its Replies tab
+  const answered =
+    !!c && c.status !== 'DRAFT' && c.status !== 'SCHEDULED' && hasPermission('campaign.reply.view');
+  const replyTotal = useApiQuery(answered ? `campaign:replies:${id}` : null, (s) =>
+    replyApi.list({ page: 0, size: 1, campaignId: id }, s),
+  );
+  const replyCount = replyTotal.meta?.totalElements ?? 0;
   const [open, setOpen] = useState<SectionKey | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -500,7 +511,10 @@ export function CampaignEditorPage() {
   const close = () => setOpen(null);
   /** Sent (or sending) campaigns: the numbers and the email on tabs of their own. */
   const sent = c.status !== 'DRAFT' && c.status !== 'SCHEDULED';
-  const tab = params.get('tab') === 'email' ? 'email' : 'metrics';
+  const tabParam = params.get('tab');
+  const seesReplies = hasPermission('campaign.reply.view');
+  const tab =
+    tabParam === 'email' ? 'email' : tabParam === 'replies' && seesReplies ? 'replies' : 'metrics';
   const emailView = (
     <Row gutter={[16, 16]}>
       <Col xs={24} lg={14}>
@@ -669,15 +683,26 @@ export function CampaignEditorPage() {
         <Tabs
           activeKey={tab}
           tabBarExtraContent={
-            hasPermission('campaign.reply.view') ? (
-              <Button
-                size="small"
-                icon={<InboxOutlined />}
-                onClick={() => navigate(`/replies?campaignId=${encodeURIComponent(c.id)}`)}
-              >
-                Replies
-              </Button>
-            ) : undefined
+            <Space size={8}>
+              {hasPermission('analytics.report.view') && (
+                <Button
+                  size="small"
+                  icon={<BarChartOutlined />}
+                  onClick={() => navigate(`/reports/campaigns/${encodeURIComponent(c.id)}`)}
+                >
+                  Full report
+                </Button>
+              )}
+              {seesReplies && (
+                <Button
+                  size="small"
+                  icon={<InboxOutlined />}
+                  onClick={() => navigate(`/replies?campaignId=${encodeURIComponent(c.id)}`)}
+                >
+                  Replies
+                </Button>
+              )}
+            </Space>
           }
           onChange={(key) => {
             const next = new URLSearchParams(params);
@@ -699,6 +724,20 @@ export function CampaignEditorPage() {
               ),
             },
             { key: 'email', label: 'Email', children: emailView },
+            ...(seesReplies
+              ? [
+                  {
+                    key: 'replies',
+                    label: (
+                      <Space size={6}>
+                        Replies
+                        {replyCount > 0 && <Badge count={replyCount} overflowCount={999} />}
+                      </Space>
+                    ),
+                    children: <CampaignReplies campaignId={c.id} />,
+                  },
+                ]
+              : []),
           ]}
         />
       ) : (
