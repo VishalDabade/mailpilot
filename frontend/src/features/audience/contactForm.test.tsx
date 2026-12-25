@@ -78,8 +78,21 @@ describe('contact form settings', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Company required' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Show Phone' }));
     expect(screen.getByRole('switch', { name: 'Phone required' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Move Job title up' }));
-    expect(screen.getByRole('button', { name: 'Move First name up' })).toBeDisabled();
+    // moved by dragging its row onto another: Job title takes Company's place
+    const row = (label: string) => screen.getByText(label).closest('tr') as HTMLElement;
+    fireEvent.dragStart(row('Job title'), {
+      dataTransfer: { setData: vi.fn(), effectAllowed: '' },
+    });
+    fireEvent.dragOver(row('Company'), { dataTransfer: { dropEffect: '' } });
+    fireEvent.drop(row('Company'), { dataTransfer: {} });
+    // or with the keyboard on its handle; nothing goes above the email
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move First name' }), { key: 'ArrowUp' });
+    expect(screen.queryByRole('button', { name: 'Move Email' })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move Phone' }), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move Phone' }), { key: 'ArrowUp' });
+    // what each switch means
+    expect(screen.getAllByLabelText('About Shown on form').length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText('About Required').length).toBeGreaterThan(0);
     fireEvent.click(save);
 
     await waitFor(() => expect(requests.some((r) => r.method === 'PUT')).toBe(true));

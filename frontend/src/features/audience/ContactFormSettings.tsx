@@ -1,6 +1,22 @@
-import { ArrowDownOutlined, ArrowUpOutlined, LockOutlined, UndoOutlined } from '@ant-design/icons';
-import { Button, Flex, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd';
-import { useEffect, useState } from 'react';
+import {
+  HolderOutlined,
+  LockOutlined,
+  QuestionCircleOutlined,
+  UndoOutlined,
+} from '@ant-design/icons';
+import {
+  Button,
+  Flex,
+  Popconfirm,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  theme,
+} from 'antd';
+import { useEffect, useState, type DragEvent } from 'react';
 import { ApiError } from '@/shared/api/client';
 import { useApiQuery } from '@/shared/api/useApiQuery';
 import { useAuth } from '@/shared/auth/useAuth';
@@ -18,6 +34,23 @@ const same = (a: ContactFormField[], b: ContactFormField[]) =>
       f.required === b[i]?.required,
   );
 
+const SHOWN_HELP =
+  'On: the field is in the Add and Edit contact form. Off: it is left out of the form only; its values are kept, and imports, exports, filters and the contact page still use it.';
+const REQUIRED_HELP =
+  'On: the form cannot be saved without it, and an import needs a column for it. Only a field shown on the form can be required.';
+
+/** A column heading with its explanation on hover or focus. */
+function HelpTitle({ title, help }: { title: string; help: string }) {
+  return (
+    <Space size={4}>
+      {title}
+      <Tooltip title={help}>
+        <QuestionCircleOutlined aria-label={`About ${title}`} tabIndex={0} />
+      </Tooltip>
+    </Space>
+  );
+}
+
 function typeText(f: ContactFormField) {
   if (f.type === 'EMAIL') return 'Email address';
   return FIELD_TYPES.find((t) => t.value === f.type)?.label ?? f.type;
@@ -28,6 +61,7 @@ function typeText(f: ContactFormField) {
  * custom fields together; email always comes first and is always required.
  */
 export function ContactFormSettings() {
+  const { token } = theme.useToken();
   const toast = useToast();
   const { hasPermission } = useAuth();
   const canEdit = hasPermission(AUDIENCE_PERMS.fieldUpdate);
@@ -36,6 +70,9 @@ export function ContactFormSettings() {
   );
   const [draft, setDraft] = useState<ContactFormField[]>([]);
   const [busy, setBusy] = useState(false);
+  // drag and drop: the row being dragged and the row it would take the place of
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
 
   useEffect(() => {
     if (data) setDraft(data);
@@ -53,13 +90,17 @@ export function ContactFormSettings() {
       }),
     );
 
-  const move = (index: number, by: number) =>
+  /** Puts the field at `from` in the place of the one at `to`; nothing goes above the locked email. */
+  const moveTo = (from: number, to: number) =>
     setDraft((d) => {
+      const target = Math.max(1, Math.min(to, d.length - 1));
+      if (from === target || d[from]?.locked) return d;
       const next = [...d];
-      const [moved] = next.splice(index, 1);
-      next.splice(index + by, 0, moved as ContactFormField);
+      const [moved] = next.splice(from, 1);
+      next.splice(target, 0, moved as ContactFormField);
       return next;
     });
+  const canMove = (f: ContactFormField) => canEdit && !f.locked && !busy;
 
   const run = async (work: () => Promise<{ data: ContactFormField[] }>, done: string) => {
     setBusy(true);
@@ -87,14 +128,20 @@ export function ContactFormSettings() {
     );
 
   if (error && !data) return <ErrorState error={error} onRetry={reload} />;
-  const last = draft.length - 1;
   return (
     <>
       <Flex justify="space-between" align="center" gap={12} wrap style={{ marginBottom: 16 }}>
         <Typography.Text type="secondary" style={{ maxWidth: 640 }}>
-          Choose what the Add and Edit contact form asks for. Required fields must be filled when
-          adding or editing a contact, and need a column when importing. Hidden fields only leave
-          the form: imports, exports, filters and the contact page still use them.
+          Choose what the Add and Edit contact form asks for, and in which order: drag a field by
+          its handle <HolderOutlined aria-hidden /> (or focus the handle and press the up and down
+          arrow keys).
+          <br />
+          <Typography.Text strong>Shown on form</Typography.Text>: the field is in the form. Turned
+          off, it only leaves the form: its values are kept, and imports, exports, filters and the
+          contact page still use it.
+          <br />
+          <Typography.Text strong>Required</Typography.Text>: the form cannot be saved without it,
+          and an import needs a column for it. Only a field shown on the form can be required.
         </Typography.Text>
         {canEdit && (
           <Space>
@@ -119,11 +166,70 @@ export function ContactFormSettings() {
       </Flex>
       <Table<ContactFormField>
         rowKey={(f) => `${f.kind}:${f.key}`}
+        onRow={(f, index = 0) => ({
+          draggable: canMove(f),
+          onDragStart: (e: DragEvent) => {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', f.label);
+            setDragging(index);
+          },
+          onDragOver: (e: DragEvent) => {
+            if (dragging === null || index === 0) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (over !== index) setOver(index);
+          },
+          onDrop: (e: DragEvent) => {
+            e.preventDefault();
+            if (dragging !== null && index > 0) moveTo(dragging, index);
+            setDragging(null);
+            setOver(null);
+          },
+          onDragEnd: () => {
+            setDragging(null);
+            setOver(null);
+          },
+          style: {
+            opacity: dragging === index ? 0.5 : 1,
+            boxShadow:
+              over === index && dragging !== null && dragging !== index
+                ? `inset 0 ${dragging < index ? -2 : 2}px 0 ${token.colorPrimary}`
+                : undefined,
+          },
+        })}
         loading={isLoading || busy}
         dataSource={draft}
         pagination={false}
         scroll={{ x: 'max-content' }}
         columns={[
+          ...(canEdit
+            ? [
+                {
+                  title: <span className="sr-only">Order</span>,
+                  key: 'order',
+                  width: 44,
+                  render: (_: unknown, f: ContactFormField, index: number) =>
+                    f.locked ? null : (
+                      <Tooltip title="Drag to move, or press the up and down arrow keys">
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<HolderOutlined />}
+                          aria-label={`Move ${f.label}`}
+                          aria-keyshortcuts="ArrowUp ArrowDown"
+                          disabled={busy}
+                          style={{ cursor: 'grab' }}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                            e.preventDefault();
+                            moveTo(index, index + (e.key === 'ArrowUp' ? -1 : 1));
+                          }}
+                        />
+                      </Tooltip>
+                    ),
+                },
+              ]
+            : []),
           {
             title: 'Field',
             key: 'label',
@@ -137,7 +243,7 @@ export function ContactFormSettings() {
           },
           { title: 'Type', key: 'type', render: (_: unknown, f) => typeText(f) },
           {
-            title: 'Shown on form',
+            title: <HelpTitle title="Shown on form" help={SHOWN_HELP} />,
             key: 'shown',
             render: (_: unknown, f, index) => (
               <Switch
@@ -150,7 +256,7 @@ export function ContactFormSettings() {
             ),
           },
           {
-            title: 'Required',
+            title: <HelpTitle title="Required" help={REQUIRED_HELP} />,
             key: 'required',
             render: (_: unknown, f, index) => (
               <Switch
@@ -162,34 +268,6 @@ export function ContactFormSettings() {
               />
             ),
           },
-          ...(canEdit
-            ? [
-                {
-                  title: <span className="sr-only">Order</span>,
-                  key: 'order',
-                  align: 'right' as const,
-                  render: (_: unknown, f: ContactFormField, index: number) =>
-                    f.locked ? null : (
-                      <Space size={4}>
-                        <Button
-                          size="small"
-                          icon={<ArrowUpOutlined />}
-                          aria-label={`Move ${f.label} up`}
-                          disabled={index <= 1 || busy}
-                          onClick={() => move(index, -1)}
-                        />
-                        <Button
-                          size="small"
-                          icon={<ArrowDownOutlined />}
-                          aria-label={`Move ${f.label} down`}
-                          disabled={index === last || busy}
-                          onClick={() => move(index, 1)}
-                        />
-                      </Space>
-                    ),
-                },
-              ]
-            : []),
         ]}
       />
     </>
