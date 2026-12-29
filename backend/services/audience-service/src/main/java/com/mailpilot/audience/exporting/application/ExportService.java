@@ -45,7 +45,9 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Contact exports: what to export is checked and recorded here; {@link ExportRunner} writes the file
@@ -75,6 +77,7 @@ public class ExportService {
     private final ContactGroupRepository groups;
     private final FileStorage storage;
     private final AuditEventPublisher audit;
+    private final TransactionTemplate tx;
     private final ObjectMapper json;
     private final Clock clock;
 
@@ -88,7 +91,9 @@ public class ExportService {
             FileStorage storage,
             AuditEventPublisher audit,
             ObjectMapper json,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactions) {
+        this.tx = new TransactionTemplate(transactions);
         this.exports = exports;
         this.exporter = exporter;
         this.lists = lists;
@@ -206,13 +211,15 @@ public class ExportService {
                 content);
     }
 
-    /** Removes files kept 7 days. @return how many */
-    @Transactional
+    /**
+     * Removes files kept 7 days. Each file is deleted from the file store without holding a database
+     * connection, then its export marked expired in a short transaction of its own. @return how many
+     */
     public int removeExpired() {
         List<ContactExport> old = exports.expired(Instant.now(clock));
         for (ContactExport e : old) {
             storage.delete(e.getFileKey());
-            exports.expire(e.getId());
+            tx.executeWithoutResult(s -> exports.expire(e.getId()));
         }
         return old.size();
     }

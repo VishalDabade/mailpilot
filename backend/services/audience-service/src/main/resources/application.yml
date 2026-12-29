@@ -15,6 +15,25 @@ spring:
     password: ${DB_PASSWORD}   # no default: kept in .env.local, never in git
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
+      # Pool safety (docs/database-connections.md). Idle connections shrink to a few; each is checked every
+      # minute, so ones the network broke (sleep, VPN change, firewall) are replaced before code borrows them.
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      idle-timeout: 300000            # 5 min: extra idle connections are closed
+      max-lifetime: 1800000           # 30 min: below typical firewall and server idle cut-offs
+      keepalive-time: 60000           # 1 min: idle connections are pinged
+      connection-timeout: 30000       # 30 s waiting for a free connection, then an error (as before)
+      validation-timeout: 3000
+      # a connection held longer than this is logged with the stack trace of the code holding it
+      leak-detection-threshold: ${DB_LEAK_DETECTION_MS:60000}
+      data-source-properties:
+        ApplicationName: audience-service   # names the service in pg_stat_activity
+        connectTimeout: 10              # seconds to open a connection
+        # seconds a query may wait for the database's answer: a broken network ends with an error instead of
+        # a thread (and its connection) waiting forever
+        socketTimeout: ${DB_SOCKET_TIMEOUT_S:300}
+        tcpKeepAlive: true
+        # the database ends a session left open inside a transaction (a leak) after 10 minutes
+        options: "-c idle_in_transaction_session_timeout=${DB_IDLE_IN_TX_TIMEOUT:10min}"
   jpa:
     open-in-view: false
     hibernate:

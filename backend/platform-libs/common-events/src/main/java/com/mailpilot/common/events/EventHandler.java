@@ -22,4 +22,13 @@ public interface EventHandler {
     boolean handles(String eventType);
 
     void handle(EventEnvelope event) throws Exception;
+
+    /**
+     * Whether {@link #handle} runs in a database transaction (the default). A handler that only calls out
+     * (another service over HTTP) and writes nothing returns false: the call is then made without holding a
+     * database connection, and the "done" mark is written once it succeeded.
+     */
+    default boolean transactional() {
+        return true;
+    }
 }

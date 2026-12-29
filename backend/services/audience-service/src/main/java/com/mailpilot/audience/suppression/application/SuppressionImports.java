@@ -114,8 +114,11 @@ public class SuppressionImports {
         return fallback;
     }
 
-    /** Keeps the file and queues it; refuses files without an address column. */
-    @Transactional
+    /**
+     * Keeps the file and queues it; refuses files without an address column. No transaction around it: storing
+     * and reading the file (up to 20 MB, in the file store) hold no database connection, and the queueing is a
+     * single insert, atomic on its own.
+     */
     public SuppressionImportView upload(
             String originalName, long size, InputStream content, String reason, String note) {
         SuppressionReason why = SuppressionService.reason(reason);

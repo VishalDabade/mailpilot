@@ -113,6 +113,10 @@ public class OutboxDispatcher {
     }
 
     private void runHandler(EventHandler handler, EventEnvelope event) throws Exception {
+        if (!handler.transactional()) {
+            runOutsideTransaction(handler, event);
+            return;
+        }
         Exception[] failure = new Exception[1];
         Runnable work = () -> handlerTx.executeWithoutResult(status -> {
             UUID id = event.id();
@@ -141,6 +145,34 @@ public class OutboxDispatcher {
         if (failure[0] != null) {
             throw new HandlerFailedException(handler.name(), failure[0]);
         }
+    }
+
+    /**
+     * A handler that writes nothing (an HTTP push): the call holds no database connection, which a slow or
+     * unreachable service would otherwise keep busy for the whole timeout. Done at most once, as before:
+     * skipped when already marked, marked once it succeeded (a failure retries the event later).
+     */
+    private void runOutsideTransaction(EventHandler handler, EventEnvelope event) throws Exception {
+        UUID id = event.id();
+        Integer done = jdbc.queryForObject(
+                "select count(*) from " + tables.processed() + " where handler = ? and event_id = ?",
+                Integer.class,
+                handler.name(),
+                id);
+        if (done != null && done > 0) {
+            return;
+        }
+        try {
+            handler.handle(event);
+        } catch (Exception e) {
+            throw new HandlerFailedException(handler.name(), e);
+        }
+        jdbc.update(
+                "insert into " + tables.processed() + " (handler, event_id, processed_at) values (?, ?, ?)"
+                        + " on conflict do nothing",
+                handler.name(),
+                id,
+                now());
     }
 
     private void fail(UUID rawId, StoredEvent stored, Exception e) {

@@ -51,7 +51,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The media library (C-01): upload images, list and search them, rename them and set their alt text, make
@@ -92,8 +94,11 @@ public class MediaService {
     private final MediaLinks links;
     private final MediaProperties props;
     private final AuditEventPublisher audit;
+    private final TransactionTemplate tx;
     private final Clock clock;
 
+    // Checkstyle ParameterNumber: Spring constructor injection, one parameter per collaborator.
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public MediaService(
             MediaAssetRepository assets,
             MediaFolderService folders,
@@ -101,7 +106,9 @@ public class MediaService {
             MediaLinks links,
             MediaProperties props,
             AuditEventPublisher audit,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactions) {
+        this.tx = new TransactionTemplate(transactions);
         this.assets = assets;
         this.folders = folders;
         this.storage = storage;
@@ -371,34 +378,40 @@ public class MediaService {
     }
 
     /**
-     * Removes images deleted longer ago than {@code deleted-kept-for}, with their files. Each removal is audited.
+     * Removes images deleted long enough ago: the rows and their audit entries in one short transaction,
+     * then the files from the file store, without holding a database connection (a file that cannot be
+     * deleted is only left over, never pointed to).
      *
      * @return images removed
      */
-    @Transactional
     public int purgeDeleted() {
         List<MediaAsset> old = assets.findDeletedBefore(Instant.now(clock).minus(props.deletedKeptFor()));
         if (old.isEmpty()) {
             return 0;
         }
-        int removed = assets.purge(old.stream().map(MediaAsset::getId).toList());
+        Integer removed = tx.execute(status -> {
+            int n = assets.purge(old.stream().map(MediaAsset::getId).toList());
+            for (MediaAsset m : old) {
+                audit.publish(new AuditEvent(
+                        UuidV7.generate(),
+                        AuditAction.DELETE,
+                        "MediaAsset",
+                        m.getId().toString(),
+                        ActorContext.SYSTEM,
+                        TraceIds.current(),
+                        Instant.now(clock),
+                        Map.of("name", new FieldChange(m.getName(), null)),
+                        "MailPilot"));
+            }
+            return n;
+        });
         for (MediaAsset m : old) {
             storage.delete(m.getFileKey());
             if (m.getThumbKey() != null) {
                 storage.delete(m.getThumbKey());
             }
-            audit.publish(new AuditEvent(
-                    UuidV7.generate(),
-                    AuditAction.DELETE,
-                    "MediaAsset",
-                    m.getId().toString(),
-                    ActorContext.SYSTEM,
-                    TraceIds.current(),
-                    Instant.now(clock),
-                    Map.of("name", new FieldChange(m.getName(), null)),
-                    "MailPilot"));
         }
-        return removed;
+        return removed == null ? 0 : removed;
     }
 
     // ---- helpers

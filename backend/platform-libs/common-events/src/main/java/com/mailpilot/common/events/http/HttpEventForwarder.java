@@ -59,6 +59,12 @@ public class HttpEventForwarder implements EventHandler {
                         p.endsWith("*") ? eventType.startsWith(p.substring(0, p.length() - 1)) : p.equals(eventType));
     }
 
+    /** Writes nothing: the push to the other service is made without holding a database connection. */
+    @Override
+    public boolean transactional() {
+        return false;
+    }
+
     @Override
     public void handle(EventEnvelope event) throws Exception {
         if (!localSource.equals(event.source())) {

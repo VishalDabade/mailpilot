@@ -50,7 +50,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Contact imports, up to the point a background worker takes over ({@link ImportRunner}): the file is
@@ -85,6 +87,7 @@ public class ImportService {
     private final TagRepository tags;
     private final FileStorage storage;
     private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
     private final ObjectMapper json;
     private final Clock clock;
     private final ContactFormService form;
@@ -101,8 +104,10 @@ public class ImportService {
             JdbcTemplate jdbc,
             ObjectMapper json,
             Clock clock,
-            ContactFormService form) {
+            ContactFormService form,
+            PlatformTransactionManager transactions) {
         this.form = form;
+        this.tx = new TransactionTemplate(transactions);
         this.imports = imports;
         this.fields = fields;
         this.lists = lists;
@@ -116,8 +121,10 @@ public class ImportService {
 
     // ---- upload
 
-    /** Keeps the file and reads its header and first rows. Nothing is imported yet. */
-    @Transactional
+    /**
+     * Keeps the file and reads its header and first rows. Nothing is imported yet. Storing and reading the
+     * file (up to 50 MB, in the file store) hold no database connection; only the save is a transaction.
+     */
     public ImportView upload(String originalName, long size, InputStream content) {
         String name = originalName == null || originalName.isBlank() ? "contacts.csv" : clip(originalName.trim());
         String lower = name.toLowerCase(Locale.ROOT);
@@ -175,6 +182,11 @@ public class ImportService {
             storage.delete(stored.key());
             throw rule("FILE_UNREADABLE", "file", "The file could not be read");
         }
+        return tx.execute(status -> saveUpload(name, stored, type, columns, sample));
+    }
+
+    private ImportView saveUpload(
+            String name, StoredFile stored, FileType type, List<String> columns, List<List<String>> sample) {
         MailPilotPrincipal me = me();
         ContactImport i = imports.save(ContactImport.uploaded(
                 name,

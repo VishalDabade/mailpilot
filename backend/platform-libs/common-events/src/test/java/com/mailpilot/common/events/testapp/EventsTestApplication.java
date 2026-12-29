@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @SpringBootApplication
 public class EventsTestApplication {
@@ -61,6 +62,31 @@ public class EventsTestApplication {
         }
     }
 
+    /** Writes nothing (like an HTTP push): records whether a database transaction was open while it ran. */
+    public static class NoTransactionHandler implements EventHandler {
+        public final List<Boolean> transactionOpen = new CopyOnWriteArrayList<>();
+
+        @Override
+        public String name() {
+            return "no-transaction";
+        }
+
+        @Override
+        public boolean handles(String type) {
+            return type.startsWith("plain.thing.");
+        }
+
+        @Override
+        public boolean transactional() {
+            return false;
+        }
+
+        @Override
+        public void handle(EventEnvelope e) {
+            transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+        }
+    }
+
     public record Payload(String name, int amount) {}
 
     @Bean
@@ -71,5 +97,10 @@ public class EventsTestApplication {
     @Bean
     FlakyHandler flakyHandler() {
         return new FlakyHandler();
+    }
+
+    @Bean
+    NoTransactionHandler noTransactionHandler() {
+        return new NoTransactionHandler();
     }
 }

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.mailpilot.common.events.EventPublisher;
 import com.mailpilot.common.events.outbox.OutboxDispatcher;
 import com.mailpilot.common.events.testapp.EventsTestApplication.FlakyHandler;
+import com.mailpilot.common.events.testapp.EventsTestApplication.NoTransactionHandler;
 import com.mailpilot.common.events.testapp.EventsTestApplication.Payload;
 import com.mailpilot.common.events.testapp.EventsTestApplication.RecordingHandler;
 import com.mailpilot.common.test.db.MailPilotIntegrationTest;
@@ -51,6 +52,9 @@ class OutboxIntegrationTest {
 
     @Autowired
     private FlakyHandler flaky;
+
+    @Autowired
+    private NoTransactionHandler noTransaction;
 
     @BeforeEach
     void reset() {
@@ -109,6 +113,28 @@ class OutboxIntegrationTest {
         assertThatThrownBy(() -> tx.execute(s -> events.publish("audience.contact.created", "x/1", Map.of())))
                 .as("version suffix required")
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aHandlerThatWritesNothingRunsWithoutATransactionAndOnlyOnce() {
+        noTransaction.transactionOpen.clear();
+        UUID id = publish("plain.thing.created.v1");
+
+        assertThat(dispatcher.dispatchOnce()).isEqualTo(1);
+        assertThat(noTransaction.transactionOpen)
+                .as("no database connection held while it runs")
+                .containsExactly(false);
+        assertThat(row(id).get("status")).isEqualTo("DELIVERED");
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from evtest_processed_event where handler = 'no-transaction' and event_id = ?",
+                        Integer.class,
+                        id))
+                .isEqualTo(1);
+
+        // offered again: already done, not run again
+        jdbc.update("update evtest_outbox_event set status = 'PENDING' where id = ?", id);
+        dispatcher.dispatchOnce();
+        assertThat(noTransaction.transactionOpen).hasSize(1);
     }
 
     @Test
